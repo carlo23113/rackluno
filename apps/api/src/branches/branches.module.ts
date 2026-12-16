@@ -1,0 +1,69 @@
+import {
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  Inject,
+  Module,
+  Param,
+  ParseUUIDPipe,
+  Post,
+  UseGuards,
+} from '@nestjs/common'
+import { assignment, createBranch } from '@rackluno/shared'
+import { Actor, AuthModule, SessionGuard } from '../auth/auth.module'
+import { parse } from '../validation'
+import { BranchService } from './branches.service'
+
+const Business = () => Param('businessId', ParseUUIDPipe)
+const Branch = () => Param('branchId', ParseUUIDPipe)
+
+@Controller()
+@UseGuards(SessionGuard)
+class BranchController {
+  constructor(@Inject(BranchService) private service: BranchService) {}
+  @Get('me')
+  me(@Actor() actor: string) {
+    return this.service.me(actor)
+  }
+  @Get('businesses/:businessId/branches')
+  list(@Actor() actor: string, @Business() business: string) {
+    return this.service.list(actor, business)
+  }
+  @Get('businesses/:businessId/branches/:branchId')
+  read(
+    @Actor() actor: string,
+    @Business() business: string,
+    @Branch() branch: string,
+  ) {
+    return this.service.read(actor, business, branch)
+  }
+  @Get('businesses/:businessId/staff')
+  staff(@Actor() actor: string, @Business() business: string) {
+    return this.service.staff(actor, business)
+  }
+  @Post('businesses/:businessId/branches')
+  create(
+    @Actor() actor: string,
+    @Business() business: string,
+    @Body() body: unknown,
+  ) {
+    return this.service.create(actor, business, parse(createBranch, body))
+  }
+  @Post('businesses/:businessId/branches/:branchId/assignments')
+  @HttpCode(204)
+  assign(
+    @Actor() actor: string,
+    @Business() business: string,
+    @Branch() branch: string,
+    @Body() body: unknown,
+  ) {
+    return this.service.assign(actor, business, branch, parse(assignment, body))
+  }
+}
+@Module({
+  imports: [AuthModule],
+  controllers: [BranchController],
+  providers: [BranchService],
+})
+export class BranchModule {}

@@ -1,0 +1,24 @@
+{
+  "name": "@rackluno/web",
+  "private": true,
+  "scripts": {
+    "dev": "nuxt dev --port 3000",
+    "typecheck": "nuxt typecheck",
+    "build": "nuxt build"
+  },
+  "dependencies": {
+    "@rackluno/shared": "workspace:*",
+    "nuxt": "4.3.0",
+    "vue": "3.5.27",
+    "vue-router": "4.6.4",
+    "@nuxt/ui": "4.4.0",
+    "tailwindcss": "4.1.18",
+    "pinia": "3.0.4",
+    "@pinia/nuxt": "0.11.3",
+    "@iconify-json/lucide": "1.2.87"
+  },
+  "devDependencies": {
+    "vue-tsc": "3.2.4",
+    "typescript": "5.9.3"
+  }
+}

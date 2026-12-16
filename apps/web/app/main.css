@@ -1,0 +1,277 @@
+@import 'tailwindcss';
+@import '@nuxt/ui';
+
+:root {
+  --paper: #f6f7f2;
+  --surface: #fff;
+  --ink: #102e28;
+  --muted: #50645e;
+  --edge: #c9d6cf;
+  --accent: #08684e;
+  --focus: #168bdb;
+  --gap: 1.35rem;
+  --pad: clamp(1.25rem, 4vw, 3rem);
+  --font: 'Avenir Next', 'Segoe UI', system-ui, sans-serif;
+}
+.dark {
+  color-scheme: dark;
+  --paper: #0c1b19;
+  --surface: #142924;
+  --ink: #eff9f5;
+  --muted: #b1c8be;
+  --edge: #406059;
+  --accent: #83e4bd;
+}
+body {
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--font);
+}
+header,
+.actions,
+.toolbar,
+.current,
+button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+header {
+  padding: 1rem 5vw;
+  border-bottom: 1px solid var(--edge);
+}
+.wordmark,
+h1,
+h2 {
+  font-weight: 750;
+  letter-spacing: -0.045em;
+  line-height: 1.15;
+  overflow-wrap: anywhere;
+}
+.wordmark {
+  font-size: 1.65rem;
+}
+.wordmark span,
+.kicker {
+  color: var(--accent);
+}
+h1 {
+  font-size: clamp(2rem, 4vw, 3.25rem);
+  margin: 0.4rem 0 0.8rem;
+}
+h2 {
+  font-size: 1.5rem;
+}
+p {
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.kicker,
+.caption {
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  font-size: 0.75rem;
+}
+main {
+  width: min(90%, 1080px);
+  margin: 6vh auto;
+}
+.login,
+.cards {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.login,
+.cards form,
+.current {
+  background: var(--surface);
+  border: 1px solid var(--edge);
+  border-radius: 1.5rem;
+  overflow: hidden;
+}
+.login {
+  min-height: min(680px, 76vh);
+}
+form,
+fieldset,
+label {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap);
+  min-width: 0;
+}
+form {
+  padding: var(--pad);
+  justify-content: center;
+}
+.login form {
+  padding: clamp(2rem, 6vw, 5rem);
+}
+label {
+  gap: 0.4rem;
+  font-weight: 600;
+  font-size: 0.92rem;
+}
+input,
+select,
+button {
+  border: 1px solid var(--edge);
+  background: var(--surface);
+  color: var(--ink);
+  border-radius: 0.7rem;
+  min-height: 46px;
+  padding: 0.6rem 1rem;
+  font-size: 1rem;
+  max-width: 100%;
+  min-width: 0;
+}
+input,
+select {
+  font-weight: 400;
+  width: 100%;
+}
+button {
+  cursor: pointer;
+  justify-content: center;
+  font-weight: 650;
+}
+button:hover {
+  filter: brightness(0.93);
+}
+button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.primary {
+  background: var(--accent);
+  color: var(--surface);
+  border: none;
+}
+:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 3px;
+}
+[role='alert'] {
+  padding: 1rem;
+  background: #ffebe5;
+  color: #90231b;
+  border-radius: 0.5rem;
+}
+[role='status'] {
+  margin: 1rem 0;
+  color: var(--accent);
+}
+.cards {
+  gap: var(--gap);
+  align-items: start;
+}
+.current,
+.felt {
+  background: radial-gradient(ellipse at 70% 25%, #157255, #063f34 72%);
+  color: white;
+  padding: var(--pad);
+}
+.current :is(p, .role) {
+  color: #c1f3db;
+}
+.current h2 {
+  font-size: 2.25rem;
+  margin: 0.5rem 0;
+}
+.current label {
+  width: min(100%, 19rem);
+}
+.role {
+  text-transform: capitalize;
+}
+.felt {
+  position: relative;
+  overflow: hidden;
+}
+.caption {
+  position: absolute;
+  bottom: 7%;
+  left: 9%;
+  color: #cef4d9;
+}
+.line {
+  position: absolute;
+  inset: 0 0 0 25%;
+  border-left: 1px solid #ffffff80;
+}
+.line:before {
+  content: '';
+  position: absolute;
+  width: 88%;
+  aspect-ratio: 1;
+  top: 25%;
+  left: -44%;
+  border: 1px solid #ffffff80;
+  border-radius: 50%;
+}
+.ball {
+  position: absolute;
+  aspect-ratio: 1;
+  width: 33%;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background:
+    radial-gradient(circle at 30% 20%, #ffffffaa, transparent 22%), var(--ball);
+  box-shadow:
+    inset -10px -16px 27px #0007,
+    12px 24px 23px #001e19aa;
+}
+.ball span {
+  display: grid;
+  place-items: center;
+  background: #fffcef;
+  color: #121c1b;
+  border-radius: 50%;
+  width: 44%;
+  aspect-ratio: 1;
+  font: bold clamp(2rem, 4vw, 4rem) Arial;
+}
+.eight {
+  --ball: #101616;
+  top: 19%;
+  left: 34%;
+  transform: rotate(-19deg);
+}
+.one {
+  --ball: #ffbc28;
+  top: 42%;
+  left: 61%;
+  transform: rotate(22deg);
+}
+.cue {
+  --ball: #fffbe6;
+  top: 53%;
+  left: 19%;
+}
+@media (max-width: 800px) {
+  .cards,
+  .login {
+    grid-template-columns: 1fr;
+  }
+  .login {
+    min-height: auto;
+    max-width: 30rem;
+  }
+  .felt {
+    display: none;
+  }
+  .current,
+  .toolbar {
+    align-items: stretch;
+    flex-direction: column;
+  }
+  .current label {
+    width: 100%;
+  }
+  .actions {
+    gap: 0.35rem;
+  }
+}

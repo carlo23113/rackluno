@@ -1,0 +1,28 @@
+{
+  "name": "@rackluno/api",
+  "private": true,
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "build": "tsc",
+    "dev": "node --env-file=../../.env --watch --import tsx src/main.ts",
+    "start": "node --env-file=../../.env dist/main.js"
+  },
+  "dependencies": {
+    "@rackluno/database": "workspace:*",
+    "@rackluno/shared": "workspace:*",
+    "@nestjs/common": "11.1.13",
+    "@nestjs/core": "11.1.13",
+    "@nestjs/platform-express": "11.1.13",
+    "@nestjs/jwt": "11.0.2",
+    "reflect-metadata": "0.2.2",
+    "rxjs": "7.8.2",
+    "argon2": "0.44.0",
+    "cookie-parser": "1.4.7",
+    "@nestjs/throttler": "6.5.0"
+  },
+  "devDependencies": {
+    "@types/express": "5.0.6",
+    "@types/cookie-parser": "1.4.10",
+    "tsx": "4.21.0"
+  }
+}

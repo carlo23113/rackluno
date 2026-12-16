@@ -1,0 +1,19 @@
+import { fileURLToPath } from 'node:url'
+export default defineNuxtConfig({
+  compatibilityDate: '2025-12-01',
+  ssr: false,
+  alias: {
+    '@rackluno/shared': fileURLToPath(
+      new URL('../../packages/shared/src/index.ts', import.meta.url),
+    ),
+  },
+  devtools: { enabled: false },
+  modules: ['@nuxt/ui', '@pinia/nuxt'],
+  css: ['~/main.css'],
+  runtimeConfig: { public: { api: 'http://localhost:3001' } },
+  fonts: { provider: 'none' },
+  colorMode: { preference: 'system', classSuffix: '' },
+  app: {
+    head: { title: 'RackLuno · Branch access', htmlAttrs: { lang: 'en' } },
+  },
+})

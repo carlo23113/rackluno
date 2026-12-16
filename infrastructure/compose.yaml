@@ -1,0 +1,19 @@
+name: rackluno
+services:
+  postgres:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_USER: rackluno
+      POSTGRES_DB: rackluno
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Run pnpm setup first}
+    ports:
+      - "127.0.0.1:5434:5432"
+    volumes:
+      - data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U rackluno"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+volumes:
+  data:

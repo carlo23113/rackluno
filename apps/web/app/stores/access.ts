@@ -1,0 +1,172 @@
+import { defineStore } from 'pinia'
+import {
+  branch,
+  profile,
+  session,
+  staff,
+  type Branch,
+  type Profile,
+  type Staff,
+} from '@rackluno/shared'
+
+class ApiError extends Error {
+  constructor(readonly status: number) {
+    super('Request failed')
+  }
+}
+export const useAccess = defineStore('access', () => {
+  const base = useRuntimeConfig().public.api
+  let token = ''
+  let refreshing: Promise<void> | undefined
+  const user = ref<Profile>()
+  const businessId = ref('')
+  const membership = computed(() =>
+    user.value?.memberships.find((m) => m.businessId === businessId.value),
+  )
+  const branches = ref<Branch[]>([])
+  const selected = ref<Branch>()
+  const people = ref<Staff[]>([])
+  const busy = ref(false)
+  const error = ref('')
+  const notice = ref('')
+
+  function clear() {
+    token = ''
+    user.value = undefined
+    businessId.value = ''
+    branches.value = []
+    selected.value = undefined
+    people.value = []
+  }
+  async function request(
+    path: string,
+    body?: object,
+    retry = true,
+  ): Promise<unknown> {
+    const res = await fetch(base + path, {
+      credentials: 'include',
+      method: body ? 'POST' : 'GET',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-RackLuno': '1',
+        ...(token ? { Authorization: 'Bearer ' + token } : {}),
+      },
+      body: JSON.stringify(body),
+    })
+    if (res.status === 401 && retry && !path.startsWith('/auth/')) {
+      await refresh()
+      return request(path, body, false)
+    }
+    if (!res.ok) throw new ApiError(res.status)
+    return res.status === 204 ? undefined : res.json()
+  }
+  function refresh() {
+    refreshing ??= request('/auth/refresh', {})
+      .then((data) => {
+        token = session.parse(data).accessToken
+      })
+      .finally(() => {
+        refreshing = undefined
+      })
+    return refreshing
+  }
+  async function run(action: () => Promise<void>, login = false) {
+    if (busy.value) return
+    busy.value = true
+    error.value = notice.value = ''
+    try {
+      await action()
+    } catch (e) {
+      const status = e instanceof ApiError ? e.status : 0
+      if (status === 401) {
+        clear()
+        await navigateTo('/sign-in', { replace: true })
+        if (login) error.value = 'Check your email and password.'
+      } else if (status === 409)
+        error.value = 'A branch with that name already exists.'
+      else if (status === 400) error.value = 'Check all fields and try again.'
+      else if (status === 403 || status === 404)
+        error.value = 'Access unavailable. Refresh permissions.'
+      else error.value = 'Could not connect. Check your connection and retry.'
+    } finally {
+      busy.value = false
+    }
+  }
+  const path = () => '/businesses/' + businessId.value
+  async function load(
+    preferred = selected.value?.id,
+    business = businessId.value,
+  ) {
+    const data = profile.parse(await request('/me'))
+    user.value = data
+    businessId.value =
+      data.memberships.find((m) => m.businessId === business)?.businessId ??
+      data.memberships[0]?.businessId ??
+      ''
+    selected.value = undefined
+    branches.value = []
+    people.value = []
+    if (!membership.value) return
+    branches.value = branch.array().parse(await request(path() + '/branches'))
+    selected.value =
+      branches.value.find((b) => b.id === preferred) ?? branches.value[0]
+    if (membership.value.role === 'OWNER')
+      people.value = staff.array().parse(await request(path() + '/staff'))
+  }
+  const reload = (business?: string) =>
+    run(async () => {
+      if (!token) await refresh()
+      await load(selected.value?.id, business)
+    })
+  const login = (email: string, password: string) =>
+    run(async () => {
+      token = session.parse(
+        await request('/auth/login', { email, password }),
+      ).accessToken
+      await navigateTo('/', { replace: true })
+      await load()
+    }, true)
+  const logout = () =>
+    run(async () => {
+      await request('/auth/logout', {})
+      clear()
+      await navigateTo('/sign-in', { replace: true })
+    })
+  const select = (id: string) =>
+    run(async () => {
+      selected.value = branch.parse(await request(path() + '/branches/' + id))
+    })
+  const create = (name: string, reason: string) =>
+    run(async () => {
+      const row = branch.parse(
+        await request(path() + '/branches', { name, reason }),
+      )
+      await load(row.id)
+      notice.value = 'Branch created.'
+    })
+  const assign = (userId: string, reason: string) =>
+    run(async () => {
+      await request(
+        path() + '/branches/' + selected.value?.id + '/assignments',
+        { userId, reason },
+      )
+      await load()
+      notice.value = 'Branch access granted.'
+    })
+  return {
+    user,
+    membership,
+    people,
+    branches,
+    selected,
+    busy,
+    error,
+    notice,
+    reload,
+    login,
+    logout,
+    select,
+    create,
+    assign,
+  }
+})

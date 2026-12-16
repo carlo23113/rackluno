@@ -1,0 +1,37 @@
+{
+  "name": "rackluno",
+  "private": true,
+  "packageManager": "pnpm@10.28.2",
+  "engines": {
+    "node": ">=22.12"
+  },
+  "scripts": {
+    "setup": "pnpm install --frozen-lockfile && node scripts/setup.mjs && pnpm generate && pnpm --filter @rackluno/shared build",
+    "generate": "pnpm --filter @rackluno/database generate",
+    "migrate": "pnpm --filter @rackluno/database migrate",
+    "seed": "pnpm --filter @rackluno/database seed",
+    "dev": "turbo run dev",
+    "build": "turbo run build",
+    "typecheck": "turbo run typecheck && tsc --noEmit",
+    "lint": "eslint . --max-warnings 0",
+    "test": "vitest run tests/access.test.ts",
+    "test:integration": "vitest run tests/api.test.ts",
+    "test:e2e": "playwright test"
+  },
+  "dependencies": {
+    "@rackluno/database": "workspace:*",
+    "@rackluno/shared": "workspace:*",
+    "dotenv": "17.2.3"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.58.2",
+    "@types/node": "24.10.9",
+    "eslint": "9.39.2",
+    "eslint-plugin-vue": "10.7.0",
+    "vue-eslint-parser": "10.2.0",
+    "typescript-eslint": "8.54.0",
+    "typescript": "5.9.3",
+    "turbo": "2.8.1",
+    "vitest": "4.0.18"
+  }
+}

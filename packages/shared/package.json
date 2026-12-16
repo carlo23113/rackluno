@@ -1,0 +1,14 @@
+{
+  "name": "@rackluno/shared",
+  "private": true,
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "build": "tsc"
+  },
+  "dependencies": {
+    "zod": "4.3.6"
+  },
+  "devDependencies": {}
+}

@@ -1,0 +1,89 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  OWNER
+  MANAGER
+  CASHIER
+  STAFF
+}
+
+model User {
+  id           String        @id @default(uuid())
+  email        String        @unique
+  passwordHash String
+  memberships  Membership[]
+  sessions     AuthSession[]
+}
+
+model Business {
+  id       String       @id @default(uuid())
+  name     String
+  branches Branch[]
+  members  Membership[]
+}
+
+model Membership {
+  businessId  String
+  userId      String
+  role        Role
+  business    Business     @relation(fields: [businessId], references: [id])
+  user        User         @relation(fields: [userId], references: [id])
+  assignments Assignment[]
+  actions     Audit[]
+
+  @@id([businessId, userId])
+  @@index([userId])
+}
+
+model Branch {
+  id          String       @id @default(uuid())
+  businessId  String
+  name        String
+  business    Business     @relation(fields: [businessId], references: [id])
+  assignments Assignment[]
+  history     Audit[]
+
+  @@unique([businessId, id])
+  @@unique([businessId, name])
+}
+
+model Assignment {
+  businessId String
+  userId     String
+  branchId   String
+  member     Membership @relation(fields: [businessId, userId], references: [businessId, userId])
+  branch     Branch     @relation(fields: [businessId, branchId], references: [businessId, id])
+
+  @@id([businessId, userId, branchId])
+}
+
+model Audit {
+  id         String     @id @default(uuid())
+  businessId String
+  actorId    String
+  branchId   String
+  actor      Membership @relation(fields: [businessId, actorId], references: [businessId, userId])
+  branch     Branch     @relation(fields: [businessId, branchId], references: [businessId, id])
+  action     String
+  targetId   String?
+  reason     String
+  at         DateTime   @default(now()) @db.Timestamptz(3)
+}
+
+model AuthSession {
+  id        String    @id @default(uuid())
+  userId    String
+  user      User      @relation(fields: [userId], references: [id])
+  digest    String    @unique
+  expiresAt DateTime  @db.Timestamptz(3)
+  revokedAt DateTime? @db.Timestamptz(3)
+
+  @@index([userId])
+}

@@ -1,0 +1,79 @@
+import { PrismaClient, type Role } from '@prisma/client'
+import { hash, argon2id } from 'argon2'
+
+const db = new PrismaClient()
+async function seed() {
+  const password = process.env.DEMO_PASSWORD
+  if (
+    process.env.NODE_ENV === 'production' ||
+    !password ||
+    password.length < 16
+  )
+    throw new Error(
+      'Development only. Set DEMO_PASSWORD (16 or more characters).',
+    )
+  const teams: [string, string[], [string, Role][]][] = [
+    [
+      'Corner Pocket',
+      ['Makati', 'Pasig'],
+      [
+        ['owner', 'OWNER'],
+        ['manager', 'MANAGER'],
+        ['cashier', 'CASHIER'],
+      ],
+    ],
+    [
+      'Blue Chalk',
+      ['Cebu'],
+      [
+        ['other', 'OWNER'],
+        ['staff', 'STAFF'],
+      ],
+    ],
+  ]
+  for (const [index, [name, locations, people]] of teams.entries()) {
+    const businessId = '10000000-0000-4000-8000-00000000000' + index
+    await db.business.upsert({
+      where: { id: businessId },
+      create: { id: businessId, name },
+      update: {},
+    })
+    const branches = []
+    for (const name of locations) {
+      branches.push(
+        await db.branch.upsert({
+          where: { businessId_name: { businessId, name } },
+          create: { name, businessId },
+          update: {},
+        }),
+      )
+    }
+    for (const [login, role] of people) {
+      const email = login + '@rackluno.test'
+      const { id: userId } = await db.user.upsert({
+        where: { email },
+        create: {
+          email,
+          passwordHash: await hash(password, { type: argon2id }),
+        },
+        update: {},
+      })
+      await db.membership.upsert({
+        where: { businessId_userId: { businessId, userId } },
+        create: { businessId, userId, role },
+        update: {},
+      })
+      if (role !== 'OWNER') {
+        for (const branch of branches.slice(0, role === 'MANAGER' ? 2 : 1)) {
+          const data = { businessId, userId, branchId: branch.id }
+          await db.assignment.upsert({
+            where: { businessId_userId_branchId: data },
+            create: data,
+            update: {},
+          })
+        }
+      }
+    }
+  }
+}
+seed().finally(() => db.$disconnect())

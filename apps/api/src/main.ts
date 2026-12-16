@@ -1,0 +1,49 @@
+import 'reflect-metadata'
+import { Controller, Get, Module } from '@nestjs/common'
+import { NestFactory, APP_GUARD } from '@nestjs/core'
+import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler'
+import cookieParser from 'cookie-parser'
+import type { Request, Response, NextFunction } from 'express'
+import { AuthModule } from './auth/auth.module'
+import { BranchModule } from './branches/branches.module'
+import { DatabaseModule } from './db'
+
+@Controller()
+class HealthController {
+  @Get('health') health() {
+    return { status: 'ok' }
+  }
+}
+@Module({
+  imports: [
+    DatabaseModule,
+    AuthModule,
+    BranchModule,
+    ThrottlerModule.forRoot([{ ttl: 60000, limit: 120 }]),
+  ],
+  providers: [{ provide: APP_GUARD, useClass: ThrottlerGuard }],
+  controllers: [HealthController],
+})
+class AppModule {}
+
+async function main() {
+  const origin = process.env.WEB_ORIGIN
+  if (!origin) throw new Error('Set WEB_ORIGIN')
+  const app = await NestFactory.create(AppModule)
+  app.enableCors({ origin, credentials: true })
+  app.use(cookieParser())
+  app.use((req: Request, res: Response, next: NextFunction) => {
+    res.setHeader('Cache-Control', 'no-store')
+    if (
+      req.method === 'POST' &&
+      (req.headers.origin !== origin || req.headers['x-rackluno'] !== '1')
+    ) {
+      res.sendStatus(403)
+      return
+    }
+    next()
+  })
+  app.enableShutdownHooks()
+  await app.listen(3001)
+}
+void main()
