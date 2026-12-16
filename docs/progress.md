@@ -1,5 +1,43 @@
 # RackLuno progress
 
+## Phase 3 · Cashier POS · 2026-12-17
+
+Implemented and verified. Phase 4 has not started. The existing Phase 2 baseline passed 9 unit tests, 9 database cases and 3 browser journeys before implementation. Local development ports were in use, so the baseline used a temporary copy of the tests and compiled API with alternate ports.
+
+### Decisions
+
+- A branch owns its menu. Each order line snapshots item name, quantity and integer unit price. Transfers preserve the session and its lines. Staff can add items before stop. Only owners and assigned managers can edit the menu, void unsettled lines or record full manual refunds. Voids and refunds require a nonblank reason.
+- The register uses the same transactional branch lock as the live floor. It verifies branch access, session, table version and the operator's open shift. Checkout recalculates play time against the frozen fee, adds active lines and requires exact tender. Each method may appear once. A zero total requires no tender.
+- A unique receipt per session, a branch-scoped checkout key and a fingerprint of the actor and normalized request protect retries. Receipt, tender records, settlement, table version and audit entry commit together. Successful replay returns the receipt without creating another record or event. The server rejects changed inputs for the same key.
+- Cash, GCash, Maya and card entries are manual. The API rejects client-supplied confirmation fields. No card information or wallet credentials are collected. Gateway processing is outside the milestone.
+- Shift expected cash is opening cash plus cash sales minus cash refunds. A full refund reverses each original tender in the approving operator's current shift. Closed shift totals remain stable. The register displays the operator's current or most recent shift. Receipt times use Asia/Manila.
+- Cashiers see their receipts. Managers and owners see branch receipts. The register lists the most recent 30 and accepts exact receipt numbers for older sales. The dedicated print view excludes floor controls.
+
+### Verification
+
+Tested with Node 24.16.0, pnpm 10.28.2, PostgreSQL 18 and installed Chrome. Verified the Phase 2 upgrade on one disposable database and all three migrations from empty on another. The test services used `API_PORT=3191`, `PORT=3190`, `WEB_ORIGIN=http://localhost:3190`, `NUXT_PUBLIC_API=http://localhost:3191` and a dedicated exported `DATABASE_URL`. Restarted the isolated API between integration and browser suites for the login rate limit. Test servers were stopped afterward.
+
+| Command | Outcome |
+| --- | --- |
+| `pnpm run setup` | Frozen install and client and workspace package generation passed |
+| `pnpm generate`, `pnpm migrate`, `pnpm seed` | Migration 202612170003_pos applied. Repeat seeding passed on both disposable databases |
+| `pnpm lint`, `pnpm typecheck`, `pnpm build` | Passed, including root TypeScript and all four builds |
+| `pnpm test` | 11 passed, including centavo rounding, split tender and invalid payments |
+| `node --env-file=.env apps/api/dist/main.js` and `node apps/web/.output/server/index.mjs` | Compiled test servers started |
+| `pnpm test:integration` | 11 passed. Includes concurrent checkout, tenant and shift isolation, order transfer, void authorization, rejected forged payment source, reprint, refund and reconciliation |
+| `PLAYWRIGHT_CHANNEL=chrome pnpm test:e2e` | 4 passed. The POS journey opens a shift, creates a menu item, orders, splits Maya and card, checks print-only layout, generates a PDF, reopens the receipt, refunds and reconciles |
+| `git diff --check` | Passed |
+
+The integration fixture reproduced 90 minutes less 15 paused minutes at ₱200/hour with two ₱35 drinks. Two concurrent ₱200 cash plus ₱120 GCash requests returned one ₱320 receipt with exactly two payment rows and one checkout audit. A repeat after shift close succeeded. With ₱50 opening cash and ₱249 counted, expected cash was ₱250 and variance was −₱1.
+
+The local demo database also received `pnpm migrate` and `pnpm seed` without a reset. Restarted the web app with `pnpm --filter @rackluno/web dev`. Chrome tablet smoke testing confirmed the cashier could open the Makati register with four menu items and sign out. No demo sale or shift was created by that check. The existing local cluster uses temporary storage.
+
+### Walkthrough and limits
+
+Follow the [cashier walkthrough](../README.md#cashier-pos). Open the register, start a shift, add food or drinks while playing, stop, check the bill and split payment. Reopen the receipt and compare the method totals before counting and closing the drawer.
+
+The browser test intercepted the print command and checked Chrome PDF output. Physical printing, live payment processing, Docker startup and deployment were not tested. Refunds are full and manual. Stock changes and expenses await Phase 4.
+
 ## Prisma Studio · 2026-12-17
 
 Added `pnpm db:studio` at the root. Verified `pnpm db:studio --browser none` loaded the database schema and served the Studio page on port 5556 because 5555 was occupied. Stopped the test instance. `pnpm lint`, `pnpm typecheck`, `pnpm test` (9 passed) and `pnpm build` passed. Database integration and browser suites were skipped for this script-only change.
@@ -14,7 +52,7 @@ Started the existing temporary PostgreSQL cluster on loopback port 5434. Ran `pn
 
 ## Phase 2 · Live floor and billing · 2026-12-17
 
-Implemented and verified. Phase 3 has not started. The original Phase 1 checks passed before implementation on a fresh PostgreSQL 18 database. Verification covered upgrading that database and applying both migrations to a second empty database.
+Implemented and verified. Phase 3 is recorded above. The original Phase 1 checks passed before implementation on a fresh PostgreSQL 18 database. Verification covered upgrading that database and applying both migrations to a second empty database.
 
 ### Decisions
 
@@ -51,7 +89,7 @@ Used local PostgreSQL and Chrome. Docker startup, bundled Chromium and a deploye
 3. Take the cashier offline. Transfer the paused session from the owner profile to an available premium table. Reconnect and refresh the cashier. Confirm the session is paused at the original ₱200 hourly rate.
 4. Resume from the cashier and stop with a reason. Both profiles should show **Awaiting settlement** with the same frozen amount.
 
-Settlement, orders and payments remain for Phase 3. Await an explicit request before starting that milestone.
+Settlement, orders and payments were added in Phase 3.
 
 ## Phase 1 · Access and branches · 2026-12-17
 

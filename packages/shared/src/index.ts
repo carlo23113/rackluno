@@ -1,3 +1,5 @@
+import { orderLine } from './pos'
+export * from './pos'
 import { z } from 'zod'
 
 export const id = z.uuid()
@@ -69,6 +71,7 @@ export const floorTable = z.object({
       id,
       hourly,
       status: z.enum(['Playing', 'Paused', 'Awaiting settlement']),
+      items: orderLine.array(),
       activeMs: z.int().nonnegative(),
       fee: z.int().nonnegative(),
     })

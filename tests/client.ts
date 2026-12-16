@@ -1,14 +1,14 @@
 import 'dotenv/config'
 import { expect } from 'vitest'
 import { branch, session, profile } from '@rackluno/shared'
-export const base = 'http://localhost:3001'
+export const base = process.env.NUXT_PUBLIC_API ?? 'http://localhost:3001'
 export function send(path: string, token = '', body?: object, cookie = '') {
   return fetch(base + path, {
     method: body ? 'POST' : 'GET',
     headers: {
       'Content-Type': 'application/json',
       'X-RackLuno': '1',
-      Origin: 'http://localhost:3000',
+      Origin: process.env.WEB_ORIGIN ?? 'http://localhost:3000',
       Authorization: 'Bearer ' + token,
       Cookie: cookie,
     },

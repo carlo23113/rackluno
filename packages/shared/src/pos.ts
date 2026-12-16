@@ -1,0 +1,91 @@
+import { z } from 'zod'
+
+const id = z.uuid()
+const cents = z.int().nonnegative()
+const reason = z.string().trim().min(1).max(160)
+const quantity = z.int().min(1).max(99)
+export const tender = z.enum(['CASH', 'GCASH', 'MAYA', 'CARD'])
+const payment = z.strictObject({ method: tender, amount: z.int().positive() })
+const target = { sessionId: id, tableId: id, version: z.int().nonnegative() }
+export const posCommand = z.discriminatedUnion('action', [
+  z.strictObject({
+    action: z.literal('menu'),
+    name: z.string().trim().min(1).max(60),
+    price: z.int().positive().max(100000000),
+  }),
+  z.strictObject({
+    action: z.literal('order'),
+    ...target,
+    itemId: id,
+    quantity,
+  }),
+  z.strictObject({ action: z.literal('void'), ...target, lineId: id, reason }),
+  z.strictObject({ action: z.literal('open'), opening: cents }),
+  z.strictObject({ action: z.literal('close'), shiftId: id, counted: cents }),
+  z.strictObject({
+    action: z.literal('checkout'),
+    ...target,
+    shiftId: id,
+    checkoutKey: id,
+    payments: payment.array().max(4),
+  }),
+  z.strictObject({
+    action: z.literal('refund'),
+    receiptId: id,
+    shiftId: id,
+    reason,
+  }),
+])
+const menuItem = z.object({ id, name: z.string(), price: cents })
+export const orderLine = menuItem.extend({ quantity })
+export const receipt = z.object({
+  id,
+  sessionId: id,
+  issuedAt: z.iso.datetime(),
+  refundedAt: z.iso.datetime().nullable(),
+  cashier: z.string(),
+  branchName: z.string(),
+  tableName: z.string(),
+  fee: cents,
+  total: cents,
+  hourly: cents,
+  activeMs: cents,
+  items: orderLine.array(),
+  payments: payment.extend({ source: z.enum(['MANUAL', 'GATEWAY']) }).array(),
+})
+export const register = z.object({
+  menu: menuItem.array(),
+  shift: z
+    .object({
+      id,
+      openedAt: z.iso.datetime(),
+      closedAt: z.iso.datetime().nullable(),
+      opening: cents,
+      counted: cents.nullable(),
+      expected: z.int(),
+      variance: z.int().nullable(),
+      totals: z.array(
+        z.object({
+          method: tender,
+          sales: cents,
+          refunds: cents,
+          net: z.int(),
+        }),
+      ),
+    })
+    .nullable(),
+  receipts: z.array(
+    receipt.pick({
+      id: true,
+      tableName: true,
+      total: true,
+      issuedAt: true,
+      refundedAt: true,
+    }),
+  ),
+})
+export const posResult = z.object({ receipt: receipt.nullable() })
+export type PosCommand = z.infer<typeof posCommand>
+export type Register = z.infer<typeof register>
+export type Receipt = z.infer<typeof receipt>
+export type Tender = z.infer<typeof tender>

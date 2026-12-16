@@ -49,6 +49,18 @@ async function seed() {
       )
     }
     for (const { id: branchId } of branches) {
+      for (const [name, price] of [
+        ['Iced tea', 3500],
+        ['Bottled water', 2500],
+        ['Fries', 7500],
+        ['Club sandwich', 12000],
+      ] as const) {
+        await db.menuItem.upsert({
+          where: { businessId_branchId_name: { businessId, branchId, name } },
+          create: { businessId, branchId, name, price },
+          update: {},
+        })
+      }
       for (let number = 1; number <= 6; number++) {
         const name = 'Table ' + String(number).padStart(2, '0')
         const premium = number > 4

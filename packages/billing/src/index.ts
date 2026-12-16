@@ -37,3 +37,4 @@ export function feeAt(hourly: number, activeMs: number) {
     throw new RangeError('Fee too large')
   return Number(fee)
 }
+export * from './checkout'

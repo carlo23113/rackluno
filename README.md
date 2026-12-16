@@ -2,7 +2,7 @@
 
 RackLuno helps billiard hall operators run multiple branches. A cashier can start a table, add drinks, pause play, transfer the players and settle one accurate bill. Owners can compare branches without exposing data to other businesses.
 
-Phases 1 and 2 cover sign-in, branch access, the live floor and hourly table billing. See [progress and verification](docs/progress.md). Later milestones below describe planned work.
+Phases 1–3 cover sign-in, branch access, the live floor, hourly billing and cashier POS. See [progress and verification](docs/progress.md). Later milestones below describe planned work.
 
 ## Local development
 
@@ -54,17 +54,31 @@ Read `DEMO_PASSWORD` in the local root `.env` privately. Seed only a disposable 
 
 ### Live floor
 
-For an existing Phase 1 development database, run `pnpm run setup`, `pnpm migrate` and `pnpm seed` before restarting both apps. The seed adds six tables to each demo branch. Standard tables start at ₱200 per hour and premium tables at ₱300. Existing settings are preserved. New branches start empty.
+For an existing Phase 1 or Phase 2 development database, run `pnpm run setup`, `pnpm migrate` and `pnpm seed` before restarting both apps. The seed adds six tables and four menu items to each demo branch. Standard tables start at ₱200 per hour and premium tables at ₱300. Existing settings are preserved. New branches start empty.
 
-Open Makati in separate owner and cashier browser profiles. Choose a table to start play, pause, resume, transfer or stop. A transfer keeps the original hourly rate, accumulated active time and pauses. A stopped table shows its final fee and stays unavailable until settlement. Settlement is scheduled for Phase 3. To keep testing, use an available table or add another.
+Open Makati in separate owner and cashier browser profiles. Choose a table to start play, pause, resume, transfer or stop. A transfer keeps the original hourly rate, accumulated active time and pauses. A stopped table shows its final fee and stays unavailable until settlement. Settlement releases the table immediately.
 
-Owners and assigned managers can add tables and use **Table settings** to change an hourly rate or toggle maintenance on an idle table. Rate edits apply to future sessions. Cashiers can operate sessions at assigned branches. Staff have read-only access. Actions require a live connection. The client refreshes its floor after reconnecting and restores an authorized selection in the same browser tab.
+Owners and assigned managers can add tables and use **Table settings** to change an hourly rate or toggle maintenance on an idle table. Rate edits apply to future sessions. Cashiers can operate sessions at assigned branches. Staff can add orders but cannot operate play or settle bills. Actions require a live connection. The client refreshes its floor after reconnecting and restores an authorized selection in the same browser tab.
 
 The API exposes GET and POST at `/businesses/:businessId/branches/:branchId/floor`. Request and response contracts are in `packages/shared/src/index.ts`. Socket.IO uses WebSocket transport on the same API port and the configured web origin. A single API process serves the live rooms.
 
+### Cashier POS
+
+1. Sign in as the Makati cashier. Select **Register**, enter the opening cash in pesos and select **Open shift**. A cashier, manager or owner can have one open shift per branch.
+2. Start play. Choose **Orders & bill** to add food and drinks, including two iced teas at ₱35 each. A transfer preserves the order and original prices. Staff can select occupied tables and add items while play is running or paused.
+3. Stop play and open **Checkout**. Check the table time, rate, items and amount due. Enter the exact amounts collected across cash, GCash, Maya and card. For a ₱250 play fee plus the two drinks, enter ₱200 cash and ₱120 GCash.
+4. Settle and select **Print receipt**. If a response is lost, look in **Register** before collecting money again. The register shows the last 30 accessible receipts and supports lookup by receipt number. Cashiers can reprint their own receipts. Managers and owners can access branch receipts.
+5. In **Register**, check sales, refunds and net amounts per method. Enter the counted cash and select **Close shift**. Variance equals counted cash minus opening cash and net cash sales.
+
+All tenders are manually recorded. Verify electronic payments separately. The app neither processes payments nor contacts a gateway. It never needs card numbers or wallet credentials.
+
+Owners and assigned managers can add branch menu items, void a whole line before settlement and record a full refund for a settled receipt. Voids and refunds require a reason. Return the money outside the app via the original methods before recording a refund. The refund is charged to the approving operator's open shift. It leaves earlier closed shifts unchanged. Partial refunds and stock deductions are outside Phase 3.
+
+The register uses GET and POST at `/businesses/:businessId/branches/:branchId/pos` with receipt lookup at `/pos/receipts/:id` under the same branch. See `packages/shared/src/pos.ts` for contracts. Retry checkout with the same key and payload. The API returns the original receipt without creating another sale.
+
 ### Checks
 
-Keep the development servers running for integration and browser tests. The suites create branches, assignments, tables and sessions, including stopped sessions. Use a dedicated seeded database and ensure the API and tests use the same environment. Never run them against production.
+Keep the development servers running for integration and browser tests. The suites create branches, assignments, tables and sessions, including stopped sessions, orders, shifts and test sales. Use a dedicated seeded database and ensure the API and tests use the same environment. Never run them against production. The login rate limit is 15 attempts per minute per IP. Restart the test API or allow a minute between the integration and browser suites.
 
 ```sh
 pnpm lint

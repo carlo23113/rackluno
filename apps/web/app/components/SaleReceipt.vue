@@ -1,0 +1,46 @@
+<script setup lang="ts">
+import type { Receipt } from '@rackluno/shared'
+const props = defineProps<{ sale: Receipt }>()
+const duration = computed(() => {
+  const seconds = Math.floor(props.sale.activeMs / 1000)
+  return [
+    Math.floor(seconds / 3600),
+    Math.floor(seconds / 60) % 60,
+    seconds % 60,
+  ]
+    .map((n) => String(n).padStart(2, '0'))
+    .join(':')
+})
+</script>
+<template>
+  <article class="sale">
+    <AppLogo />
+    <strong>{{ sale.branchName }} · {{ sale.tableName }}</strong>
+    <p>Receipt {{ sale.id }}</p>
+    <p>{{ localStamp(sale.issuedAt) }} · Manila</p>
+    <p>Cashier {{ sale.cashier }}</p>
+    <strong v-if="sale.refundedAt"
+      >Refunded in full · {{ localStamp(sale.refundedAt) }}</strong
+    >
+    <div class="ledger-row">
+      <span>Play · {{ duration }} at {{ php(sale.hourly) }}/hr</span
+      ><span>{{ php(sale.fee) }}</span>
+    </div>
+    <div v-for="line in sale.items" :key="line.id" class="ledger-row">
+      <span>{{ line.name }} · {{ line.quantity }} × {{ php(line.price) }}</span
+      ><span>{{ php(line.price * line.quantity) }}</span>
+    </div>
+    <strong class="ledger-row grand"
+      ><span>Total</span><span>{{ php(sale.total) }}</span></strong
+    >
+    <div v-for="p in sale.payments" :key="p.method" class="ledger-row">
+      <span
+        >{{ methodNames[p.method] }} ·
+        {{ p.source === 'MANUAL' ? 'Manual' : 'Gateway confirmed' }}</span
+      ><span>{{ php(p.amount) }}</span>
+    </div>
+    <p v-if="sale.payments.some((p) => p.source === 'MANUAL')">
+      Manual entries do not confirm a gateway transaction.
+    </p>
+  </article>
+</template>

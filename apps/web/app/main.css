@@ -385,3 +385,101 @@ button:disabled {
 .maintenance input {
   width: 1.4rem;
 }
+
+.floor dialog.pos {
+  width: min(95%, 36rem);
+  padding: var(--gap);
+  max-height: 90dvh;
+  overflow: auto;
+}
+.pos .floor-head {
+  margin-bottom: var(--gap);
+}
+.pos form,
+.pos-stack,
+.sale {
+  display: grid;
+  gap: var(--tile-gap);
+  min-width: 0;
+}
+.floor dialog.pos form {
+  padding: 0;
+}
+.pos h3 {
+  font-size: 1.2rem;
+  font-weight: 700;
+}
+.pos summary {
+  cursor: pointer;
+  min-height: 46px;
+  padding-block: 0.75rem;
+  color: var(--accent);
+  font-weight: 650;
+}
+.pos-scroll {
+  overflow: auto;
+}
+.pos table {
+  width: 100%;
+  font-variant-numeric: tabular-nums;
+}
+.pos td,
+.pos th {
+  text-align: right;
+  padding: 0.5rem 0.25rem;
+  border-bottom: 1px solid var(--edge);
+}
+.pos th:first-child {
+  text-align: left;
+}
+.tenders {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--tile-gap);
+}
+.ledger-row,
+.receipt-link {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.grand {
+  border-top: 1px dashed var(--edge);
+  padding-top: 1rem;
+  font-size: 1.15rem;
+}
+.receipt-link {
+  text-align: left;
+  flex-wrap: wrap;
+}
+.print-copy {
+  display: none;
+}
+@media print {
+  body:has(> .print-copy) > :not(.print-copy) {
+    display: none !important;
+  }
+  body:has(> .print-copy) {
+    height: auto;
+    overflow: visible;
+    background: white;
+  }
+  .print-copy {
+    display: block;
+    width: min(72mm, 100%);
+    font-size: 10pt;
+  }
+  .print-copy * {
+    color: black;
+    background: white;
+  }
+  .print-copy .sale {
+    gap: 2mm;
+  }
+  .print-copy .ledger-row {
+    break-inside: avoid;
+  }
+}

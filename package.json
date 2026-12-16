@@ -16,7 +16,7 @@
     "typecheck": "turbo run typecheck && tsc --noEmit",
     "lint": "eslint . --max-warnings 0",
     "test": "vitest run tests/access.test.ts tests/billing.test.ts",
-    "test:integration": "vitest run tests/api.test.ts tests/floor.test.ts",
+    "test:integration": "vitest run tests/api.test.ts tests/floor.test.ts tests/pos.test.ts",
     "test:e2e": "playwright test"
   },
   "dependencies": {

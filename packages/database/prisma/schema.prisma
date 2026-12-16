@@ -30,6 +30,7 @@ model Business {
 }
 
 model Membership {
+  shifts      Shift[]
   businessId  String
   userId      String
   role        Role
@@ -43,6 +44,8 @@ model Membership {
 }
 
 model Branch {
+  menu        MenuItem[]
+  shifts      Shift[]
   tables      FloorTable[]
   id          String       @id @default(uuid())
   businessId  String
@@ -106,6 +109,8 @@ model FloorTable {
 }
 
 model PlaySession {
+  items      OrderLine[]
+  receipt    Receipt?
   id         String      @id @default(uuid())
   businessId String
   branchId   String
@@ -132,4 +137,107 @@ model PlayPause {
   endedAt    DateTime?   @db.Timestamptz(3)
 
   @@index([businessId, branchId, sessionId])
+}
+
+model MenuItem {
+  id         String      @id @default(uuid())
+  businessId String
+  branchId   String
+  name       String
+  price      Int
+  branch     Branch      @relation(fields: [businessId, branchId], references: [businessId, id])
+  lines      OrderLine[]
+
+  @@unique([businessId, branchId, id])
+  @@unique([businessId, branchId, name])
+}
+
+model OrderLine {
+  id         String      @id @default(uuid())
+  businessId String
+  branchId   String
+  sessionId  String
+  itemId     String
+  name       String
+  price      Int
+  quantity   Int
+  addedAt    DateTime    @default(now()) @db.Timestamptz(3)
+  voidedAt   DateTime?   @db.Timestamptz(3)
+  item       MenuItem    @relation(fields: [businessId, branchId, itemId], references: [businessId, branchId, id])
+  session    PlaySession @relation(fields: [businessId, branchId, sessionId], references: [businessId, branchId, id])
+
+  @@index([businessId, branchId, sessionId])
+}
+
+model Shift {
+  id         String     @id @default(uuid())
+  businessId String
+  branchId   String
+  userId     String
+  openedAt   DateTime   @default(now()) @db.Timestamptz(3)
+  closedAt   DateTime?  @db.Timestamptz(3)
+  opening    BigInt
+  counted    BigInt?
+  branch     Branch     @relation(fields: [businessId, branchId], references: [businessId, id])
+  cashier    Membership @relation(fields: [businessId, userId], references: [businessId, userId])
+  sales      Receipt[]  @relation("Sales")
+  refunds    Receipt[]  @relation("Refunds")
+
+  @@unique([businessId, branchId, id])
+  @@index([businessId, branchId, userId, openedAt])
+}
+
+model Receipt {
+  id            String      @id @default(uuid())
+  businessId    String
+  branchId      String
+  sessionId     String
+  shiftId       String
+  checkoutKey   String
+  fingerprint   String
+  issuedAt      DateTime    @db.Timestamptz(3)
+  branchName    String
+  tableName     String
+  cashier       String
+  fee           BigInt
+  total         BigInt
+  refundShiftId String?
+  refundedAt    DateTime?   @db.Timestamptz(3)
+  session       PlaySession @relation(fields: [businessId, branchId, sessionId], references: [businessId, branchId, id])
+  shift         Shift       @relation("Sales", fields: [businessId, branchId, shiftId], references: [businessId, branchId, id])
+  refundShift   Shift?      @relation("Refunds", fields: [businessId, branchId, refundShiftId], references: [businessId, branchId, id])
+  payments      Payment[]
+
+  @@unique([businessId, branchId, id])
+  @@unique([businessId, branchId, sessionId])
+  @@unique([businessId, branchId, checkoutKey])
+  @@index([businessId, branchId, shiftId])
+  @@index([businessId, branchId, refundShiftId])
+}
+
+enum Tender {
+  CASH
+  GCASH
+  MAYA
+  CARD
+}
+
+enum PaymentSource {
+  MANUAL
+  GATEWAY
+}
+
+model Payment {
+  id                  String        @id @default(uuid())
+  businessId          String
+  branchId            String
+  receiptId           String
+  method              Tender
+  amount              BigInt
+  source              PaymentSource @default(MANUAL)
+  gatewayConfirmation String?
+  receipt             Receipt       @relation(fields: [businessId, branchId, receiptId], references: [businessId, branchId, id])
+
+  @@unique([businessId, branchId, receiptId, method])
+  @@unique([businessId, branchId, gatewayConfirmation])
 }

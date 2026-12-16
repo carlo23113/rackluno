@@ -5,6 +5,12 @@ import {
   type FloorCommand,
   type Profile,
 } from '@rackluno/shared'
+import { itemTotal } from '@rackluno/billing'
+const registerPanel = ref<{ open: (id?: string) => void }>()
+function bill(id: string) {
+  dialog.value?.close()
+  registerPanel.value?.open(id)
+}
 const props = defineProps<{
   branch: Branch
   role: Profile['memberships'][number]['role']
@@ -34,13 +40,6 @@ const stale = computed(
     tables.value.find((t) => t.id === selected.value?.id)?.version !==
       selected.value.version,
 )
-const money = new Intl.NumberFormat('en-PH', {
-  style: 'currency',
-  currency: 'PHP',
-})
-function php(cents: number) {
-  return money.format(cents / 100)
-}
 function elapsed(ms: number) {
   const s = Math.floor(ms / 1000)
   return [Math.floor(s / 3600), Math.floor(s / 60) % 60, s % 60]
@@ -51,6 +50,10 @@ function status(t: FloorTable) {
   return t.maintenance ? 'Maintenance' : (t.play?.status ?? 'Available')
 }
 function open(t?: FloorTable) {
+  if (t?.play && props.role === 'STAFF') {
+    bill(t.play.id)
+    return
+  }
   selected.value = t
   mode.value = t ? 'play' : 'add'
   name.value = reason.value = destination.value = message.value = ''
@@ -124,6 +127,14 @@ async function submit(action: FloorCommand['action']) {
           {{ available.length }} of {{ tables.length }} available
         </p>
       </div>
+      <button
+        v-if="role !== 'STAFF'"
+        class="primary"
+        :disabled="!live"
+        @click="registerPanel?.open()"
+      >
+        <UIcon name="i-lucide-receipt" /> Register
+      </button>
       <button v-if="manage" :disabled="!live" @click="open()">
         <UIcon name="i-lucide-plus" /> Add table
       </button>
@@ -144,7 +155,7 @@ async function submit(action: FloorCommand['action']) {
         :key="t.id"
         class="table-tile"
         :data-state="status(t)"
-        :disabled="!live || role === 'STAFF'"
+        :disabled="!live || (role === 'STAFF' && !t.play)"
         @click="open(t)"
       >
         <span class="tile-head"
@@ -153,6 +164,9 @@ async function submit(action: FloorCommand['action']) {
         >
         <span class="meta"
           >{{ t.category }} · {{ php(t.play?.hourly ?? t.hourly) }} / hr</span
+        >
+        <small v-if="t.play?.items.length"
+          >Orders · {{ php(itemTotal(t.play.items)) }}</small
         >
         <span class="metrics"
           ><span
@@ -168,6 +182,16 @@ async function submit(action: FloorCommand['action']) {
         >
       </button>
     </div>
+    <CashierPos
+      ref="registerPanel"
+      :branch="branch"
+      :tables="tables"
+      :live="live"
+      :manage="manage"
+      :staff="role === 'STAFF'"
+      :display="display"
+      @refresh="retry"
+    />
     <dialog ref="dialog" aria-labelledby="floor-title">
       <form @submit.prevent="mode !== 'play' && submit(mode)">
         <div class="floor-head">
@@ -245,6 +269,18 @@ async function submit(action: FloorCommand['action']) {
           </template>
           <template v-else-if="selected">
             <button
+              v-if="selected.play"
+              type="button"
+              class="primary"
+              @click="bill(selected.play.id)"
+            >
+              {{
+                selected.play.status === 'Awaiting settlement'
+                  ? 'Checkout'
+                  : 'Orders & bill'
+              }}
+            </button>
+            <button
               v-if="!selected.play && !selected.maintenance"
               type="button"
               class="primary"
@@ -283,18 +319,9 @@ async function submit(action: FloorCommand['action']) {
               >
                 Transfer
               </button>
-              <button
-                type="button"
-                @click="choose('stop')"
-              >
-                Stop play
-              </button>
+              <button type="button" @click="choose('stop')">Stop play</button>
             </template>
-            <button
-              v-if="manage"
-              type="button"
-              @click="choose('configure')"
-            >
+            <button v-if="manage" type="button" @click="choose('configure')">
               Table settings
             </button>
           </template>

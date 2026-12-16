@@ -1,0 +1,60 @@
+import {
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  Inject,
+  Module,
+  Param,
+  ParseUUIDPipe,
+  Post,
+  UseGuards,
+} from '@nestjs/common'
+import { posCommand } from '@rackluno/shared'
+import { Actor, AuthModule, SessionGuard } from '../auth/auth.module'
+import { FloorModule } from '../floor/floor.module'
+import { parse } from '../validation'
+import { PosService } from './pos.service'
+
+@Controller('businesses/:businessId/branches/:branchId/pos')
+@UseGuards(SessionGuard)
+class PosController {
+  constructor(@Inject(PosService) private pos: PosService) {}
+  @Get()
+  read(
+    @Actor() actor: string,
+    @Param('businessId', ParseUUIDPipe) businessId: string,
+    @Param('branchId', ParseUUIDPipe) branchId: string,
+  ) {
+    return this.pos.read(actor, { businessId, branchId })
+  }
+  @Get('receipts/:id')
+  receipt(
+    @Actor() actor: string,
+    @Param('businessId', ParseUUIDPipe) businessId: string,
+    @Param('branchId', ParseUUIDPipe) branchId: string,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    return this.pos.receipt(actor, { businessId, branchId }, id)
+  }
+  @Post()
+  @HttpCode(200)
+  execute(
+    @Actor() actor: string,
+    @Param('businessId', ParseUUIDPipe) businessId: string,
+    @Param('branchId', ParseUUIDPipe) branchId: string,
+    @Body() body: unknown,
+  ) {
+    return this.pos.execute(
+      actor,
+      { businessId, branchId },
+      parse(posCommand, body),
+    )
+  }
+}
+@Module({
+  imports: [AuthModule, FloorModule],
+  controllers: [PosController],
+  providers: [PosService],
+})
+export class PosModule {}

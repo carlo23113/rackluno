@@ -1,4 +1,5 @@
 import 'reflect-metadata'
+import {PosModule} from './pos/pos.module'
 import { FloorModule } from './floor/floor.module'
 import { FloorEvents } from './floor/floor.events'
 import { Controller, Get, Module } from '@nestjs/common'
@@ -22,6 +23,7 @@ class HealthController {
     AuthModule,
     BranchModule,
     FloorModule,
+    PosModule,
     ThrottlerModule.forRoot([{ ttl: 60000, limit: 120 }]),
   ],
   providers: [{ provide: APP_GUARD, useClass: ThrottlerGuard }],
@@ -48,6 +50,6 @@ async function main() {
   })
   app.get(FloorEvents).attach(app.getHttpServer(), origin)
   app.enableShutdownHooks()
-  await app.listen(3001)
+  await app.listen(Number(process.env.API_PORT ?? 3001))
 }
 void main()

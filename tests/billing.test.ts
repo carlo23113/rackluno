@@ -1,5 +1,5 @@
 import { it, expect } from 'vitest'
-import { feeAt, quote } from '@rackluno/billing'
+import { feeAt, quote, balances, itemTotal } from '@rackluno/billing'
 const at = (seconds: number) => new Date(Date.UTC(2026, 0, 1) + seconds * 1000)
 const timeline = {
   startedAt: at(0),
@@ -40,4 +40,27 @@ it('counts whole seconds after combining intervals and rounds half up once', () 
 it('rejects invalid rates and reversed time', () => {
   expect(() => feeAt(-1, 1000)).toThrow()
   expect(() => quote(timeline, at(2000))).toThrow()
+})
+
+it('settles the reference bill with exact split tender', () => {
+  const total =
+    quote(timeline, at(5400)).fee + itemTotal([{ price: 3500, quantity: 2 }])
+  expect(total).toBe(32000)
+  expect(
+    balances(total, [
+      { method: 'CASH', amount: 20000 },
+      { method: 'GCASH', amount: 12000 },
+    ]),
+  ).toBe(true)
+})
+it('rejects duplicate, fractional, negative and unbalanced tenders', () => {
+  for (const amount of [0, -1, 99.5, 99, 101])
+    expect(balances(100, [{ method: 'CARD', amount }])).toBe(false)
+  expect(
+    balances(100, [
+      { method: 'CASH', amount: 50 },
+      { method: 'CASH', amount: 50 },
+    ]),
+  ).toBe(false)
+  expect(balances(0, [])).toBe(true)
 })

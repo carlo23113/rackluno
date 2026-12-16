@@ -1,0 +1,122 @@
+import { NotFoundException } from '@nestjs/common'
+import { type Prisma, type Role } from '@rackluno/database'
+import { receipt, register, tender } from '@rackluno/shared'
+import { quote } from '@rackluno/billing'
+import type { Scope } from '../floor/access'
+
+type Tx = Prisma.TransactionClient
+export const playDetails = {
+  pauses: { orderBy: [{ startedAt: 'asc' }, { endedAt: 'asc' }] },
+  items: { where: { voidedAt: null }, orderBy: { addedAt: 'asc' } },
+} satisfies Prisma.PlaySessionInclude
+
+export async function readReceipt(
+  tx: Tx,
+  scope: Scope,
+  id: string,
+  cashierId?: string,
+) {
+  const row = await tx.receipt.findFirst({
+    where: {
+      ...scope,
+      id,
+      shift: cashierId ? { userId: cashierId } : undefined,
+    },
+    include: {
+      payments: { orderBy: { method: 'asc' } },
+      session: { include: playDetails },
+    },
+  })
+  if (!row) throw new NotFoundException()
+  const { activeMs } = quote(row.session, row.issuedAt)
+  return receipt.parse({
+    ...row,
+    issuedAt: row.issuedAt.toISOString(),
+    refundedAt: row.refundedAt?.toISOString() ?? null,
+    fee: Number(row.fee),
+    total: Number(row.total),
+    hourly: row.session.hourly,
+    activeMs,
+    items: row.session.items,
+    payments: row.payments.map((p) => ({
+      method: p.method,
+      source: p.source,
+      amount: Number(p.amount),
+    })),
+  })
+}
+
+async function currentShift(tx: Tx, scope: Scope, userId: string) {
+  const shift = await tx.shift.findFirst({
+    where: { ...scope, userId },
+    orderBy: { openedAt: 'desc' },
+  })
+  if (!shift) return null
+  const grouped = (filter: Prisma.ReceiptWhereInput) =>
+    tx.payment.groupBy({
+      by: ['method'],
+      where: { ...scope, receipt: filter },
+      _sum: { amount: true },
+    })
+  const sales = await grouped({ shiftId: shift.id })
+  const refunds = await grouped({ refundShiftId: shift.id })
+  const totals = tender.options.map((method) => {
+    const gross = Number(
+      sales.find((s) => s.method === method)?._sum.amount ?? 0,
+    )
+    const reversed = Number(
+      refunds.find((s) => s.method === method)?._sum.amount ?? 0,
+    )
+    return { method, sales: gross, refunds: reversed, net: gross - reversed }
+  })
+  const expected =
+    Number(shift.opening) + totals.find((t) => t.method === 'CASH')!.net
+  const counted = shift.counted === null ? null : Number(shift.counted)
+  return {
+    id: shift.id,
+    openedAt: shift.openedAt.toISOString(),
+    closedAt: shift.closedAt?.toISOString() ?? null,
+    opening: Number(shift.opening),
+    expected,
+    counted,
+    variance: counted === null ? null : counted - expected,
+    totals,
+  }
+}
+
+export async function readRegister(
+  tx: Tx,
+  scope: Scope,
+  userId: string,
+  role: Role,
+) {
+  const menu = await tx.menuItem.findMany({
+    where: scope,
+    orderBy: { name: 'asc' },
+  })
+  if (role === 'STAFF')
+    return register.parse({ menu, shift: null, receipts: [] })
+  const shift = await currentShift(tx, scope, userId)
+  const rows = await tx.receipt.findMany({
+    where: { ...scope, shift: role === 'CASHIER' ? { userId } : undefined },
+    take: 30,
+    orderBy: { issuedAt: 'desc' },
+    select: {
+      id: true,
+      tableName: true,
+      total: true,
+      issuedAt: true,
+      refundedAt: true,
+    },
+  })
+  return register.parse({
+    menu,
+    shift,
+    receipts: rows.map((r) => ({
+      ...r,
+      total: Number(r.total),
+      issuedAt: r.issuedAt.toISOString(),
+      refundedAt: r.refundedAt?.toISOString() ?? null,
+    })),
+  })
+}

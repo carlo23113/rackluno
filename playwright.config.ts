@@ -5,7 +5,7 @@ export default defineConfig({
   testMatch: '**/*.spec.ts',
   use: {
     channel: process.env.PLAYWRIGHT_CHANNEL,
-    baseURL: 'http://localhost:3000',
+    baseURL: process.env.WEB_ORIGIN ?? 'http://localhost:3000',
   },
   expect: { timeout: 10000 },
 })

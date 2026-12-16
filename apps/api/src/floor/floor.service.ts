@@ -16,6 +16,7 @@ const include = {
   sessions: {
     where: { settledAt: null },
     include: {
+      items: { where: { voidedAt: null }, orderBy: { addedAt: 'asc' } },
       pauses: { orderBy: [{ startedAt: 'asc' }, { endedAt: 'asc' }] },
     },
   },
@@ -55,6 +56,7 @@ export class FloorService {
                 id: play.id,
                 hourly: play.hourly,
                 status,
+                items: play.items,
                 activeMs,
                 fee: play.finalFee === null ? fee : Number(play.finalFee),
               },

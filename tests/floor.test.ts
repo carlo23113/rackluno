@@ -18,7 +18,7 @@ const command = (t: FloorTable, action: string) => ({
   action,
   version: t.version,
   tableId: t.id,
-  sessionId: t.play?.id,
+  sessionId: action === 'start' ? undefined : t.play?.id,
 })
 const transfer = (from: FloorTable, to: FloorTable) => ({
   ...command(from, 'transfer'),
@@ -130,7 +130,15 @@ it('retains pauses and rate on transfer, protects destinations and freezes stopp
   ).toBe(1)
 })
 it('denies cross-branch resources, forged fees and staff writes', async () => {
-  const t = (await read(foreign, other))[0]!
+  const name = 'Foreign ' + crypto.randomUUID()
+  expect(
+    await act(
+      { action: 'add', name, category: 'Standard', hourly: 20000 },
+      other,
+      foreign,
+    ),
+  ).toBe(204)
+  const t = (await read(foreign, other)).find((table) => table.name === name)!
   expect((await send(path(foreign), owner.token)).status).toBe(403)
   expect((await send(path(unassigned), cashier.token)).status).toBe(403)
   expect(await act(command(t, 'start'), staff, foreign)).toBe(403)
@@ -162,11 +170,13 @@ it('denies cross-branch resources, forged fees and staff writes', async () => {
 })
 function subscribe(b: Branch, user: Login) {
   return new Promise<string>((resolve) => {
-    const socket = io('http://localhost:3001', {
+    const socket = io(process.env.NUXT_PUBLIC_API ?? 'http://localhost:3001', {
       forceNew: true,
       reconnection: false,
       transports: ['websocket'],
-      extraHeaders: { Origin: 'http://localhost:3000' },
+      extraHeaders: {
+        Origin: process.env.WEB_ORIGIN ?? 'http://localhost:3000',
+      },
       auth: { businessId: b.businessId, branchId: b.id, token: user.token },
     })
     function done(result: string) {
