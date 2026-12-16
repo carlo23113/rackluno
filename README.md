@@ -6,7 +6,15 @@ Phases 1 and 2 cover sign-in, branch access, the live floor and hourly table bil
 
 ## Local development
 
-Tested with Node 24.16.0, pnpm 10.28.2 and PostgreSQL 18. Install the pinned pnpm version if needed. Run commands from the workspace root. Use `pnpm run setup` with the word `run` to avoid the pnpm built-in command.
+Tested with Node 24.16.0, pnpm 10.28.2 and PostgreSQL 18. Run commands from the workspace root. Turbo needs `pnpm` on your PATH even when you use `npm run dev`. If Turbo reports “Unable to find package manager binary”, enable the pinned version with Corepack on Node 24. With NVM, repeat this for each Node installation you use.
+
+```sh
+corepack install
+corepack enable pnpm
+pnpm --version
+```
+
+Verify that the version is 10.28.2. Use `pnpm run setup` with the word `run` to avoid the pnpm built-in command.
 
 ```sh
 pnpm run setup
@@ -29,6 +37,8 @@ pnpm dev
 ```
 
 Open [RackLuno](http://localhost:3000) and [API health](http://localhost:3001/health). Use localhost consistently for cookies and origin validation. The API reads `WEB_ORIGIN`. The web app defaults to `http://localhost:3001` and accepts `NUXT_PUBLIC_API` at runtime.
+
+Run `pnpm db:studio` from the workspace root to inspect the database configured in `.env`. Open the URL Prisma Studio prints in the terminal, usually [localhost:5555](http://localhost:5555). Press Ctrl+C to stop Studio.
 
 ### Demo accounts
 

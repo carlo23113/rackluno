@@ -6,6 +6,7 @@
   "scripts": {
     "typecheck": "tsc --noEmit",
     "generate": "prisma generate",
+    "studio": "node --env-file=../../.env node_modules/prisma/build/index.js studio",
     "migrate": "node --env-file=../../.env node_modules/prisma/build/index.js migrate deploy",
     "seed": "node --env-file=../../.env --import tsx seed.ts"
   },

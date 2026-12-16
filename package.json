@@ -10,6 +10,7 @@
     "generate": "pnpm --filter @rackluno/database generate",
     "migrate": "pnpm --filter @rackluno/database migrate",
     "seed": "pnpm --filter @rackluno/database seed",
+    "db:studio": "pnpm --filter @rackluno/database run studio",
     "dev": "turbo run dev",
     "build": "turbo run build",
     "typecheck": "turbo run typecheck && tsc --noEmit",

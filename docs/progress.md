@@ -1,5 +1,17 @@
 # RackLuno progress
 
+## Prisma Studio · 2026-12-17
+
+Added `pnpm db:studio` at the root. Verified `pnpm db:studio --browser none` loaded the database schema and served the Studio page on port 5556 because 5555 was occupied. Stopped the test instance. `pnpm lint`, `pnpm typecheck`, `pnpm test` (9 passed) and `pnpm build` passed. Database integration and browser suites were skipped for this script-only change.
+
+## Local startup · 2026-12-17
+
+Reproduced Turbo's missing binary error with `npm run dev`. Earlier checks used a temporary pnpm executable. Ran `corepack install` and `corepack enable pnpm` under NVM Node 24.16.0. Verified `pnpm --version` returned 10.28.2 in the normal shell.
+
+Started the existing temporary PostgreSQL cluster on loopback port 5434. Ran `pnpm migrate` and `pnpm seed` for its local RackLuno demo database. Verified `npm run dev`, `curl -fsS http://localhost:3001/health` and a Playwright Chrome smoke test covering cashier sign-in, six connected Makati tables and sign-out. Left the local servers running. Temporary cluster storage can be cleared by the OS. Use the README database setup for persistent development.
+
+`pnpm lint`, `pnpm typecheck`, `pnpm test` (9 passed) and `pnpm build` passed. Turbo reused cached workspace checks and builds. The full database and browser suites were skipped for this environment-only fix to avoid adding test records to the demo database.
+
 ## Phase 2 · Live floor and billing · 2026-12-17
 
 Implemented and verified. Phase 3 has not started. The original Phase 1 checks passed before implementation on a fresh PostgreSQL 18 database. Verification covered upgrading that database and applying both migrations to a second empty database.
