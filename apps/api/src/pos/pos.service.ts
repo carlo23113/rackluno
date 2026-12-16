@@ -10,6 +10,7 @@ import { createHash } from 'node:crypto'
 import { Prisma } from '@rackluno/database'
 import { posResult, type PosCommand } from '@rackluno/shared'
 import { balances, itemTotal, quote } from '@rackluno/billing'
+import { deduct, reverse, move, quantities } from '../inventory/stock'
 import { Database } from '../db'
 import { authorize, type Scope } from '../floor/access'
 import { FloorEvents } from '../floor/floor.events'
@@ -137,12 +138,19 @@ export class PosService {
     cmd: Exclude<PosCommand, Checkout>,
   ) {
     switch (cmd.action) {
-      case 'menu':
-        return (
-          await tx.menuItem.create({
-            data: { ...scope, name: cmd.name, price: cmd.price },
+      case 'menu': {
+        const item = await tx.menuItem.create({
+          data: { ...scope, name: cmd.name, price: cmd.price },
+        })
+        if (cmd.openingStock)
+          await move(tx, scope, userId, {
+            itemId: item.id,
+            kind: 'ADJUSTMENT',
+            delta: cmd.openingStock,
+            reason: 'Opening stock',
           })
-        ).id
+        return item.id
+      }
       case 'open':
         return (
           await tx.shift.create({
@@ -174,6 +182,7 @@ export class PosService {
           row.payments.some((p) => p.source !== 'MANUAL')
         )
           throw new ConflictException()
+        await reverse(tx, scope, userId, row.id, cmd.reason)
         await tx.receipt.update({
           where: { ...scope, id: row.id },
           data: { refundedAt: new Date(), refundShiftId: cmd.shiftId },
@@ -187,6 +196,11 @@ export class PosService {
           where: { ...scope, id: cmd.itemId },
         })
         if (!item) throw new NotFoundException()
+        if (
+          (quantities(play.items).get(item.id) ?? 0) + cmd.quantity >
+          item.onHand
+        )
+          throw new ConflictException('Insufficient stock')
         return (
           await tx.orderLine.create({
             data: {
@@ -252,6 +266,7 @@ export class PosService {
         total,
       },
     })
+    await deduct(tx, scope, actorId, receipt.id, play.items)
     if (payments.length)
       await tx.payment.createMany({
         data: payments.map((p) => ({

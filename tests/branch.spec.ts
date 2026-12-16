@@ -153,6 +153,7 @@ test('record, print and refund a split sale, then reconcile the drawer', async (
   await modal.getByText('Add menu item').click()
   await modal.getByLabel('Item name').fill('Iced tea')
   await modal.getByLabel('Unit price').fill('35')
+  await modal.getByLabel('Opening stock').fill('8')
   await click('Save item')
   await expect(modal.getByText('Menu item added.')).toBeVisible()
   await close()
@@ -169,7 +170,7 @@ test('record, print and refund a split sale, then reconcile the drawer', async (
   await click('Orders & bill')
   await modal
     .getByLabel('Menu item')
-    .selectOption({ label: 'Iced tea · ₱35.00' })
+    .selectOption({ label: 'Iced tea · ₱35.00 · 8 available' })
   await modal.getByLabel('Quantity').fill('2')
   await click('Add to bill')
   await expect(modal).toContainText('₱70.00')
@@ -200,17 +201,88 @@ test('record, print and refund a split sale, then reconcile the drawer', async (
   expect(pdf.byteLength).toBeGreaterThan(2000)
   await expect(tile).toBeHidden()
   await page.emulateMedia({ media: 'screen' })
-  await click('Back to register')
+  await close()
+  const inventoryButton = page.getByRole('button', {
+    name: 'Stock & expenses',
+    exact: true,
+  })
+  await inventoryButton.click()
+  await expect(modal.getByRole('button', { name: /Iced tea/ })).toContainText(
+    '6 units',
+  )
+  await expect(modal.locator('.entry').filter({ hasText: 'SALE' })).toHaveCount(
+    1,
+  )
+  await click('Close stock and expenses')
+  await openRegister()
   await modal.locator('.receipt-link').filter({ hasText: name }).click()
   await modal.getByText('Record full refund').click()
   await modal.getByLabel('Refund reason').fill('Returned purchase')
   await click('Confirm full refund')
   await expect(modal.locator('.sale')).toContainText('Refunded in full')
-  await click('Back to register')
+  await close()
+  await inventoryButton.click()
+  await expect(modal.getByRole('button', { name: /Iced tea/ })).toContainText(
+    '8 units',
+  )
+  await expect(
+    modal.locator('.entry').filter({ hasText: 'REFUND' }),
+  ).toHaveCount(1)
+  await click('Close stock and expenses')
+  await openRegister()
   await modal.getByLabel('Counted cash (PHP)').fill('100')
   await click('Close shift')
   await expect(modal.getByText('Shift reconciled.')).toBeVisible()
   await expect(
     modal.locator('.ledger-row').filter({ hasText: 'Variance' }),
   ).toContainText('₱0.00')
+})
+
+test('a manager adjusts stock and records and voids a branch expense on a tablet', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 768, height: 1024 })
+  await signIn(page, 'manager')
+  await page.getByLabel('Switch branch').selectOption({ label: 'Pasig' })
+  const open = page.getByRole('button', {
+    name: 'Stock & expenses',
+    exact: true,
+  })
+  await open.click()
+  const panel = page.getByRole('dialog')
+  const item = panel.getByRole('button', { name: /Iced tea/ })
+  const initial = Number(
+    (await item.locator('strong').innerText()).split(' ')[0],
+  )
+  await item.click()
+  await panel.getByLabel('Units', { exact: true }).fill('5')
+  await panel.getByLabel('Adjustment reason').fill('Delivery')
+  await panel.getByRole('button', { name: 'Save adjustment' }).click()
+  await expect(item).toContainText(initial + 5 + ' units')
+  await item.click()
+  await panel
+    .getByRole('combobox', { name: 'Change', exact: true })
+    .selectOption({ label: 'Remove units' })
+  await panel.getByLabel('Units', { exact: true }).fill('1')
+  await panel.getByLabel('Adjustment reason').fill('Broken bottle')
+  await panel.getByRole('button', { name: 'Save adjustment' }).click()
+  await expect(item).toContainText(initial + 4 + ' units')
+  await panel.getByRole('button', { name: 'Expenses', exact: true }).click()
+  const description = 'Internet ' + Date.now()
+  await panel.getByLabel('Amount (PHP)').fill('540.25')
+  await panel.getByLabel('Category').fill('Utilities')
+  await panel.getByLabel('Description').fill(description)
+  await panel.getByRole('button', { name: 'Record expense' }).click()
+  const row = panel.locator('.entry').filter({ hasText: description })
+  await expect(row).toContainText('₱540.25')
+  await row.getByRole('button', { name: 'Void expense' }).click()
+  await expect(row.getByRole('button', { name: 'Confirm void' })).toBeDisabled()
+  await row.getByLabel('Void reason').fill('Duplicate invoice')
+  await row.getByRole('button', { name: 'Confirm void' }).click()
+  await expect(row).toContainText('Voided · Duplicate invoice')
+  await page.reload()
+  await open.click()
+  await expect(item).toContainText(initial + 4 + ' units')
+  await panel.getByRole('button', { name: 'Expenses', exact: true }).click()
+  await expect(row).toContainText('Voided · Duplicate invoice')
 })

@@ -1,5 +1,6 @@
 import 'reflect-metadata'
-import {PosModule} from './pos/pos.module'
+import { InventoryModule } from './inventory/inventory.module'
+import { PosModule } from './pos/pos.module'
 import { FloorModule } from './floor/floor.module'
 import { FloorEvents } from './floor/floor.events'
 import { Controller, Get, Module } from '@nestjs/common'
@@ -24,6 +25,7 @@ class HealthController {
     BranchModule,
     FloorModule,
     PosModule,
+    InventoryModule,
     ThrottlerModule.forRoot([{ ttl: 60000, limit: 120 }]),
   ],
   providers: [{ provide: APP_GUARD, useClass: ThrottlerGuard }],

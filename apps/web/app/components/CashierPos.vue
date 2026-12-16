@@ -40,6 +40,7 @@ const error = ref('')
 const notice = ref('')
 const name = ref('')
 const price = ref('')
+const openingStock = ref(0)
 const reason = ref('')
 const lookup = ref('')
 let generation = 0
@@ -70,6 +71,7 @@ function open(id = '') {
       ''
   sale.value = undefined
   state.value = undefined
+  openingStock.value = 0
   modal.value?.showModal()
   void load()
 }
@@ -101,6 +103,7 @@ async function command(cmd: PosCommand) {
       checkout: 'Payment recorded.',
     }
     notice.value = messages[cmd.action]
+    openingStock.value = 0
     reason.value = name.value = price.value = ''
   } catch (e) {
     const status = e instanceof ApiError ? e.status : 0
@@ -201,7 +204,8 @@ function print() {
           >
             <p>
               Return funds using the original methods first. This records the
-              full refund in your current shift.
+              full refund in your current shift and restores any stock deducted
+              at sale. Adjust damaged or discarded units separately.
             </p>
             <label
               >Refund reason<input
@@ -243,7 +247,12 @@ function print() {
           <summary>Add menu item</summary>
           <form
             @submit.prevent="
-              command({ action: 'menu', name, price: centavos(price) })
+              command({
+                action: 'menu',
+                name,
+                price: centavos(price),
+                openingStock,
+              })
             "
           >
             <label
@@ -257,6 +266,14 @@ function print() {
                 max="1000000"
                 step="0.01"
                 required
+            /></label>
+            <label
+              >Opening stock<input
+                v-model.number="openingStock"
+                required
+                type="number"
+                min="0"
+                max="1000000"
             /></label>
             <button class="primary">Save item</button>
           </form>

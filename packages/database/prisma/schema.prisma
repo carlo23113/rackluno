@@ -30,20 +30,24 @@ model Business {
 }
 
 model Membership {
-  shifts      Shift[]
-  businessId  String
-  userId      String
-  role        Role
-  business    Business     @relation(fields: [businessId], references: [id])
-  user        User         @relation(fields: [userId], references: [id])
-  assignments Assignment[]
-  actions     Audit[]
+  stockEntries   StockMovement[]
+  expenses       Expense[]       @relation("ExpenseAuthor")
+  voidedExpenses Expense[]       @relation("ExpenseVoid")
+  shifts         Shift[]
+  businessId     String
+  userId         String
+  role           Role
+  business       Business        @relation(fields: [businessId], references: [id])
+  user           User            @relation(fields: [userId], references: [id])
+  assignments    Assignment[]
+  actions        Audit[]
 
   @@id([businessId, userId])
   @@index([userId])
 }
 
 model Branch {
+  expenses    Expense[]
   menu        MenuItem[]
   shifts      Shift[]
   tables      FloorTable[]
@@ -140,12 +144,14 @@ model PlayPause {
 }
 
 model MenuItem {
-  id         String      @id @default(uuid())
+  onHand     Int             @default(0)
+  movements  StockMovement[]
+  id         String          @id @default(uuid())
   businessId String
   branchId   String
   name       String
   price      Int
-  branch     Branch      @relation(fields: [businessId, branchId], references: [businessId, id])
+  branch     Branch          @relation(fields: [businessId, branchId], references: [businessId, id])
   lines      OrderLine[]
 
   @@unique([businessId, branchId, id])
@@ -188,24 +194,25 @@ model Shift {
 }
 
 model Receipt {
-  id            String      @id @default(uuid())
+  stockEntries  StockMovement[]
+  id            String          @id @default(uuid())
   businessId    String
   branchId      String
   sessionId     String
   shiftId       String
   checkoutKey   String
   fingerprint   String
-  issuedAt      DateTime    @db.Timestamptz(3)
+  issuedAt      DateTime        @db.Timestamptz(3)
   branchName    String
   tableName     String
   cashier       String
   fee           BigInt
   total         BigInt
   refundShiftId String?
-  refundedAt    DateTime?   @db.Timestamptz(3)
-  session       PlaySession @relation(fields: [businessId, branchId, sessionId], references: [businessId, branchId, id])
-  shift         Shift       @relation("Sales", fields: [businessId, branchId, shiftId], references: [businessId, branchId, id])
-  refundShift   Shift?      @relation("Refunds", fields: [businessId, branchId, refundShiftId], references: [businessId, branchId, id])
+  refundedAt    DateTime?       @db.Timestamptz(3)
+  session       PlaySession     @relation(fields: [businessId, branchId, sessionId], references: [businessId, branchId, id])
+  shift         Shift           @relation("Sales", fields: [businessId, branchId, shiftId], references: [businessId, branchId, id])
+  refundShift   Shift?          @relation("Refunds", fields: [businessId, branchId, refundShiftId], references: [businessId, branchId, id])
   payments      Payment[]
 
   @@unique([businessId, branchId, id])
@@ -240,4 +247,54 @@ model Payment {
 
   @@unique([businessId, branchId, receiptId, method])
   @@unique([businessId, branchId, gatewayConfirmation])
+}
+
+enum MovementKind {
+  ADJUSTMENT
+  SALE
+  REFUND
+}
+
+model StockMovement {
+  id         String       @id @default(uuid())
+  businessId String
+  branchId   String
+  actorId    String
+  itemId     String
+  kind       MovementKind
+  delta      Int
+  balance    Int
+  reason     String
+  receiptId  String?
+  requestId  String?
+  at         DateTime     @default(now()) @db.Timestamptz(3)
+  item       MenuItem     @relation(fields: [businessId, branchId, itemId], references: [businessId, branchId, id])
+  actor      Membership   @relation(fields: [businessId, actorId], references: [businessId, userId])
+  receipt    Receipt?     @relation(fields: [businessId, branchId, receiptId], references: [businessId, branchId, id])
+
+  @@unique([businessId, branchId, requestId])
+  @@unique([businessId, branchId, receiptId, itemId, kind])
+  @@index([businessId, branchId, at])
+}
+
+model Expense {
+  id          String      @id @default(uuid())
+  businessId  String
+  branchId    String
+  actorId     String
+  requestId   String
+  category    String
+  description String
+  amount      BigInt
+  spentOn     DateTime    @db.Date
+  createdAt   DateTime    @default(now()) @db.Timestamptz(3)
+  voidedAt    DateTime?   @db.Timestamptz(3)
+  voidedBy    String?
+  voidReason  String?
+  branch      Branch      @relation(fields: [businessId, branchId], references: [businessId, id])
+  actor       Membership  @relation("ExpenseAuthor", fields: [businessId, actorId], references: [businessId, userId])
+  approver    Membership? @relation("ExpenseVoid", fields: [businessId, voidedBy], references: [businessId, userId])
+
+  @@unique([businessId, branchId, requestId])
+  @@index([businessId, branchId, spentOn])
 }

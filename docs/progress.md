@@ -1,8 +1,43 @@
 # RackLuno progress
 
+## Phase 4 · Stock and expenses · 2026-12-17
+
+Implemented and verified. Phase 5 has not started. The clean Phase 3 baseline passed all 26 tests before the new migration.
+
+### Decisions
+
+- Each menu item tracks whole units at its branch. Existing items start at zero on migration. The development seed records 24 opening units per demo product under the demo owner once. New menu items accept an opening quantity. Custom items need an initial count.
+- Adding an order checks the units on the bill against on-hand stock. Other open sessions do not reserve units. Checkout combines all active lines per product and deducts stock in the same locked transaction as the receipt, payment, audit and settlement. A shortage rolls back the entire sale. After replenishment, the same checkout can be retried.
+- Scoped foreign keys and a unique constraint per receipt, product and movement kind protect the ledger. A full refund restores only units previously deducted from that receipt. A pre-sale void or transfer changes no inventory. Record a removal separately for goods that cannot be resold.
+- Owners and assigned managers can adjust counts and enter or void branch expenses. Each adjustment and void needs a reason. Matching retries of adjustments and expense creation return the original ID. Reusing a request ID with changed data is rejected. Changes refresh authorized clients after commit.
+- Expenses use integer centavos and a calendar date defaulting to the Manila day. The audit records the actor, branch, timestamp and reason. A void preserves the original expense. Expenses do not change cash shifts or stock. The brief does not specify a funding account.
+
+### Verification
+
+Used Node 24.16.0, pnpm 10.28.2, local PostgreSQL 18 and installed Chrome. Verified the upgrade over a tested Phase 3 database and a separate empty database with all four migrations. Test processes used dedicated database URLs, `API_PORT=3191`, `PORT=3190`, `WEB_ORIGIN=http://localhost:3190` and `NUXT_PUBLIC_API=http://localhost:3191`. The isolated API was restarted between suites to respect the sign-in limit.
+
+| Command | Outcome |
+| --- | --- |
+| `pnpm run setup`, `pnpm generate`, `pnpm migrate`, `pnpm seed` | Passed. Applied 202612170004_inventory and tested repeat seeding |
+| `pnpm lint`, `pnpm typecheck`, `pnpm build`, `git diff --check` | Passed |
+| `pnpm test` | 13 passed, including item aggregation and adjustment validation |
+| `node --env-file=.env apps/api/dist/main.js` and `node apps/web/.output/server/index.mjs` | Compiled test servers started and were stopped after verification |
+| `pnpm test:integration` | 15 passed. Includes concurrent checkout, competing sales, legacy refunds, adjustment and expense retries, cross-business and unassigned branch denials |
+| `PLAYWRIGHT_CHANNEL=chrome pnpm test:e2e` | 5 passed. Sale and refund counts were 8 → 6 → 8. A manager adjusted stock and recorded and voided a ₱540.25 expense at tablet width, then verified persistence after reload |
+
+Two simultaneous submissions of the ₱320 reference checkout created one sale movement of −2, reducing stock from 5 to 3. The full refund restored 5. In the last-unit test, only one of two different bills settled. The losing bill retained its original version and no partial deductions or payments. Restocking allowed a retry. A separate API adjustment reduced a demo product from 24 to zero, then `pnpm seed` preserved zero and both movement records.
+
+Applied `pnpm migrate` and `pnpm seed` to the local development database without a reset. A Chrome tablet smoke check opened the Makati manager view, verified four counts of 24, opened Expenses and signed out. Test transactions ran on disposable databases. The local cluster still uses temporary storage.
+
+### Walkthrough and remaining work
+
+Follow [Stock and expenses](../README.md#stock-and-expenses). Record a delivery, settle a bill with two units and inspect its receipt-linked movement. Refund the sale and check the restored balance. Record an expense and void it with a reason to see the retained history.
+
+Docker startup, bundled Chromium and deployment were not exercised. Reporting and profit calculations remain for Phase 5.
+
 ## Phase 3 · Cashier POS · 2026-12-17
 
-Implemented and verified. Phase 4 has not started. The existing Phase 2 baseline passed 9 unit tests, 9 database cases and 3 browser journeys before implementation. Local development ports were in use, so the baseline used a temporary copy of the tests and compiled API with alternate ports.
+Implemented and verified. Phase 4 is recorded above. The existing Phase 2 baseline passed 9 unit tests, 9 database cases and 3 browser journeys before implementation. Local development ports were in use, so the baseline used a temporary copy of the tests and compiled API with alternate ports.
 
 ### Decisions
 
@@ -36,7 +71,7 @@ The local demo database also received `pnpm migrate` and `pnpm seed` without a r
 
 Follow the [cashier walkthrough](../README.md#cashier-pos). Open the register, start a shift, add food or drinks while playing, stop, check the bill and split payment. Reopen the receipt and compare the method totals before counting and closing the drawer.
 
-The browser test intercepted the print command and checked Chrome PDF output. Physical printing, live payment processing, Docker startup and deployment were not tested. Refunds are full and manual. Stock changes and expenses await Phase 4.
+The browser test intercepted the print command and checked Chrome PDF output. Physical printing, live payment processing, Docker startup and deployment were not tested. Refunds are full and manual. Stock changes and expenses were added in Phase 4.
 
 ## Prisma Studio · 2026-12-17
 

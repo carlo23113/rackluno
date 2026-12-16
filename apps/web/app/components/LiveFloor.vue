@@ -135,6 +135,13 @@ async function submit(action: FloorCommand['action']) {
       >
         <UIcon name="i-lucide-receipt" /> Register
       </button>
+      <InventoryPanel
+        v-if="manage"
+        :branch="branch"
+        :live="live"
+        :tables="tables"
+        @refresh="retry"
+      />
       <button v-if="manage" :disabled="!live" @click="open()">
         <UIcon name="i-lucide-plus" /> Add table
       </button>

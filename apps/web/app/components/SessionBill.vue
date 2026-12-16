@@ -18,6 +18,28 @@ const props = defineProps<{
 const emit = defineEmits<{ command: [cmd: PosCommand]; register: [] }>()
 const due = computed(() => props.fee + itemTotal(props.play.items))
 const selected = ref('')
+const available = computed(() =>
+  props.state.menu.map((item) => ({
+    ...item,
+    remaining:
+      item.onHand -
+      props.play.items
+        .filter((line) => line.itemId === item.id)
+        .reduce((sum, line) => sum + line.quantity, 0),
+  })),
+)
+const limit = computed(() =>
+  Math.min(
+    99,
+    available.value.find((m) => m.id === selected.value)?.remaining ?? 0,
+  ),
+)
+const shortage = computed(() =>
+  available.value
+    .filter((m) => m.remaining < 0)
+    .map((m) => m.name)
+    .join(', '),
+)
 const qty = ref(1)
 const voidId = ref('')
 const why = ref('')
@@ -58,6 +80,10 @@ function checkout() {
 <template>
   <div class="pos-stack">
     <strong>{{ play.status }}</strong>
+    <p v-if="shortage" role="alert">
+      Insufficient stock for {{ shortage }}. Ask a manager to restock or void
+      the affected lines.
+    </p>
     <div class="ledger-row">
       <span>Table play · {{ php(play.hourly) }}/hr</span>{{ php(fee) }}
     </div>
@@ -111,8 +137,14 @@ function checkout() {
         <label
           >Menu item<select v-model="selected" required>
             <option disabled value="">Choose food or drink</option>
-            <option v-for="m in state.menu" :key="m.id" :value="m.id">
-              {{ m.name }} · {{ php(m.price) }}
+            <option
+              v-for="m in available"
+              :key="m.id"
+              :value="m.id"
+              :disabled="m.remaining <= 0"
+            >
+              {{ m.name }} · {{ php(m.price) }} ·
+              {{ m.remaining > 0 ? m.remaining + ' available' : 'Unavailable' }}
             </option>
           </select></label
         >
@@ -122,9 +154,11 @@ function checkout() {
             required
             type="number"
             min="1"
-            max="99"
+            :max="limit || 99"
         /></label>
-        <button class="primary" :disabled="!selected">Add to bill</button>
+        <button class="primary" :disabled="!selected || qty > limit">
+          Add to bill
+        </button>
       </form>
       <p v-else>No menu items yet. A manager can add items in Register.</p>
       <p>Stop play before settling this bill.</p>
@@ -162,7 +196,10 @@ function checkout() {
               : 'Check payment amounts'
           }}
         </p>
-        <button class="primary" :disabled="!balances(due, payments)">
+        <button
+          class="primary"
+          :disabled="!!shortage || !balances(due, payments)"
+        >
           Settle {{ php(due) }}
         </button>
       </form>

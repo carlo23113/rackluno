@@ -49,18 +49,6 @@ async function seed() {
       )
     }
     for (const { id: branchId } of branches) {
-      for (const [name, price] of [
-        ['Iced tea', 3500],
-        ['Bottled water', 2500],
-        ['Fries', 7500],
-        ['Club sandwich', 12000],
-      ] as const) {
-        await db.menuItem.upsert({
-          where: { businessId_branchId_name: { businessId, branchId, name } },
-          create: { businessId, branchId, name, price },
-          update: {},
-        })
-      }
       for (let number = 1; number <= 6; number++) {
         const name = 'Table ' + String(number).padStart(2, '0')
         const premium = number > 4
@@ -102,6 +90,61 @@ async function seed() {
           })
         }
       }
+    }
+    const { userId: actorId } = await db.membership.findFirstOrThrow({
+      where: { businessId, role: 'OWNER' },
+    })
+    for (const { id: branchId } of branches) {
+      await db.$transaction(async (tx) => {
+        await tx.$queryRaw`SELECT id FROM "Branch" WHERE id=${branchId} AND "businessId"=${businessId} FOR UPDATE`
+        for (const [name, price] of [
+          ['Iced tea', 3500],
+          ['Bottled water', 2500],
+          ['Fries', 7500],
+          ['Club sandwich', 12000],
+        ] as const) {
+          const item = await tx.menuItem.upsert({
+            where: { businessId_branchId_name: { businessId, branchId, name } },
+            create: { businessId, branchId, name, price },
+            update: {},
+          })
+          // Initialize demo stock only once, even if the last unit is sold later.
+          if (
+            item.onHand !== 0 ||
+            (await tx.stockMovement.findFirst({
+              where: { businessId, branchId, itemId: item.id },
+            }))
+          )
+            continue
+          const reason = 'Initial demo stock'
+          await tx.menuItem.update({
+            where: { businessId, branchId, id: item.id },
+            data: { onHand: 24 },
+          })
+          const movement = await tx.stockMovement.create({
+            data: {
+              businessId,
+              branchId,
+              itemId: item.id,
+              actorId,
+              kind: 'ADJUSTMENT',
+              reason,
+              delta: 24,
+              balance: 24,
+            },
+          })
+          await tx.audit.create({
+            data: {
+              businessId,
+              branchId,
+              actorId,
+              action: 'STOCK_ADJUST',
+              targetId: movement.id,
+              reason,
+            },
+          })
+        }
+      })
     }
   }
 }

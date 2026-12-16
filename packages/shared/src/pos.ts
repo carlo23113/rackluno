@@ -11,6 +11,7 @@ export const posCommand = z.discriminatedUnion('action', [
   z.strictObject({
     action: z.literal('menu'),
     name: z.string().trim().min(1).max(60),
+    openingStock: z.int().min(0).max(1000000).optional(),
     price: z.int().positive().max(100000000),
   }),
   z.strictObject({
@@ -37,7 +38,7 @@ export const posCommand = z.discriminatedUnion('action', [
   }),
 ])
 const menuItem = z.object({ id, name: z.string(), price: cents })
-export const orderLine = menuItem.extend({ quantity })
+export const orderLine = menuItem.extend({ itemId: id, quantity })
 export const receipt = z.object({
   id,
   sessionId: id,
@@ -54,7 +55,7 @@ export const receipt = z.object({
   payments: payment.extend({ source: z.enum(['MANUAL', 'GATEWAY']) }).array(),
 })
 export const register = z.object({
-  menu: menuItem.array(),
+  menu: menuItem.extend({ onHand: z.int().nonnegative() }).array(),
   shift: z
     .object({
       id,

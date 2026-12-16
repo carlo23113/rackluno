@@ -2,7 +2,7 @@
 
 RackLuno helps billiard hall operators run multiple branches. A cashier can start a table, add drinks, pause play, transfer the players and settle one accurate bill. Owners can compare branches without exposing data to other businesses.
 
-Phases 1–3 cover sign-in, branch access, the live floor, hourly billing and cashier POS. See [progress and verification](docs/progress.md). Later milestones below describe planned work.
+Phases 1–4 cover sign-in, branch access, the live floor, hourly billing, cashier POS, stock and branch expenses. See [progress and verification](docs/progress.md). Later milestones below describe planned work.
 
 ## Local development
 
@@ -54,7 +54,7 @@ Read `DEMO_PASSWORD` in the local root `.env` privately. Seed only a disposable 
 
 ### Live floor
 
-For an existing Phase 1 or Phase 2 development database, run `pnpm run setup`, `pnpm migrate` and `pnpm seed` before restarting both apps. The seed adds six tables and four menu items to each demo branch. Standard tables start at ₱200 per hour and premium tables at ₱300. Existing settings are preserved. New branches start empty.
+For an existing Phase 1–3 development database, run `pnpm run setup`, `pnpm migrate` and `pnpm seed` before restarting both apps. The seed adds six tables and four menu items to each demo branch. Standard tables start at ₱200 per hour and premium tables at ₱300. Existing settings are preserved. New branches start empty.
 
 Open Makati in separate owner and cashier browser profiles. Choose a table to start play, pause, resume, transfer or stop. A transfer keeps the original hourly rate, accumulated active time and pauses. A stopped table shows its final fee and stays unavailable until settlement. Settlement releases the table immediately.
 
@@ -72,13 +72,25 @@ The API exposes GET and POST at `/businesses/:businessId/branches/:branchId/floo
 
 All tenders are manually recorded. Verify electronic payments separately. The app neither processes payments nor contacts a gateway. It never needs card numbers or wallet credentials.
 
-Owners and assigned managers can add branch menu items, void a whole line before settlement and record a full refund for a settled receipt. Voids and refunds require a reason. Return the money outside the app via the original methods before recording a refund. The refund is charged to the approving operator's open shift. It leaves earlier closed shifts unchanged. Partial refunds and stock deductions are outside Phase 3.
+Owners and assigned managers can add branch menu items, void a whole line before settlement and record a full refund for a settled receipt. Voids and refunds require a reason. Return the money outside the app via the original methods before recording a refund. The refund is charged to the approving operator's open shift. It leaves earlier closed shifts unchanged. Only full refunds are supported.
 
 The register uses GET and POST at `/businesses/:businessId/branches/:branchId/pos` with receipt lookup at `/pos/receipts/:id` under the same branch. See `packages/shared/src/pos.ts` for contracts. Retry checkout with the same key and payload. The API returns the original receipt without creating another sale.
 
+### Stock and expenses
+
+Owners and assigned managers can open **Stock & expenses** from the live floor. Each branch counts whole units per menu item. Cashiers and staff see available quantities when adding orders.
+
+- Set opening units in **Register → Add menu item**. Existing custom items start at zero after migration. Record their physical counts before taking orders. The development seed initializes the four demo items to 24 units each once per demo branch. Reseeding preserves later balances, including zero.
+- In **Stock**, select an item, choose **Add units** or **Remove units**, enter the quantity and give a reason. Review the resulting count before saving. Use a compensating adjustment to correct a mistake. The history keeps the actor, timestamp, reason, change and resulting balance.
+- Orders check availability without reserving units. Transfers and pre-sale voids do not move stock. Settlement checks the active lines again. A shortage cancels the entire checkout and leaves the bill open. Restock or have an authorized operator void the unavailable items before retrying.
+- Each checkout deducts the combined quantity of each item once. A full refund restores exactly the units originally deducted. If returned goods cannot be resold, record a separate removal with a reason. Refunding an older receipt without a stock deduction does not add inventory.
+- Under **Expenses**, enter a date, category, description and PHP amount. The default date uses Asia/Manila. Expenses are recorded separately from drawer cash and inventory. To correct one, void it with a reason and record a replacement. The original remains in history.
+
+GET and POST use `/businesses/:businessId/branches/:branchId/inventory`. Use `?stock=1&expenses=1` to page each history independently, 20 entries per page. See `packages/shared/src/inventory.ts` for contracts. Reuse the same request ID and unchanged payload when retrying a stock adjustment or expense creation.
+
 ### Checks
 
-Keep the development servers running for integration and browser tests. The suites create branches, assignments, tables and sessions, including stopped sessions, orders, shifts and test sales. Use a dedicated seeded database and ensure the API and tests use the same environment. Never run them against production. The login rate limit is 15 attempts per minute per IP. Restart the test API or allow a minute between the integration and browser suites.
+Keep the development servers running for integration and browser tests. The suites create branches, assignments, tables and sessions, including stopped sessions, orders, shifts, test sales, inventory movements and expenses. Use a dedicated seeded database and ensure the API and tests use the same environment. Never run them against production. The login rate limit is 15 attempts per minute per IP. Restart the test API or allow a minute between the integration and browser suites.
 
 ```sh
 pnpm lint

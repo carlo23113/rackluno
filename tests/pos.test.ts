@@ -1,6 +1,8 @@
 import { beforeAll, afterAll, expect, it } from 'vitest'
 import { PrismaClient } from '@rackluno/database'
 import {
+  inventory,
+  recorded,
   floorSnapshot,
   register,
   posResult,
@@ -11,6 +13,7 @@ import {
 import { login, send, type Login } from './client'
 
 const db = new PrismaClient()
+let manager: Login
 let owner: Login, cashier: Login, other: Login, staff: Login
 let local: Branch, foreign: Branch
 const root = (b: Branch) => '/businesses/' + b.businessId + '/branches/' + b.id
@@ -60,6 +63,7 @@ beforeAll(async () => {
     login('other'),
     login('staff'),
   ])
+  manager = await login('manager')
   const businessId = cashier.rows.find((b) => b.name === 'Makati')!.businessId
   const user = await db.user.findUniqueOrThrow({
     where: { email: 'cashier@rackluno.test' },
@@ -68,9 +72,14 @@ beforeAll(async () => {
     data: { businessId, name: 'POS ' + crypto.randomUUID() },
   })
   await db.assignment.create({ data: { ...scope(local), userId: user.id } })
-  await db.menuItem.create({
-    data: { ...scope(local), name: 'Iced tea', price: 3500 },
-  })
+  expect(
+    (
+      await post(
+        { action: 'menu', name: 'Iced tea', price: 3500, openingStock: 5 },
+        owner,
+      )
+    ).status,
+  ).toBe(200)
   foreign = other.rows.find((b) => b.name === 'Cebu')!
 })
 afterAll(async () => {
@@ -117,6 +126,7 @@ it('restricts ordering, voids and settlement across tenants and roles', async ()
   ).toBe(400)
   expect((await post(voidLine, other, foreign)).status).toBe(200)
   expect((await floor(id, foreign, staff)).play!.items).toEqual([])
+  expect((await get(staff, foreign)).menu[0]!.onHand).toBe(menu.onHand)
   expect(
     (await post({ action: 'open', opening: 0 }, staff, foreign)).status,
   ).toBe(403)
@@ -238,6 +248,7 @@ it('settles ₱320 once across concurrent requests, reprints, reconciles and ref
   expect(await db.receipt.count({ where: { sessionId: sale.sessionId } })).toBe(
     0,
   )
+  expect((await get()).menu.find((m) => m.id === item.id)?.onHand).toBe(5)
   const responses = await Promise.all([post(sale), post(sale)])
   const results = await Promise.all(
     responses.map(async (r) => {
@@ -247,6 +258,10 @@ it('settles ₱320 once across concurrent requests, reprints, reconciles and ref
   )
   const saved = results[0]!
   expect(saved).toEqual(results[1])
+  expect((await get()).menu.find((m) => m.id === item.id)?.onHand).toBe(3)
+  expect(
+    await db.stockMovement.findMany({ where: { receiptId: saved.id } }),
+  ).toMatchObject([{ kind: 'SALE', delta: -2, balance: 3 }])
   expect(saved).toMatchObject({
     fee: 25000,
     total: 32000,
@@ -283,6 +298,7 @@ it('settles ₱320 once across concurrent requests, reprints, reconciles and ref
   ).toBe(200)
   expect((await get()).shift).toMatchObject({ expected: 25000, variance: -100 })
   expect((await post(sale)).status).toBe(200)
+  expect((await get()).menu.find((m) => m.id === item.id)?.onHand).toBe(3)
   const refund = { action: 'refund', receiptId: saved.id, shiftId, reason }
   expect((await post(refund)).status).toBe(403)
   expect((await post({ action: 'open', opening: 30000 }, owner)).status).toBe(
@@ -292,6 +308,14 @@ it('settles ₱320 once across concurrent requests, reprints, reconciles and ref
   expect((await post({ ...refund, reason: '' }, owner)).status).toBe(400)
   expect((await post(refund, owner)).status).toBe(200)
   expect((await post(refund, owner)).status).toBe(409)
+  expect((await get()).menu.find((m) => m.id === item.id)?.onHand).toBe(5)
+  expect(
+    await db.stockMovement.count({
+      where: { receiptId: saved.id, kind: 'REFUND', delta: 2 },
+    }),
+  ).toBe(1)
+  expect((await post(sale)).status).toBe(200)
+  expect((await get()).menu.find((m) => m.id === item.id)?.onHand).toBe(5)
   const summary = (await get(owner)).shift!
   expect(summary.expected).toBe(10000)
   expect(summary.totals.find((t) => t.method === 'GCASH')?.net).toBe(-12000)
@@ -309,4 +333,308 @@ it('settles ₱320 once across concurrent requests, reprints, reconciles and ref
       where: { action: 'POS_REFUND', reason, targetId: saved.id },
     }),
   ).toBe(1)
+})
+
+const inventoryRequest = (body?: object, u = owner, b = local) =>
+  send(root(b) + '/inventory', u.token, body)
+const snapshot = async (u = owner, b = local) =>
+  inventory.parse(await (await inventoryRequest(undefined, u, b)).json())
+it('isolates stock, rejects negative inventory and records replayed adjustments once', async () => {
+  const item = (await snapshot()).items[0]!
+  const request = {
+    action: 'adjust',
+    requestId: crypto.randomUUID(),
+    itemId: item.id,
+    delta: 7,
+    reason: 'Delivery',
+  }
+  for (const user of [cashier, manager, other]) {
+    expect((await inventoryRequest(undefined, user)).status).toBe(403)
+    expect((await inventoryRequest(request, user)).status).toBe(403)
+  }
+  expect((await inventoryRequest(request, other, foreign)).status).toBe(404)
+  expect((await inventoryRequest(request, staff, foreign)).status).toBe(403)
+  expect((await inventoryRequest({ ...request, reason: '  ' })).status).toBe(
+    400,
+  )
+  const replies = await Promise.all([
+    inventoryRequest(request),
+    inventoryRequest(request),
+  ])
+  const ids = await Promise.all(
+    replies.map(async (r) => recorded.parse(await r.json()).id),
+  )
+  expect(ids[0]).toBe(ids[1])
+  expect((await inventoryRequest({ ...request, delta: 8 })).status).toBe(409)
+  expect(
+    (
+      await inventoryRequest({
+        ...request,
+        requestId: crypto.randomUUID(),
+        delta: -1000,
+      })
+    ).status,
+  ).toBe(409)
+  const result = await snapshot()
+  expect(result.items.find((i) => i.id === item.id)?.onHand).toBe(
+    item.onHand + 7,
+  )
+  expect(result.movements.filter((m) => m.id === ids[0])).toMatchObject([
+    { delta: 7, reason: 'Delivery' },
+  ])
+  expect(
+    await db.audit.count({
+      where: { targetId: ids[0], action: 'STOCK_ADJUST' },
+    }),
+  ).toBe(1)
+  const actor = await db.membership.findFirstOrThrow({
+    where: { businessId: foreign.businessId },
+  })
+  await expect(
+    db.stockMovement.create({
+      data: {
+        ...scope(foreign),
+        itemId: item.id,
+        actorId: actor.userId,
+        delta: 2,
+        balance: 2,
+        reason,
+        kind: 'ADJUSTMENT',
+      },
+    }),
+  ).rejects.toMatchObject({ code: 'P2003' })
+  expect(
+    (
+      await inventoryRequest({
+        ...request,
+        requestId: crypto.randomUUID(),
+        delta: -1,
+      })
+    ).status,
+  ).toBe(200)
+  expect((await snapshot()).items.find((i) => i.id === item.id)?.onHand).toBe(
+    item.onHand + 6,
+  )
+})
+
+it('lets assigned managers record branch expenses once and preserves void history', async () => {
+  const branch = manager.rows.find((b) => b.name === 'Pasig')!
+  const expense = {
+    action: 'expense',
+    requestId: crypto.randomUUID(),
+    amount: 12345,
+    category: 'Utilities',
+    description: 'Water bill',
+    spentOn: '2026-12-16',
+  }
+  expect((await inventoryRequest(expense, cashier, branch)).status).toBe(403)
+  expect(
+    (await inventoryRequest({ ...expense, amount: 1.5 }, manager, branch))
+      .status,
+  ).toBe(400)
+  expect(
+    (
+      await inventoryRequest(
+        { ...expense, spentOn: '2026-02-30' },
+        manager,
+        branch,
+      )
+    ).status,
+  ).toBe(400)
+  const saved = recorded.parse(
+    await (await inventoryRequest(expense, manager, branch)).json(),
+  )
+  expect(
+    recorded.parse(
+      await (await inventoryRequest(expense, manager, branch)).json(),
+    ),
+  ).toEqual(saved)
+  expect(
+    (await inventoryRequest({ ...expense, amount: 15 }, manager, branch))
+      .status,
+  ).toBe(409)
+  expect(
+    (await snapshot(owner, branch)).expenses.filter((e) => e.id === saved.id),
+  ).toMatchObject([
+    { amount: 12345, spentOn: expense.spentOn, actor: 'manager@rackluno.test' },
+  ])
+  expect(
+    (await snapshot(other, foreign)).expenses.some((e) => e.id === saved.id),
+  ).toBe(false)
+  const cancel = { action: 'voidExpense', expenseId: saved.id, reason }
+  expect((await inventoryRequest(cancel, other, foreign)).status).toBe(404)
+  expect(
+    (await inventoryRequest({ ...cancel, reason: ' ' }, owner, branch)).status,
+  ).toBe(400)
+  expect((await inventoryRequest(cancel, owner, branch)).status).toBe(200)
+  expect((await inventoryRequest(cancel, owner, branch)).status).toBe(409)
+  expect(
+    (await snapshot(manager, branch)).expenses.find((e) => e.id === saved.id),
+  ).toMatchObject({ approver: 'owner@rackluno.test', voidReason: reason })
+  expect(
+    await db.audit.count({ where: { ...scope(branch), targetId: saved.id } }),
+  ).toBe(2)
+})
+
+it('sells the last unit once and rolls back the other payment, receipt and stock changes', async () => {
+  for (const [name, openingStock] of [
+    ['Snack', 4],
+    ['Juice', 1],
+  ] as const)
+    expect(
+      (await post({ action: 'menu', name, price: 1000, openingStock }, owner))
+        .status,
+    ).toBe(200)
+  const items = (await get()).menu
+  const snack = items.find((m) => m.name === 'Snack')!
+  const juice = items.find((m) => m.name === 'Juice')!
+  expect((await post({ action: 'open', opening: 0 })).status).toBe(200)
+  const shiftId = (await get()).shift!.id
+  async function prepare() {
+    const id = await fixture()
+    for (const item of [snack, snack, juice]) {
+      expect(
+        (
+          await post({
+            action: 'order',
+            ...target(await floor(id)),
+            itemId: item.id,
+            quantity: 1,
+          })
+        ).status,
+      ).toBe(200)
+    }
+    expect(
+      (
+        await send(root(local) + '/floor', cashier.token, {
+          ...target(await floor(id)),
+          action: 'stop',
+          reason,
+        })
+      ).status,
+    ).toBe(204)
+    return {
+      action: 'checkout',
+      ...target(await floor(id)),
+      shiftId,
+      checkoutKey: crypto.randomUUID(),
+      payments: [{ method: 'CASH', amount: 28000 }],
+    }
+  }
+  const sales = [await prepare(), await prepare()]
+  const results = await Promise.all(sales.map((sale) => post(sale)))
+  expect(results.map((r) => r.status).sort()).toEqual([200, 409])
+  const failed = sales[results.findIndex((r) => r.status === 409)]!
+  const current = await floor(failed.tableId)
+  expect(current.play?.status).toBe('Awaiting settlement')
+  expect(current.version).toBe(failed.version)
+  expect(await db.receipt.count({ where: { shiftId } })).toBe(1)
+  expect(await db.payment.count({ where: { receipt: { shiftId } } })).toBe(1)
+  expect(
+    await db.stockMovement.count({
+      where: { receipt: { shiftId }, kind: 'SALE' },
+    }),
+  ).toBe(2)
+  const balances = (await get()).menu
+  expect(balances.find((m) => m.id === snack.id)?.onHand).toBe(2)
+  expect(balances.find((m) => m.id === juice.id)?.onHand).toBe(0)
+  expect(
+    (
+      await inventoryRequest({
+        action: 'adjust',
+        itemId: juice.id,
+        delta: 1,
+        requestId: crypto.randomUUID(),
+        reason,
+      })
+    ).status,
+  ).toBe(200)
+  expect((await post(failed)).status).toBe(200)
+  expect((await get()).menu.find((m) => m.id === snack.id)?.onHand).toBe(0)
+  expect(
+    (await post({ action: 'close', shiftId, counted: 56000 })).status,
+  ).toBe(200)
+})
+
+it('refunds a receipt that predates tracking without inventing stock', async () => {
+  const branch = await db.branch.create({
+    data: {
+      businessId: local.businessId,
+      name: 'Legacy ' + crypto.randomUUID(),
+    },
+  })
+  const data = scope(branch)
+  const ownerUser = await db.user.findUniqueOrThrow({
+    where: { email: 'owner@rackluno.test' },
+  })
+  const shift = await db.shift.create({
+    data: {
+      ...data,
+      userId: ownerUser.id,
+      opening: 0,
+      openedAt: at(0),
+      closedAt: at(20),
+      counted: 3500,
+    },
+  })
+  const t = await table(branch)
+  const session = await db.playSession.create({
+    data: {
+      ...data,
+      tableId: t.id,
+      hourly: 20000,
+      startedAt: at(1),
+      stoppedAt: at(1),
+      finalFee: 0,
+      settledAt: at(2),
+    },
+  })
+  const menu = await db.menuItem.create({
+    data: { ...data, name: 'Tea', price: 3500 },
+  })
+  await db.orderLine.create({
+    data: {
+      ...data,
+      sessionId: session.id,
+      itemId: menu.id,
+      name: menu.name,
+      quantity: 1,
+      price: menu.price,
+    },
+  })
+  const sale = await db.receipt.create({
+    data: {
+      ...data,
+      sessionId: session.id,
+      shiftId: shift.id,
+      checkoutKey: crypto.randomUUID(),
+      fingerprint: 'historical',
+      issuedAt: at(2),
+      branchName: branch.name,
+      tableName: t.name,
+      cashier: ownerUser.email,
+      fee: 0,
+      total: 3500,
+    },
+  })
+  await db.payment.create({
+    data: { ...data, receiptId: sale.id, amount: 3500, method: 'CASH' },
+  })
+  expect(
+    (await post({ action: 'open', opening: 3500 }, owner, branch)).status,
+  ).toBe(200)
+  const shiftId = (await get(owner, branch)).shift!.id
+  expect(
+    (
+      await post(
+        { action: 'refund', receiptId: sale.id, shiftId, reason },
+        owner,
+        branch,
+      )
+    ).status,
+  ).toBe(200)
+  const result = await snapshot(owner, branch)
+  expect(result.items[0]?.onHand).toBe(0)
+  expect(result.movements).toEqual([])
+  expect((await get(owner, branch)).shift?.expected).toBe(0)
 })
