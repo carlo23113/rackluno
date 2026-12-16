@@ -1,44 +1,10 @@
 import 'dotenv/config'
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import { PrismaClient } from '@rackluno/database'
-import { branch, session, staff, profile } from '@rackluno/shared'
+import { branch, staff } from '@rackluno/shared'
 
+import { base, login, send, type Login } from './client'
 const db = new PrismaClient()
-const base = 'http://localhost:3001'
-function send(path: string, token = '', body?: object, cookie = '') {
-  return fetch(base + path, {
-    method: body ? 'POST' : 'GET',
-    headers: {
-      'Content-Type': 'application/json',
-      'X-RackLuno': '1',
-      Origin: 'http://localhost:3000',
-      Authorization: 'Bearer ' + token,
-      Cookie: cookie,
-    },
-    body: JSON.stringify(body),
-  })
-}
-async function login(name: string) {
-  const response = await send('/auth/login', '', {
-    email: name + '@rackluno.test',
-    password: process.env.DEMO_PASSWORD,
-  })
-  expect(response.status).toBe(200)
-  const token = session.parse(await response.json()).accessToken
-  const business = profile.parse(await (await send('/me', token)).json())
-    .memberships[0]!
-  const path = '/businesses/' + business.businessId
-  const rows = branch
-    .array()
-    .parse(await (await send(path + '/branches', token)).json())
-  return {
-    path,
-    token,
-    rows,
-    cookie: response.headers.get('set-cookie')!.split(';')[0]!,
-  }
-}
-type Login = Awaited<ReturnType<typeof login>>
 let owner: Login, other: Login, cashier: Login, manager: Login
 const reason = 'Integration test'
 beforeAll(async () => {

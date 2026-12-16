@@ -81,6 +81,12 @@ function choice(event: Event) {
         </label>
         <p v-else>Ask your owner for branch access.</p>
       </section>
+      <LiveFloor
+        v-if="access.selected && access.membership"
+        :key="access.selected.id"
+        :branch="access.selected"
+        :role="access.membership.role"
+      />
       <div v-if="access.membership?.role === 'OWNER'" class="cards">
         <form @submit.prevent="create">
           <h2>Create a branch</h2>

@@ -6,7 +6,7 @@
     "node": ">=22.12"
   },
   "scripts": {
-    "setup": "pnpm install --frozen-lockfile && node scripts/setup.mjs && pnpm generate && pnpm --filter @rackluno/shared build",
+    "setup": "pnpm install --frozen-lockfile && node scripts/setup.mjs && pnpm generate && pnpm --filter @rackluno/shared build && pnpm --filter @rackluno/billing build",
     "generate": "pnpm --filter @rackluno/database generate",
     "migrate": "pnpm --filter @rackluno/database migrate",
     "seed": "pnpm --filter @rackluno/database seed",
@@ -14,14 +14,16 @@
     "build": "turbo run build",
     "typecheck": "turbo run typecheck && tsc --noEmit",
     "lint": "eslint . --max-warnings 0",
-    "test": "vitest run tests/access.test.ts",
-    "test:integration": "vitest run tests/api.test.ts",
+    "test": "vitest run tests/access.test.ts tests/billing.test.ts",
+    "test:integration": "vitest run tests/api.test.ts tests/floor.test.ts",
     "test:e2e": "playwright test"
   },
   "dependencies": {
     "@rackluno/database": "workspace:*",
     "@rackluno/shared": "workspace:*",
-    "dotenv": "17.2.3"
+    "dotenv": "17.2.3",
+    "@rackluno/billing": "workspace:*",
+    "socket.io-client": "4.8.3"
   },
   "devDependencies": {
     "@playwright/test": "1.58.2",

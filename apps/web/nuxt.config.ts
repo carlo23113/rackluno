@@ -3,6 +3,9 @@ export default defineNuxtConfig({
   compatibilityDate: '2025-12-01',
   ssr: false,
   alias: {
+    '@rackluno/billing': fileURLToPath(
+      new URL('../../packages/billing/src/index.ts', import.meta.url),
+    ),
     '@rackluno/shared': fileURLToPath(
       new URL('../../packages/shared/src/index.ts', import.meta.url),
     ),

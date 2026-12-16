@@ -28,3 +28,60 @@ export type Profile = z.infer<typeof profile>
 export type Branch = z.infer<typeof branch>
 export type Staff = z.infer<typeof staff>
 export type Schema<T> = z.ZodType<T>
+
+const hourly = z.int().min(1).max(100000000)
+const version = z.int().nonnegative()
+const target = { tableId: id, version, reason }
+const details = {
+  name: z.string().trim().min(1).max(60),
+  category: z.string().trim().min(1).max(40),
+  hourly,
+}
+export const floorCommand = z.discriminatedUnion('action', [
+  z.strictObject({ action: z.literal('add'), ...details, reason }),
+  z.strictObject({
+    action: z.literal('configure'),
+    ...target,
+    hourly,
+    maintenance: z.boolean(),
+  }),
+  z.strictObject({ action: z.literal('start'), ...target }),
+  z.strictObject({
+    action: z.enum(['pause', 'resume', 'stop']),
+    ...target,
+    sessionId: id,
+  }),
+  z.strictObject({
+    action: z.literal('transfer'),
+    ...target,
+    sessionId: id,
+    destinationId: id,
+    destinationVersion: version,
+  }),
+])
+export const floorTable = z.object({
+  id,
+  ...details,
+  version,
+  maintenance: z.boolean(),
+  play: z
+    .object({
+      id,
+      hourly,
+      status: z.enum(['Playing', 'Paused', 'Awaiting settlement']),
+      activeMs: z.int().nonnegative(),
+      fee: z.int().nonnegative(),
+    })
+    .nullable(),
+})
+export const floorSnapshot = z.object({
+  serverTime: z.int(),
+  tables: floorTable.array(),
+})
+export const subscription = z.strictObject({
+  businessId: id,
+  branchId: id,
+  token: z.string().min(1).max(2048),
+})
+export type FloorTable = z.infer<typeof floorTable>
+export type FloorCommand = z.infer<typeof floorCommand>

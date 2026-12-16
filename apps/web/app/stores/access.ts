@@ -9,7 +9,7 @@ import {
   type Staff,
 } from '@rackluno/shared'
 
-class ApiError extends Error {
+export class ApiError extends Error {
   constructor(readonly status: number) {
     super('Request failed')
   }
@@ -30,7 +30,12 @@ export const useAccess = defineStore('access', () => {
   const error = ref('')
   const notice = ref('')
 
+  watch(selected, (branch) => {
+    if (branch) sessionStorage.setItem('branch:' + branch.businessId, branch.id)
+  })
   function clear() {
+    if (businessId.value)
+      sessionStorage.removeItem('branch:' + businessId.value)
     token = ''
     user.value = undefined
     businessId.value = ''
@@ -108,6 +113,8 @@ export const useAccess = defineStore('access', () => {
     people.value = []
     if (!membership.value) return
     branches.value = branch.array().parse(await request(path() + '/branches'))
+    preferred ??=
+      sessionStorage.getItem('branch:' + businessId.value) ?? undefined
     selected.value =
       branches.value.find((b) => b.id === preferred) ?? branches.value[0]
     if (membership.value.role === 'OWNER')
@@ -153,7 +160,21 @@ export const useAccess = defineStore('access', () => {
       await load()
       notice.value = 'Branch access granted.'
     })
+
+  async function floorRequest(path: string, body?: object) {
+    try {
+      return await request(path, body)
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 401) {
+        clear()
+        await navigateTo('/sign-in', { replace: true })
+      }
+      throw e
+    }
+  }
   return {
+    floorRequest,
+    socketToken: () => token,
     user,
     membership,
     people,

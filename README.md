@@ -2,7 +2,7 @@
 
 RackLuno helps billiard hall operators run multiple branches. A cashier can start a table, add drinks, pause play, transfer the players and settle one accurate bill. Owners can compare branches without exposing data to other businesses.
 
-Phase 1 covers sign-in, branch selection and owner-managed access. See [progress and verification](docs/progress.md). Later milestones below describe planned work.
+Phases 1 and 2 cover sign-in, branch access, the live floor and hourly table billing. See [progress and verification](docs/progress.md). Later milestones below describe planned work.
 
 ## Local development
 
@@ -12,7 +12,7 @@ Tested with Node 24.16.0, pnpm 10.28.2 and PostgreSQL 18. Install the pinned pnp
 pnpm run setup
 ```
 
-Setup installs the lockfile, creates a private local `.env` only if absent, generates Prisma Client and builds the shared schemas. For an existing environment, check the required keys in `.env.example`. Keep the database password in sync with the URL. Use a random JWT secret of at least 32 characters and a local demo password of at least 16 characters.
+Setup installs the lockfile, creates a private local `.env` only if absent, generates Prisma Client and builds the shared schemas and pricing package. For an existing environment, check the required keys in `.env.example`. Keep the database password in sync with the URL. Use a random JWT secret of at least 32 characters and a local demo password of at least 16 characters.
 
 Choose a new development database. The included Compose configuration uses loopback port 5434 and a named volume. With Docker running, use the following command. Only configuration validation was tested for Compose.
 
@@ -42,9 +42,19 @@ Read `DEMO_PASSWORD` in the local root `.env` privately. Seed only a disposable 
 | other@rackluno.test | Blue Chalk | Owner, all branches |
 | staff@rackluno.test | Blue Chalk | Staff, Cebu |
 
+### Live floor
+
+For an existing Phase 1 development database, run `pnpm run setup`, `pnpm migrate` and `pnpm seed` before restarting both apps. The seed adds six tables to each demo branch. Standard tables start at ₱200 per hour and premium tables at ₱300. Existing settings are preserved. New branches start empty.
+
+Open Makati in separate owner and cashier browser profiles. Choose a table to start play, pause, resume, transfer or stop. A transfer keeps the original hourly rate, accumulated active time and pauses. A stopped table shows its final fee and stays unavailable until settlement. Settlement is scheduled for Phase 3. To keep testing, use an available table or add another.
+
+Owners and assigned managers can add tables and use **Table settings** to change an hourly rate or toggle maintenance on an idle table. Rate edits apply to future sessions. Cashiers can operate sessions at assigned branches. Staff have read-only access. Actions require a live connection. The client refreshes its floor after reconnecting and restores an authorized selection in the same browser tab.
+
+The API exposes GET and POST at `/businesses/:businessId/branches/:branchId/floor`. Request and response contracts are in `packages/shared/src/index.ts`. Socket.IO uses WebSocket transport on the same API port and the configured web origin. A single API process serves the live rooms.
+
 ### Checks
 
-Keep the development servers running for integration and browser tests. Both suites create branches and assignments. Use a dedicated seeded database and ensure the API and tests use the same environment. Never run them against production.
+Keep the development servers running for integration and browser tests. The suites create branches, assignments, tables and sessions, including stopped sessions. Use a dedicated seeded database and ensure the API and tests use the same environment. Never run them against production.
 
 ```sh
 pnpm lint

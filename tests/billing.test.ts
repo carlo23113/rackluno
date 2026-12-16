@@ -1,0 +1,43 @@
+import { it, expect } from 'vitest'
+import { feeAt, quote } from '@rackluno/billing'
+const at = (seconds: number) => new Date(Date.UTC(2026, 0, 1) + seconds * 1000)
+const timeline = {
+  startedAt: at(0),
+  stoppedAt: null,
+  hourly: 20000,
+  pauses: [{ startedAt: at(1800), endedAt: at(2700) }],
+}
+it('charges ₱250 for 90 minutes including a 15 minute break', () => {
+  expect(quote(timeline, at(5400))).toEqual({ activeMs: 4500000, fee: 25000 })
+})
+it('freezes paused and stopped clocks', () => {
+  expect(
+    quote(
+      { ...timeline, pauses: [{ startedAt: at(1800), endedAt: null }] },
+      at(6000),
+    ).fee,
+  ).toBe(10000)
+  expect(quote({ ...timeline, stoppedAt: at(5400) }, at(8000)).fee).toBe(25000)
+})
+it('counts whole seconds after combining intervals and rounds half up once', () => {
+  expect(feeAt(1799, 1000)).toBe(0)
+  expect(feeAt(1800, 1000)).toBe(1)
+  expect(feeAt(20000, 999)).toBe(0)
+  expect(
+    quote(
+      {
+        ...timeline,
+        hourly: 1800,
+        pauses: [
+          { startedAt: at(0.8), endedAt: at(2) },
+          { startedAt: at(3), endedAt: at(4) },
+        ],
+      },
+      at(4.2),
+    ),
+  ).toEqual({ activeMs: 2000, fee: 1 })
+})
+it('rejects invalid rates and reversed time', () => {
+  expect(() => feeAt(-1, 1000)).toThrow()
+  expect(() => quote(timeline, at(2000))).toThrow()
+})

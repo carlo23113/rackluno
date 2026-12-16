@@ -1,0 +1,305 @@
+<script setup lang="ts">
+import {
+  type Branch,
+  type FloorTable,
+  type FloorCommand,
+  type Profile,
+} from '@rackluno/shared'
+const props = defineProps<{
+  branch: Branch
+  role: Profile['memberships'][number]['role']
+}>()
+const { tables, display, loaded, live, error, saving, execute, retry } =
+  useFloor(props.branch)
+const manage = computed(() => ['OWNER', 'MANAGER'].includes(props.role))
+const dialog = ref<HTMLDialogElement>()
+const selected = ref<FloorTable>()
+const mode = ref<'play' | 'configure' | 'add' | 'transfer' | 'stop'>('play')
+const name = ref('')
+const category = ref('Standard')
+const rate = ref('200.00')
+const maintenance = ref(false)
+const reason = ref('')
+const destination = ref('')
+const message = ref('')
+const available = computed(() =>
+  tables.value.filter((t) => !t.maintenance && !t.play),
+)
+const target = computed(() =>
+  available.value.find((t) => t.id === destination.value),
+)
+const stale = computed(
+  () =>
+    selected.value &&
+    tables.value.find((t) => t.id === selected.value?.id)?.version !==
+      selected.value.version,
+)
+const money = new Intl.NumberFormat('en-PH', {
+  style: 'currency',
+  currency: 'PHP',
+})
+function php(cents: number) {
+  return money.format(cents / 100)
+}
+function elapsed(ms: number) {
+  const s = Math.floor(ms / 1000)
+  return [Math.floor(s / 3600), Math.floor(s / 60) % 60, s % 60]
+    .map((n) => String(n).padStart(2, '0'))
+    .join(':')
+}
+function status(t: FloorTable) {
+  return t.maintenance ? 'Maintenance' : (t.play?.status ?? 'Available')
+}
+function open(t?: FloorTable) {
+  selected.value = t
+  mode.value = t ? 'play' : 'add'
+  name.value = reason.value = destination.value = message.value = ''
+  category.value = 'Standard'
+  rate.value = ((t?.hourly ?? 20000) / 100).toFixed(2)
+  maintenance.value = t?.maintenance ?? false
+  dialog.value?.showModal()
+}
+function choose(next: 'transfer' | 'stop' | 'configure') {
+  mode.value = next
+  reason.value = message.value = ''
+}
+async function submit(action: FloorCommand['action']) {
+  const table = selected.value
+  const hourly = Math.round(Number(rate.value) * 100)
+  const why =
+    reason.value.trim() ||
+    (action === 'start'
+      ? 'Start table play'
+      : action === 'resume'
+        ? 'Resume table play'
+        : '')
+  if (!why) {
+    message.value = 'Enter a reason.'
+    return
+  }
+  let cmd: FloorCommand
+  if (action === 'add')
+    cmd = {
+      action,
+      name: name.value,
+      category: category.value,
+      hourly,
+      reason: why,
+    }
+  else {
+    if (!table) return
+    const details = { tableId: table.id, version: table.version, reason: why }
+    if (action === 'configure')
+      cmd = { ...details, action, hourly, maintenance: maintenance.value }
+    else if (action === 'start') cmd = { ...details, action }
+    else {
+      if (!table.play) return
+      const sessionId = table.play.id
+      if (action === 'transfer') {
+        if (!target.value) return
+        cmd = {
+          ...details,
+          action,
+          sessionId,
+          destinationId: target.value.id,
+          destinationVersion: target.value.version,
+        }
+      } else cmd = { ...details, action, sessionId }
+    }
+  }
+  try {
+    if (await execute(cmd)) dialog.value?.close()
+  } catch (e) {
+    message.value = (e as Error).message
+  }
+}
+</script>
+<template>
+  <section class="floor" aria-label="Live floor">
+    <div class="floor-head">
+      <div>
+        <h2>Live floor</h2>
+        <p role="status">
+          {{ live ? 'Connected' : loaded ? 'Reconnecting…' : 'Connecting…' }} ·
+          {{ available.length }} of {{ tables.length }} available
+        </p>
+      </div>
+      <button v-if="manage" :disabled="!live" @click="open()">
+        <UIcon name="i-lucide-plus" /> Add table
+      </button>
+    </div>
+    <p v-if="error" role="alert">{{ error }}</p>
+    <button v-if="!live" @click="retry">Retry connection</button>
+    <p v-if="loaded && !tables.length && !error">
+      No tables yet.
+      {{
+        manage
+          ? 'Add a table to open the floor.'
+          : 'Ask a manager to add tables.'
+      }}
+    </p>
+    <div class="table-grid">
+      <button
+        v-for="t in tables"
+        :key="t.id"
+        class="table-tile"
+        :data-state="status(t)"
+        :disabled="!live || role === 'STAFF'"
+        @click="open(t)"
+      >
+        <span class="tile-head"
+          ><strong>{{ t.name }}</strong
+          ><span class="state">{{ status(t) }}</span></span
+        >
+        <span class="meta"
+          >{{ t.category }} · {{ php(t.play?.hourly ?? t.hourly) }} / hr</span
+        >
+        <span class="metrics"
+          ><span
+            ><small>Active time</small>{{ elapsed(display(t).activeMs) }}</span
+          ><span
+            ><small>{{
+              t.play?.status === 'Awaiting settlement'
+                ? 'Final fee'
+                : 'Current fee'
+            }}</small
+            >{{ php(display(t).fee) }}</span
+          ></span
+        >
+      </button>
+    </div>
+    <dialog ref="dialog" aria-labelledby="floor-title">
+      <form @submit.prevent="mode !== 'play' && submit(mode)">
+        <div class="floor-head">
+          <h2 id="floor-title">{{ selected?.name ?? 'Add table' }}</h2>
+          <button type="button" aria-label="Close" @click="dialog?.close()">
+            <UIcon name="i-lucide-x" />
+          </button>
+        </div>
+        <p v-if="selected">
+          {{ status(selected) }} ·
+          {{ php(selected.play?.hourly ?? selected.hourly) }} / hr
+        </p>
+        <p v-if="message" role="alert">{{ message }}</p>
+        <p v-if="stale || !live" role="alert">
+          {{
+            stale
+              ? 'Table changed. Reopen to review.'
+              : 'Waiting for connection.'
+          }}
+        </p>
+        <fieldset v-else :disabled="saving">
+          <template v-if="mode === 'add'">
+            <label
+              >Table name<input v-model.trim="name" required maxlength="60"
+            /></label>
+            <label
+              >Category<input v-model.trim="category" required maxlength="40"
+            /></label>
+          </template>
+          <template v-if="mode === 'configure' || mode === 'add'">
+            <label
+              >Hourly rate (PHP)<input
+                v-model="rate"
+                type="number"
+                min="0.01"
+                max="1000000"
+                step="0.01"
+                required
+            /></label>
+            <p v-if="selected?.play">Rate changes apply to the next session.</p>
+            <label v-else-if="selected" class="maintenance"
+              ><input v-model="maintenance" type="checkbox" />
+              Maintenance</label
+            >
+          </template>
+          <template v-if="mode === 'transfer'">
+            <label
+              >Destination<select v-model="destination" required>
+                <option value="" disabled>Choose a free table</option>
+                <option v-for="to in available" :key="to.id" :value="to.id">
+                  {{ to.name }}
+                </option>
+              </select></label
+            >
+            <p>The original rate and play status will carry over.</p>
+          </template>
+          <p v-if="mode === 'stop'">
+            Stopping freezes the final fee and keeps this table unavailable
+            until settlement. This cannot be undone.
+          </p>
+          <template v-if="mode !== 'play'">
+            <label
+              >Reason<input v-model.trim="reason" maxlength="160" required
+            /></label>
+            <button class="primary">
+              {{
+                {
+                  add: 'Save table',
+                  configure: 'Save settings',
+                  transfer: 'Confirm transfer',
+                  stop: 'Confirm stop',
+                }[mode]
+              }}
+            </button>
+          </template>
+          <template v-else-if="selected">
+            <button
+              v-if="!selected.play && !selected.maintenance"
+              type="button"
+              class="primary"
+              @click="submit('start')"
+            >
+              Start play
+            </button>
+            <p v-if="selected.play?.status === 'Awaiting settlement'">
+              Final fee {{ php(selected.play.fee) }} · Awaiting settlement
+            </p>
+            <template v-else-if="selected.play">
+              <template v-if="selected.play.status === 'Playing'">
+                <label
+                  >Pause reason<input v-model.trim="reason" maxlength="160"
+                /></label>
+                <button
+                  type="button"
+                  :disabled="!reason"
+                  @click="submit('pause')"
+                >
+                  Pause
+                </button>
+              </template>
+              <button
+                v-else
+                type="button"
+                class="primary"
+                @click="submit('resume')"
+              >
+                Resume
+              </button>
+              <button
+                type="button"
+                :disabled="!available.length"
+                @click="choose('transfer')"
+              >
+                Transfer
+              </button>
+              <button
+                type="button"
+                @click="choose('stop')"
+              >
+                Stop play
+              </button>
+            </template>
+            <button
+              v-if="manage"
+              type="button"
+              @click="choose('configure')"
+            >
+              Table settings
+            </button>
+          </template>
+        </fieldset>
+      </form>
+    </dialog>
+  </section>
+</template>

@@ -48,6 +48,23 @@ async function seed() {
         }),
       )
     }
+    for (const { id: branchId } of branches) {
+      for (let number = 1; number <= 6; number++) {
+        const name = 'Table ' + String(number).padStart(2, '0')
+        const premium = number > 4
+        await db.floorTable.upsert({
+          where: { businessId_branchId_name: { businessId, branchId, name } },
+          create: {
+            businessId,
+            branchId,
+            name,
+            category: premium ? 'Premium' : 'Standard',
+            hourly: premium ? 30000 : 20000,
+          },
+          update: {},
+        })
+      }
+    }
     for (const [login, role] of people) {
       const email = login + '@rackluno.test'
       const { id: userId } = await db.user.upsert({
