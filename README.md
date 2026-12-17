@@ -55,7 +55,7 @@ Read `DEMO_PASSWORD` in the local root `.env` privately. Seed only a disposable 
 
 ### Navigation and table search
 
-Select the branch name beside the map pin to switch branches. The navigation shows **Floor**, **Bookings** and **Reports** according to your role. Customer accounts open **My bookings**. Use the header controls to refresh permissions, switch the light or dark theme, or sign out.
+Select the branch name beside the map pin to switch branches. The navigation shows **Floor**, **Calendar**, **Bookings** and **Reports** according to your role. Customer accounts open **My bookings**. Use the header controls to refresh permissions, switch the light or dark theme, or sign out.
 
 On the floor, select a status to filter tables, or search by name or category. Status counts cover the entire branch. Search and status filters work together. If no tables match, choose **Clear filters**. Changing a filter leaves running sessions untouched.
 
@@ -107,6 +107,16 @@ The API reads one consistent PostgreSQL snapshot per `GET /businesses/:businessI
 - Transfers credit table fees to the final table. Products rank by net units for each branch menu item. Employee activity counts audited actions on the action date, including expense entry even if later voided.
 - Estimated profit equals net sales less non-voided expenses by spending date and assumed product costs. Inventory tracks units without purchase prices. The default cost assumption is 0%. Choose a whole percentage up to 100 to estimate costs on product sales. Round half up to a centavo per receipt and reverse the same estimate on refund. Avoid counting purchases twice if already entered as expenses. Unrecorded costs are excluded.
 - Occupancy divides active table time by elapsed time across all current tables, including maintenance capacity. Opening hours and historical table availability are unavailable. Sessions contribute until stop or the report cutoff, excluding pauses, even when unpaid or refunded. Peak hours rank Manila clock hours by combined active table time.
+
+### Table calendar
+
+Select a branch and open **Calendar**. Choose a date from the week, move between weeks with the arrows or jump to a date with the date picker. **Today** returns to the current Manila time range. Scroll sideways to compare tables or filter to one table. Each six-hour range counts the reservations that overlap it. A booking crossing a boundary appears in both counts.
+
+- Each row spans 30 minutes. Select an available period to open a reservation. Adjust the start on the selected day and the end as needed. The end can be on the following day. Partial bookings leave the remaining whole minutes selectable.
+- Customers reserve for themselves. Owners, assigned managers and cashiers select a customer. Use **Bookings** to cancel or check in. The calendar hides customer identities and booking IDs. Operators can also see checked-in reservations and tables in use in the current time slot.
+- The calendar refreshes about every 30 seconds while visible. Use the refresh button for an immediate update. The server checks availability again at confirmation. No opening hours are configured, so all 24 hours are shown. Availability refers to reservations. Open play can overrun a future slot.
+
+The calendar reads `GET /businesses/:businessId/branches/:branchId/bookings/calendar?date=YYYY-MM-DD` and uses the same reservation command as **Bookings**. No schema migration is needed for this view.
 
 ### Bookings and memberships
 

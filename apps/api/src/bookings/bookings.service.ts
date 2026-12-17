@@ -7,7 +7,7 @@ import {
   NotFoundException,
 } from '@nestjs/common'
 import { Prisma, type Role } from '@rackluno/database'
-import { bookingList, type BookingCommand } from '@rackluno/shared'
+import { calendarDay, bookingList, type BookingCommand } from '@rackluno/shared'
 import { hash, argon2id } from 'argon2'
 import { Database } from '../db'
 import { branchScope } from '../branches/access'
@@ -36,6 +36,53 @@ export class BookingsService {
     @Inject(Database) private db: Database,
     @Inject(FloorEvents) private events: FloorEvents,
   ) {}
+  async calendar(actor: string, scope: Scope, date: string) {
+    const start = new Date(date + 'T00:00:00+08:00')
+    const end = new Date(start.getTime() + 86400000)
+    return this.db.$transaction(
+      async (tx) => {
+        const operator = (await access(tx, actor, scope)) !== 'CUSTOMER'
+        const tables = await tx.floorTable.findMany({
+          where: scope,
+          orderBy: { name: 'asc' },
+          select: {
+            id: true,
+            name: true,
+            category: true,
+            maintenance: true,
+            sessions: {
+              where: { settledAt: null },
+              select: { id: true },
+              take: 1,
+            },
+            reservations: {
+              where: {
+                ...scope,
+                cancelledAt: null,
+                startsAt: { lt: end },
+                endsAt: { gt: start },
+              },
+              orderBy: { startsAt: 'asc' },
+              select: { startsAt: true, endsAt: true, sessionId: true },
+            },
+          },
+        })
+        return calendarDay.parse({
+          serverTime: Date.now(),
+          tables: tables.map(({ sessions, reservations, ...table }) => ({
+            ...table,
+            ...(operator ? { occupied: sessions.length > 0 } : {}),
+            reservations: reservations.map((r) => ({
+              startsAt: r.startsAt.toISOString(),
+              endsAt: r.endsAt.toISOString(),
+              ...(operator ? { checkedIn: !!r.sessionId } : {}),
+            })),
+          })),
+        })
+      },
+      { isolationLevel: 'RepeatableRead' },
+    )
+  }
   async read(actor: string, scope: Scope) {
     return this.db.$transaction(
       async (tx) => {

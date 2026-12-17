@@ -2,6 +2,7 @@ import { it, expect, beforeAll, afterAll } from 'vitest'
 import { PrismaClient } from '@rackluno/database'
 import {
   bookingList,
+  calendarDay,
   posResult,
   register,
   floorSnapshot,
@@ -342,6 +343,33 @@ it('protects customer accounts, overlapping slots and cancellation across branch
       (r) => r.id === otherBooking.id,
     ),
   ).toBe(false)
+  const calendar = (b: Branch, day: string, user: Login) =>
+    send(bookings(b) + '/calendar?date=' + day, user.token)
+  for (const [b, user] of [
+    [foreign, customer],
+    [foreign, owner],
+    [unassigned, cashier],
+    [foreign, staff],
+  ] as const) {
+    expect((await calendar(b, '2026-01-01', user)).status).toBe(403)
+  }
+  expect((await calendar(local, '2026-02-30', customer)).status).toBe(400)
+  const readTimes = async (date: string) => {
+    const response = await calendar(local, date, customer)
+    expect(response.status).toBe(200)
+    const result = calendarDay.parse(await response.json())
+    const table = result.tables.find((item) => item.id === t.id)!
+    expect(table.occupied).toBeUndefined()
+    return table.reservations
+  }
+  const dateOf = (iso: string) =>
+    new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Manila' }).format(
+      new Date(iso),
+    )
+  expect(await readTimes(dateOf(otherBooking.startsAt))).toContainEqual({
+    startsAt: otherBooking.startsAt,
+    endsAt: otherBooking.endsAt,
+  })
   const cancel = { action: 'cancel', reservationId: held.id, reason }
   expect(
     await change(customer, { ...cancel, reservationId: otherBooking.id }),
@@ -354,6 +382,23 @@ it('protects customer accounts, overlapping slots and cancellation across branch
     await act({ ...command(t, 'configure'), hourly: 20000, maintenance: true }),
   ).toBe(409)
   expect(await change(customer, cancel)).toBe(204)
+  expect(
+    (await readTimes(dateOf(held.startsAt))).some(
+      (r) => r.startsAt === held.startsAt,
+    ),
+  ).toBe(false)
+  const night = {
+    action: 'reserve',
+    tableId: t.id,
+    startsAt: '2090-03-01T15:45:00.000Z',
+    endsAt: '2090-03-01T16:30:00.000Z',
+  }
+  expect(await change(customer, night)).toBe(204)
+  for (const d of ['2090-03-01', '2090-03-02'])
+    expect(await readTimes(d)).toEqual([
+      { startsAt: night.startsAt, endsAt: night.endsAt },
+    ])
+  expect(await readTimes('2090-03-03')).toEqual([])
   expect(await change(customer, slot)).toBe(204)
 })
 it('checks in once and retains the original discount through transfer, settlement and retry', async () => {

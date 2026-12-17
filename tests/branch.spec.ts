@@ -457,3 +457,50 @@ test('mobile floor filters, keyboard reset and password visibility', async ({
     ),
   ).toBe(true)
 })
+
+test('customer reserves an open calendar slot and cancellation restores it', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await signIn(page, 'customer')
+  await page.getByLabel('Switch branch').selectOption({ label: 'Pasig' })
+  const date = new Date(Date.now() + 14 * 86400000).toISOString().slice(0, 10)
+  const show = async () => {
+    await page.getByRole('button', { name: 'Calendar', exact: true }).click()
+    await page.getByLabel('Calendar date').fill(date)
+    await page.getByRole('button', { name: '12–18' }).click()
+    await page
+      .getByLabel('Filter calendar by table')
+      .selectOption({ label: 'Table 02' })
+  }
+  await show()
+  const open = page.getByRole('button', {
+    name: 'Reserve Table 02 14:00 to 14:30',
+  })
+  await open.click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog.getByLabel('Start (Manila)')).toHaveValue(date + 'T14:00')
+  await dialog.getByLabel('End (Manila)').fill(date + 'T14:45')
+  await dialog.getByRole('button', { name: 'Reserve table' }).click()
+  await expect(page.getByText(/Table 02 reserved for/)).toBeVisible()
+  await expect(open).toHaveCount(0)
+  await expect(page.getByRole('button', { name: /12–18/ })).toContainText(
+    '1 booking',
+  )
+  await expect(
+    page.getByRole('button', { name: 'Reserve Table 02 14:45 to 15:00' }),
+  ).toBeVisible()
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  ).toBe(true)
+  await page.getByRole('button', { name: 'Bookings', exact: true }).click()
+  const row = page.locator('article').filter({ hasText: 'Table 02' })
+  await row.getByRole('button', { name: 'Cancel booking' }).click()
+  await row.getByLabel('Cancellation reason').fill('Test complete')
+  await row.getByRole('button', { name: 'Confirm cancellation' }).click()
+  await expect(row).toHaveCount(0)
+  await show()
+  await expect(open).toBeVisible()
+})

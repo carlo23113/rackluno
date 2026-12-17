@@ -990,3 +990,16 @@ dialog .floor-head {
     break-inside: avoid;
   }
 }
+
+@media (max-width: 540px) {
+  .workspace nav button {
+    font-size: 0.8rem;
+    padding-inline: 0.12rem;
+  }
+  .workspace nav button .iconify {
+    display: none;
+  }
+  .workspace nav {
+    flex-wrap: wrap;
+  }
+}

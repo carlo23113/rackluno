@@ -5,7 +5,7 @@ const access = useAccess()
 onMounted(() => {
   if (!access.user) void access.reload()
 })
-const view = ref<'floor' | 'bookings' | 'reports'>('floor')
+const view = ref<'floor' | 'calendar' | 'bookings' | 'reports'>('floor')
 const role = computed(() => access.membership?.role)
 const customer = computed(() => role.value === 'CUSTOMER')
 const canBook = computed(() =>
@@ -82,8 +82,12 @@ function choice(event: Event) {
             </select>
           </template>
         </section>
-        <nav v-if="!customer && access.branches.length" aria-label="Workspace">
+        <nav
+          v-if="access.branches.length && (canBook || customer)"
+          aria-label="Workspace"
+        >
           <button
+            v-if="!customer"
             :aria-current="view === 'floor' ? 'page' : undefined"
             @click="view = 'floor'"
           >
@@ -92,11 +96,20 @@ function choice(event: Event) {
             }}
           </button>
           <button
-            v-if="canBook"
-            :aria-current="view === 'bookings' ? 'page' : undefined"
+            :aria-current="view === 'calendar' ? 'page' : undefined"
+            @click="view = 'calendar'"
+          >
+            <UIcon name="i-lucide-calendar-days" />Calendar
+          </button>
+          <button
+            :aria-current="
+              view === 'bookings' || (customer && view === 'floor')
+                ? 'page'
+                : undefined
+            "
             @click="view = 'bookings'"
           >
-            <UIcon name="i-lucide-calendar-days" />Bookings
+            <UIcon name="i-lucide-book-open" />Bookings
           </button>
           <button
             v-if="canReport"
@@ -116,8 +129,14 @@ function choice(event: Event) {
         :business-id="access.membership.businessId"
       />
       <template v-else>
+        <LazyTableCalendar
+          v-if="view === 'calendar' && access.selected && (canBook || customer)"
+          :key="access.selected.id"
+          :branch="access.selected"
+          :customer="customer"
+        />
         <BookingPanel
-          v-if="
+          v-else-if="
             access.selected &&
             access.membership &&
             ((view === 'bookings' && canBook) || customer)

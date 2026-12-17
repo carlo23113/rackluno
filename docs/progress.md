@@ -1,5 +1,23 @@
 # RackLuno progress
 
+## Table calendar · 2026-12-17
+
+Implemented the [branch calendar](../README.md#table-calendar) with week navigation, Manila dates, four selectable six-hour ranges, reservation counts and a single-table filter. Each half hour shows the exact available portions in whole minutes. Selecting a free period opens a booking dialog. The schedule checks for updates every 30 seconds while visible and supports manual refresh.
+
+The calendar endpoint verifies the same roles and branch scope as bookings. Customers see anonymous reserved times without operator-only occupancy or check-in details. Cancelled reservations drop out and overnight bookings appear on both dates. The existing transactional reservation command still enforces non-overlap. Operating hours remain unspecified and open play can overrun a slot. No new migration or deployment. Phase 7 remains pending.
+
+Verified with fresh disposable PostgreSQL databases, API port 3191, web port 3190 and installed Chrome. Restarted the test API between suites and stopped the isolated servers after testing.
+
+| Command | Outcome |
+| --- | --- |
+| `pnpm migrate`, `pnpm seed`, `pnpm lint`, `pnpm typecheck`, `pnpm build`, `git diff --check` | Passed |
+| `pnpm test` | 23 passed, including partial gaps, day boundaries, maintenance and current occupancy |
+| `node --env-file=.env apps/api/dist/main.js`, `node apps/web/.output/server/index.mjs` | Compiled servers started |
+| `pnpm test:integration` | 18 passed, covering cross-business and unassigned branch denial, privacy, cancellation and midnight |
+| `PLAYWRIGHT_CHANNEL=chrome pnpm test:e2e` | 9 passed, including a calendar booking ending at 14:45, a remaining 15-minute gap and reopening the slot on cancellation |
+
+Checked the local calendar at desktop and phone widths and the owner reservation dialog at tablet width. No applicable suite was skipped. Physical devices and other browser engines were outside this check. For a walkthrough, choose a future day in Calendar, filter to one table, select an available period and confirm. Cancel in Bookings, then return to the same date and table.
+
 ## Interface refresh · 2026-12-17
 
 Refreshed the RackLuno wordmark, sign-in illustration, navigation, branch picker, table cards, booking forms, report layout and register dialogs. The live floor adds local status filters with branch-wide counts and search by table or category. The new artwork is inline SVG. The existing APIs, database schema and billing rules are unchanged. Phase 7 remains pending.

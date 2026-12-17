@@ -53,3 +53,30 @@ export const bookingList = z.object({
 })
 export type BookingList = z.infer<typeof bookingList>
 export type BookingCommand = z.infer<typeof bookingCommand>
+
+export const calendarQuery = z.strictObject({
+  date: z.iso
+    .date()
+    .refine((value) => value >= '2000-01-01' && value < '2100-01-01'),
+})
+// Availability is visible to other customers. Keep identities and booking IDs out.
+export const calendarDay = z.strictObject({
+  serverTime: z.int(),
+  tables: z.array(
+    z.strictObject({
+      id,
+      name: z.string(),
+      category: z.string(),
+      maintenance: z.boolean(),
+      occupied: z.boolean().optional(),
+      reservations: z.array(
+        z.strictObject({
+          startsAt: stamp,
+          endsAt: stamp,
+          checkedIn: z.boolean().optional(),
+        }),
+      ),
+    }),
+  ),
+})
+export type CalendarDay = z.infer<typeof calendarDay>
