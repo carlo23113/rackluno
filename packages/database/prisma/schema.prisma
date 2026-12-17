@@ -120,8 +120,8 @@ model FloorTable {
 }
 
 model PlaySession {
-  plannedEnd DateTime? @db.Timestamptz(3)
-  transferredAt DateTime? @db.Timestamptz(3)
+  plannedEnd      DateTime?    @db.Timestamptz(3)
+  transferredAt   DateTime?    @db.Timestamptz(3)
   customerId      String?
   customer        Membership?  @relation(fields: [businessId, customerId], references: [businessId, userId])
   discountPercent Int          @default(0)
@@ -174,19 +174,23 @@ model MenuItem {
 }
 
 model OrderLine {
-  id         String      @id @default(uuid())
+  id         String       @id @default(uuid())
   businessId String
   branchId   String
-  sessionId  String
+  sessionId  String?
   itemId     String
   name       String
   price      Int
   quantity   Int
-  addedAt    DateTime    @default(now()) @db.Timestamptz(3)
-  voidedAt   DateTime?   @db.Timestamptz(3)
-  item       MenuItem    @relation(fields: [businessId, branchId, itemId], references: [businessId, branchId, id])
-  session    PlaySession @relation(fields: [businessId, branchId, sessionId], references: [businessId, branchId, id])
+  addedAt    DateTime     @default(now()) @db.Timestamptz(3)
+  voidedAt   DateTime?    @db.Timestamptz(3)
+  item       MenuItem     @relation(fields: [businessId, branchId, itemId], references: [businessId, branchId, id])
+  session    PlaySession? @relation(fields: [businessId, branchId, sessionId], references: [businessId, branchId, id], onDelete: Restrict)
 
+  receiptId String?
+  receipt   Receipt? @relation(fields: [businessId, branchId, receiptId], references: [businessId, branchId, id], onDelete: Restrict)
+
+  @@index([businessId, branchId, receiptId])
   @@index([businessId, branchId, sessionId])
 }
 
@@ -213,7 +217,7 @@ model Receipt {
   id            String          @id @default(uuid())
   businessId    String
   branchId      String
-  sessionId     String
+  sessionId     String?
   shiftId       String
   checkoutKey   String
   fingerprint   String
@@ -225,9 +229,10 @@ model Receipt {
   total         BigInt
   refundShiftId String?
   refundedAt    DateTime?       @db.Timestamptz(3)
-  session       PlaySession     @relation(fields: [businessId, branchId, sessionId], references: [businessId, branchId, id])
+  session       PlaySession?    @relation(fields: [businessId, branchId, sessionId], references: [businessId, branchId, id], onDelete: Restrict)
   shift         Shift           @relation("Sales", fields: [businessId, branchId, shiftId], references: [businessId, branchId, id])
   refundShift   Shift?          @relation("Refunds", fields: [businessId, branchId, refundShiftId], references: [businessId, branchId, id])
+  counterItems  OrderLine[]
   payments      Payment[]
 
   @@unique([businessId, branchId, id])

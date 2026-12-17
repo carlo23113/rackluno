@@ -17,7 +17,7 @@ import { FloorEvents } from '../floor/floor.events'
 import { readReceipt, readRegister, playDetails } from './register'
 
 type Tx = Prisma.TransactionClient
-type Checkout = Extract<PosCommand, { action: 'checkout' }>
+type Checkout = Extract<PosCommand, { checkoutKey: string }>
 
 @Injectable()
 export class PosService {
@@ -64,7 +64,7 @@ export class PosService {
         // Use the same lock as floor changes so stop, transfer and checkout cannot race.
         await tx.$queryRaw`SELECT id FROM "Branch" WHERE id=${scope.branchId} AND "businessId"=${scope.businessId} FOR UPDATE`
         const applied =
-          cmd.action === 'checkout'
+          'checkoutKey' in cmd
             ? await this.checkout(tx, scope, actorId, cmd)
             : { id: await this.change(tx, scope, actorId, cmd), replay: false }
         if (!applied.replay) {
@@ -79,7 +79,7 @@ export class PosService {
           })
         }
         const receipt =
-          cmd.action === 'checkout' || cmd.action === 'refund'
+          'checkoutKey' in cmd || cmd.action === 'refund'
             ? await readReceipt(tx, scope, applied.id)
             : null
         return { replay: applied.replay, body: posResult.parse({ receipt }) }
@@ -189,31 +189,26 @@ export class PosService {
         })
         return row.id
       }
+      case 'basket':
       case 'order': {
         const play = await this.play(tx, scope, cmd)
         if (play.stoppedAt || expiredAt(play, new Date()))
           throw new ConflictException()
-        const item = await tx.menuItem.findFirst({
-          where: { ...scope, id: cmd.itemId },
-        })
-        if (!item) throw new NotFoundException()
-        if (
-          (quantities(play.items).get(item.id) ?? 0) + cmd.quantity >
-          item.onHand
+        const lines = await this.priceCart(
+          tx,
+          scope,
+          cmd.action === 'order' ? [cmd] : cmd.items,
+          quantities(play.items),
         )
-          throw new ConflictException('Insufficient stock')
-        return (
-          await tx.orderLine.create({
-            data: {
-              ...scope,
-              sessionId: play.id,
-              itemId: item.id,
-              name: item.name,
-              price: item.price,
-              quantity: cmd.quantity,
-            },
-          })
-        ).id
+        const saved = await tx.orderLine.createManyAndReturn({
+          data: lines.map((line) => ({
+            ...scope,
+            sessionId: play.id,
+            ...line,
+          })),
+          select: { id: true },
+        })
+        return saved[0]!.id
       }
       case 'void': {
         const play = await this.play(tx, scope, cmd)
@@ -244,8 +239,84 @@ export class PosService {
       return { id: prior.id, replay: true }
     }
     const shift = await this.requireShift(tx, scope, actorId, cmd.shiftId)
-    const play = await this.play(tx, scope, cmd)
     const issuedAt = new Date()
+    const { sessionId, tableName, fee, items } =
+      cmd.action === 'counter'
+        ? {
+            sessionId: null,
+            tableName: 'Counter sale',
+            fee: 0,
+            items: await this.priceCart(tx, scope, cmd.items),
+          }
+        : await this.settlePlay(tx, scope, cmd, issuedAt)
+    const total = fee + itemTotal(items)
+    if (!balances(total, payments))
+      throw new BadRequestException('Tender must match the bill')
+    const receipt = await tx.receipt.create({
+      data: {
+        ...scope,
+        issuedAt,
+        sessionId,
+        shiftId: shift.id,
+        checkoutKey: cmd.checkoutKey,
+        fingerprint,
+        cashier: shift.cashier.user.email,
+        branchName: shift.branch.name,
+        tableName,
+        fee,
+        total,
+      },
+    })
+    if (!sessionId)
+      await tx.orderLine.createMany({
+        data: items.map(({ itemId, quantity, name, price }) => ({
+          ...scope,
+          receiptId: receipt.id,
+          itemId,
+          quantity,
+          name,
+          price,
+        })),
+      })
+    await deduct(tx, scope, actorId, receipt.id, items)
+    if (payments.length)
+      await tx.payment.createMany({
+        data: payments.map((p) => ({
+          ...scope,
+          receiptId: receipt.id,
+          method: p.method,
+          amount: p.amount,
+        })),
+      })
+    return { id: receipt.id, replay: false }
+  }
+
+  private async priceCart(
+    tx: Tx,
+    scope: Scope,
+    items: ReadonlyArray<{ itemId: string; quantity: number }>,
+    existing = new Map<string, number>(),
+  ) {
+    const menu = await tx.menuItem.findMany({
+      where: { ...scope, id: { in: items.map((line) => line.itemId) } },
+    })
+    const byId = new Map(menu.map((item) => [item.id, item]))
+    return items.map(({ itemId, quantity }) => {
+      const item = byId.get(itemId)
+      if (!item) throw new NotFoundException()
+      if ((existing.get(itemId) ?? 0) + quantity > item.onHand)
+        throw new ConflictException('Insufficient stock')
+      return { itemId, quantity, name: item.name, price: item.price }
+    })
+  }
+
+  private async settlePlay(
+    tx: Tx,
+    scope: Scope,
+    cmd: Extract<Checkout, { action: 'checkout' }>,
+    issuedAt: Date,
+  ) {
+    const play = await this.play(tx, scope, cmd)
     const stoppedAt = play.stoppedAt ?? expiredAt(play, issuedAt)
     if (!stoppedAt) throw new ConflictException()
     const { fee } = quote(play, issuedAt)
@@ -257,38 +328,15 @@ export class PosService {
         where: { ...scope, sessionId: play.id, endedAt: null },
         data: { endedAt: stoppedAt },
       })
-    const total = fee + itemTotal(play.items)
-    if (!balances(total, payments))
-      throw new BadRequestException('Tender must match the bill')
-    const receipt = await tx.receipt.create({
-      data: {
-        ...scope,
-        issuedAt,
-        sessionId: play.id,
-        shiftId: shift.id,
-        checkoutKey: cmd.checkoutKey,
-        fingerprint,
-        cashier: shift.cashier.user.email,
-        branchName: shift.branch.name,
-        tableName: play.table.name,
-        fee,
-        total,
-      },
-    })
-    await deduct(tx, scope, actorId, receipt.id, play.items)
-    if (payments.length)
-      await tx.payment.createMany({
-        data: payments.map((p) => ({
-          ...scope,
-          receiptId: receipt.id,
-          method: p.method,
-          amount: p.amount,
-        })),
-      })
     await tx.playSession.update({
       where: { ...scope, id: play.id },
       data: { settledAt: issuedAt, stoppedAt, finalFee: BigInt(fee) },
     })
-    return { id: receipt.id, replay: false }
+    return {
+      sessionId: play.id,
+      tableName: play.table.name,
+      fee,
+      items: play.items,
+    }
   }
 }

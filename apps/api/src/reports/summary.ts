@@ -9,6 +9,12 @@ import {
 import { forActiveHours, localDate, periods, type Play } from './period'
 
 type Totals = Report['totals']
+type ProductLine = {
+  itemId: string
+  name: string
+  quantity: number
+  price: number
+}
 export interface ReportData {
   branches: {
     id: string
@@ -25,8 +31,9 @@ export interface ReportData {
     session: {
       tableId: string
       finalFee: bigint | null
-      items: { itemId: string; name: string; quantity: number; price: number }[]
-    }
+      items: ProductLine[]
+    } | null
+    counterItems: ProductLine[]
     payments: { method: Tender; amount: bigint }[]
   }[]
   expenses: {
@@ -67,6 +74,8 @@ function employees(activity: ReportData['activity']) {
   const fields = {
     FLOOR_START: 'starts',
     POS_ORDER: 'orders',
+    POS_BASKET: 'orders',
+    POS_COUNTER: 'sales',
     POS_CHECKOUT: 'sales',
     POS_VOID: 'voids',
     POS_REFUND: 'refunds',
@@ -149,10 +158,11 @@ export function summarize(
   }
   let mismatches = 0
   for (const sale of data.receipts) {
-    const table = tables.get(sale.session.tableId)!
+    const table = sale.session ? tables.get(sale.session.tableId) : undefined
+    const items = sale.session?.items ?? sale.counterItems
     const gross = Number(sale.total)
     const fee = Number(sale.fee)
-    const goods = itemTotal(sale.session.items)
+    const goods = itemTotal(items)
     const cost = Number(
       (BigInt(goods) * BigInt(query.costPercent) + 50n) / 100n,
     )
@@ -161,7 +171,7 @@ export function summarize(
     const mismatch =
       paid !== sale.total ||
       fee + goods !== gross ||
-      sale.session.finalFee !== sale.fee
+      (sale.session ? sale.session.finalFee : 0n) !== sale.fee
     let included = false
     for (const kind of ['sales', 'refunds'] as const) {
       const stamp = (
@@ -178,13 +188,15 @@ export function summarize(
         t.productRevenue += sign * goods
         t.productCost += sign * cost
       }
-      table[kind]++
-      table.net += sign * fee
-      for (const item of sale.session.items) {
+      if (table) {
+        table[kind]++
+        table.net += sign * fee
+      }
+      for (const item of items) {
         const row = products.get(item.itemId) ?? {
           id: item.itemId,
           branchId: sale.branchId,
-          branch: table.branch,
+          branch: branches.get(sale.branchId)!.branch,
           name: item.name,
           units: 0,
           net: 0,

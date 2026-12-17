@@ -1,23 +1,43 @@
 <script setup lang="ts">
 defineOptions({ name: 'BranchHome' })
+definePageMeta({ alias: ['/pos'], key: 'branch-home' })
 import { useAccess } from '../stores/access'
 const access = useAccess()
 onMounted(() => {
   if (!access.user) void access.reload()
 })
-const view = ref<'floor' | 'calendar' | 'bookings' | 'reports'>('floor')
+const route = useRoute()
+const router = useRouter()
+// Vue Router treats the two paths of this shared workspace as the same route.
+function showWorkspace(path: '/' | '/pos', replace = false) {
+  void router.push({ path, force: true, replace })
+}
+type Tab = 'floor' | 'calendar' | 'bookings' | 'reports'
+const tab = ref<Tab>('floor')
 const role = computed(() => access.membership?.role)
 const customer = computed(() => role.value === 'CUSTOMER')
 const canBook = computed(() =>
   ['OWNER', 'MANAGER', 'CASHIER'].includes(role.value ?? ''),
 )
+const view = computed<Tab | 'pos'>({
+  get: () => (route.path === '/pos' && canBook.value ? 'pos' : tab.value),
+  set(next) {
+    if (next === 'pos') showWorkspace('/pos')
+    else {
+      tab.value = next
+      if (route.path === '/pos') showWorkspace('/')
+    }
+  },
+})
 const canReport = computed(() =>
   ['OWNER', 'MANAGER'].includes(role.value ?? ''),
 )
 watch(
   () => [access.membership?.businessId, role.value].join('/'),
   () => {
-    view.value = 'floor'
+    tab.value = 'floor'
+    if (role.value && !canBook.value && route.path === '/pos')
+      showWorkspace('/', true)
   },
 )
 const name = ref('')
@@ -96,6 +116,13 @@ function choice(event: Event) {
             }}
           </button>
           <button
+            v-if="canBook"
+            :aria-current="view === 'pos' ? 'page' : undefined"
+            @click="view = 'pos'"
+          >
+            <UIcon name="i-lucide-shopping-bag" />POS
+          </button>
+          <button
             :aria-current="view === 'calendar' ? 'page' : undefined"
             @click="view = 'calendar'"
           >
@@ -129,8 +156,16 @@ function choice(event: Event) {
         :business-id="access.membership.businessId"
       />
       <template v-else>
+        <LazyPosPage
+          v-if="view === 'pos' && canBook && access.selected"
+          :branch="access.selected"
+          :key="access.selected.id"
+          :manage="canReport"
+        />
         <LazyTableCalendar
-          v-if="view === 'calendar' && access.selected && (canBook || customer)"
+          v-else-if="
+            view === 'calendar' && access.selected && (canBook || customer)
+          "
           :key="access.selected.id"
           :branch="access.selected"
           :customer="customer"

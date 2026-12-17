@@ -546,3 +546,65 @@ test('operator sees the walk-in estimate, warning and extended deadline after re
     page.getByRole('columnheader').filter({ hasText: name }),
   ).toContainText('Walk-in')
 })
+
+test('cashier sells from POS and sends a separate cart to a table', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 768, height: 1024 })
+  await signIn(page, 'cashier')
+  await page.getByLabel('Switch branch').selectOption({ label: 'Makati' })
+  const click = (name: string) =>
+    page.getByRole('button', { name, exact: true }).click()
+  const tile = page.locator('.table-tile[data-state="Available"]').first()
+  const name = await tile.locator('.tile-head strong').innerText()
+  await tile.click()
+  await click('Start play')
+  await click('POS')
+  await expect(page).toHaveURL(/\/pos$/)
+  await page.reload()
+  await expect(page.getByRole('heading', { name: 'Makati' })).toBeVisible()
+  await click('Open a shift to sell')
+  await page.getByLabel('Opening cash (PHP)').fill('0')
+  await click('Open shift')
+  await expect(page.getByRole('dialog')).toContainText('Shift opened.')
+  await click('Close register')
+  await page.getByLabel('Search products').fill('tea')
+  await click('Add Iced tea')
+  await click('Increase Iced tea')
+  await page.getByLabel('Cash', { exact: true }).fill('50')
+  await page.getByLabel('GCash', { exact: true }).fill('20')
+  await click('Settle ₱70.00')
+  const receipt = page.getByRole('dialog')
+  await expect(receipt).toContainText('Counter sale')
+  await expect(receipt).not.toContainText('Play ·')
+  await click('Close register')
+  await page.getByLabel('Sale for').selectOption({ label: name + ' · Playing' })
+  await click('Add Iced tea')
+  await page.getByLabel('Search products').clear()
+  await click('Add Bottled water')
+  await click('Add to bill')
+  await expect(page.locator('aside')).toContainText('Iced tea · 1')
+  await expect(page.locator('aside')).toContainText('Bottled water · 1')
+  await click('Floor')
+  await page
+    .locator('.table-tile')
+    .filter({ has: page.getByText(name, { exact: true }) })
+    .click()
+  await click('Stop play')
+  await receipt.getByLabel('Reason', { exact: true }).fill('Finished')
+  await click('Confirm stop')
+  await click('POS')
+  await page
+    .getByLabel('Sale for')
+    .selectOption({ label: name + ' · Awaiting settlement' })
+  await click('Exact cash')
+  await page.getByRole('button', { name: /Settle ₱/ }).click()
+  await expect(receipt).toContainText('Play ·')
+  await click('Close register')
+  await page.setViewportSize({ width: 390, height: 844 })
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  ).toBe(true)
+})

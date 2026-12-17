@@ -48,7 +48,14 @@ export class ReportsService {
         const receipts = await tx.receipt.findMany({
           where: {
             ...scope,
-            session: { settledAt: { not: null } },
+            AND: [
+              {
+                OR: [
+                  { sessionId: null },
+                  { session: { settledAt: { not: null } } },
+                ],
+              },
+            ],
             OR: [{ issuedAt: window }, { refundedAt: window }],
           },
           orderBy: { issuedAt: 'desc' },
@@ -58,6 +65,9 @@ export class ReportsService {
             refundedAt: true,
             total: true,
             fee: true,
+            counterItems: {
+              select: { itemId: true, name: true, quantity: true, price: true },
+            },
             session: {
               select: {
                 tableId: true,

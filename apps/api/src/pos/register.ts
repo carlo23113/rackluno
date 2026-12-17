@@ -25,21 +25,23 @@ export async function readReceipt(
     include: {
       payments: { orderBy: { method: 'asc' } },
       session: { include: playDetails },
+      counterItems: { orderBy: { name: 'asc' } },
     },
   })
   if (!row) throw new NotFoundException()
-  const { activeMs } = quote(row.session, row.issuedAt)
+  const activeMs = row.session ? quote(row.session, row.issuedAt).activeMs : 0
+  const hourly = row.session?.hourly ?? 0
   return receipt.parse({
     ...row,
     issuedAt: row.issuedAt.toISOString(),
     refundedAt: row.refundedAt?.toISOString() ?? null,
     fee: Number(row.fee),
-    discountPercent: row.session.discountPercent,
-    discount: feeAt(row.session.hourly, activeMs) - Number(row.fee),
+    discountPercent: row.session?.discountPercent ?? 0,
+    discount: row.session ? feeAt(hourly, activeMs) - Number(row.fee) : 0,
     total: Number(row.total),
-    hourly: row.session.hourly,
+    hourly,
     activeMs,
-    items: row.session.items,
+    items: row.session?.items ?? row.counterItems,
     payments: row.payments.map((p) => ({
       method: p.method,
       source: p.source,

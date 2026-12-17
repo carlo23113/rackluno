@@ -71,6 +71,16 @@ The API exposes GET and POST at `/businesses/:businessId/branches/:branchId/floo
 
 ### Cashier POS
 
+Select **POS** next to **Floor** or visit [the local POS](http://localhost:3000/pos) while signed in as an owner, assigned manager or cashier. For an existing installation, run `pnpm generate`, `pnpm migrate` and restart `pnpm dev`. Migration `202612170008_counter_sales` preserves existing receipts. No reseeding is required.
+
+1. Select the branch and open **Register** to start your shift. Owners and managers can use **Add menu item** to enter a product, price and initial stock.
+2. Choose **Counter sale** under **Sale for** to sell without a table. Search products, tap to add, and adjust quantities with the minus and plus buttons. Clear or submit the cart before switching its destination. Drafts are local to this page and disappear on navigation, reload or branch change.
+3. For a counter sale, use **Exact cash** or split the amount across payment methods. Verify payment, select **Settle** and print the receipt. Products are priced by the server. Stock, payments and the receipt are saved together. Counter sales contribute to product revenue, shift totals and refunds without affecting table occupancy.
+4. For table service, select a playing or paused table before adding items. **Add to bill** sends the whole cart together. Stop play on **Floor** or wait for a timed walk-in to expire. Return to **POS**, choose the table marked **Awaiting settlement** and settle the full bill.
+5. If a sale is unconfirmed, check **Register → Recent receipts** before retrying. Retrying the same counter cart with the same payment amounts uses its existing checkout key. Clearing the cart starts a new sale.
+
+#### Register and floor shortcuts
+
 1. Sign in as the Makati cashier. Select **Register**, enter the opening cash in pesos and select **Open shift**. A cashier, manager or owner can have one open shift per branch.
 2. Start play. Choose **Orders & bill** to add food and drinks, including two iced teas at ₱35 each. A transfer preserves the order and original prices. Staff can select occupied tables and add items while play is running or paused.
 3. Stop play and open **Checkout**. Check the table time, rate, items and amount due. Enter the exact amounts collected across cash, GCash, Maya and card. For a ₱250 play fee plus the two drinks, enter ₱200 cash and ₱120 GCash.

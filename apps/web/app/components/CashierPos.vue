@@ -18,6 +18,7 @@ const props = defineProps<{
   live: boolean
   manage: boolean
   staff: boolean
+  page?: boolean
   display: (table: FloorTable) => { fee: number }
 }>()
 const emit = defineEmits<{ refresh: [] }>()
@@ -55,7 +56,7 @@ async function load() {
     }
   } catch {
     if (seq !== generation) return
-    state.value = undefined
+    if (!props.page) state.value = undefined
     registerError.value = true
   }
 }
@@ -70,16 +71,19 @@ function open(id = '') {
     lookup.value =
       ''
   sale.value = undefined
-  state.value = undefined
+  if (!props.page) state.value = undefined
   openingStock.value = 0
   modal.value?.showModal()
   void load()
 }
-defineExpose({ open })
+defineExpose({ open, load, command, state, busy, error, notice, registerError })
+onMounted(() => {
+  if (props.page) void load()
+})
 watch(
   () => props.tables,
   () => {
-    if (modal.value?.open && !busy.value) void load()
+    if ((props.page || modal.value?.open) && !busy.value) void load()
   },
 )
 async function command(cmd: PosCommand) {
@@ -92,7 +96,10 @@ async function command(cmd: PosCommand) {
   busy.value = true
   try {
     const result = posResult.parse(await access.floorRequest(endpoint, cmd))
-    if (result.receipt) sale.value = result.receipt
+    if (result.receipt) {
+      sale.value = result.receipt
+      if (!modal.value?.open) modal.value?.showModal()
+    }
     const messages = {
       menu: 'Menu item added.',
       open: 'Shift opened.',
@@ -101,10 +108,13 @@ async function command(cmd: PosCommand) {
       void: 'Item voided.',
       refund: 'Full refund recorded.',
       checkout: 'Payment recorded.',
+      counter: 'Payment recorded.',
+      basket: 'Items added to bill.',
     }
     notice.value = messages[cmd.action]
     openingStock.value = 0
     reason.value = name.value = price.value = ''
+    return true
   } catch (e) {
     const status = e instanceof ApiError ? e.status : 0
     error.value =

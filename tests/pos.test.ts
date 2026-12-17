@@ -720,3 +720,112 @@ it('refunds a receipt that predates tracking without inventing stock', async () 
   expect(result.movements).toEqual([])
   expect((await get(owner, branch)).shift?.expected).toBe(0)
 })
+
+it('settles counter carts once, isolates products, reconciles and reverses stock without a table', async () => {
+  const branch = await db.branch.create({
+    data: {
+      businessId: local.businessId,
+      name: 'Counter ' + crypto.randomUUID(),
+    },
+  })
+  const run = (cmd: object) => post(cmd, owner, branch)
+  for (const [name, price] of [
+    ['Tea', 3500],
+    ['Water', 2500],
+  ] as const)
+    expect(
+      (await run({ action: 'menu', name, price, openingStock: 3 })).status,
+    ).toBe(200)
+  await run({ action: 'open', opening: 0 })
+  const state = await get(owner, branch)
+  const items = state.menu.map((m) => ({ itemId: m.id, quantity: 1 }))
+  const shiftId = state.shift!.id
+  const cmd = {
+    action: 'counter',
+    items,
+    shiftId,
+    checkoutKey: crypto.randomUUID(),
+    payments: [
+      { method: 'CASH', amount: 2500 },
+      { method: 'GCASH', amount: 3500 },
+    ],
+  }
+  const foreignItem = (await get(other, foreign)).menu[0]!
+  expect(
+    (
+      await run({
+        ...cmd,
+        items: [items[0], { itemId: foreignItem.id, quantity: 1 }],
+      })
+    ).status,
+  ).toBe(404)
+  expect((await post(cmd, other, branch)).status).toBe(403)
+  expect((await post(cmd, staff, foreign)).status).toBe(403)
+  expect((await run({ ...cmd, items: [items[0], items[0]] })).status).toBe(400)
+  expect(
+    (await run({ ...cmd, items: [items[0], { ...items[1], quantity: 4 }] }))
+      .status,
+  ).toBe(409)
+  expect(
+    (await run({ ...cmd, payments: [{ method: 'CASH', amount: 5000 }] }))
+      .status,
+  ).toBe(400)
+  expect((await get(owner, branch)).menu.map((m) => m.onHand)).toEqual([3, 3])
+  const results = await Promise.all([run(cmd), run(cmd)])
+  expect(results.map((r) => r.status)).toEqual([200, 200])
+  const sales = await Promise.all(
+    results.map(async (r) => posResult.parse(await r.json()).receipt!),
+  )
+  expect(sales[0]).toEqual(sales[1])
+  expect(sales[0]).toMatchObject({
+    sessionId: null,
+    fee: 0,
+    total: 6000,
+    items: [{ name: 'Tea' }, { name: 'Water' }],
+  })
+  expect(
+    (await run({ ...cmd, payments: [{ method: 'CASH', amount: 6000 }] }))
+      .status,
+  ).toBe(409)
+  const after = await get(owner, branch)
+  expect(after.receipts).toHaveLength(1)
+  expect(after.menu.map((m) => m.onHand)).toEqual([2, 2])
+  expect(after.shift?.expected).toBe(2500)
+  const summary = await readReport(owner, branch)
+  expect(summary.totals).toMatchObject({
+    sales: 1,
+    net: 6000,
+    tableRevenue: 0,
+    productRevenue: 6000,
+  })
+  expect(summary.tables).toHaveLength(0)
+  expect(summary.reconciliation.mismatches).toBe(0)
+  expect(
+    (await run({ action: 'refund', shiftId, receiptId: sales[0]!.id, reason }))
+      .status,
+  ).toBe(200)
+  expect((await get(owner, branch)).menu.map((m) => m.onHand)).toEqual([3, 3])
+  expect((await readReport(owner, branch)).totals.net).toBe(0)
+})
+
+it('adds the full cart to one session or leaves the bill unchanged', async () => {
+  const id = await fixture(foreign)
+  const t = await floor(id, foreign, other)
+  const items = (await get(other, foreign)).menu
+    .slice(0, 2)
+    .map((m) => ({ itemId: m.id, quantity: 1 }))
+  const cmd = { action: 'basket', ...target(t), items }
+  expect(
+    (
+      await post(
+        { ...cmd, items: [items[0], { ...items[1], quantity: 99 }] },
+        other,
+        foreign,
+      )
+    ).status,
+  ).toBe(409)
+  expect((await floor(id, foreign, other)).play!.items).toHaveLength(0)
+  expect((await post(cmd, other, foreign)).status).toBe(200)
+  expect((await post(cmd, other, foreign)).status).toBe(409)
+  expect((await floor(id, foreign, other)).play!.items).toHaveLength(2)
+})

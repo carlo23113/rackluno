@@ -22,7 +22,7 @@ const duration = computed(() => {
     <strong v-if="sale.refundedAt"
       >Refunded in full · {{ localStamp(sale.refundedAt) }}</strong
     >
-    <div class="ledger-row">
+    <div v-if="sale.sessionId" class="ledger-row">
       <span>Play · {{ duration }} at {{ php(sale.hourly) }}/hr</span
       ><span>{{ php(sale.fee + sale.discount) }}</span>
     </div>

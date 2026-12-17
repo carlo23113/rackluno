@@ -1,12 +1,11 @@
 <script setup lang="ts">
 import {
-  tender,
   type Register,
   type FloorTable,
   type PosCommand,
   type Tender,
 } from '@rackluno/shared'
-import { itemTotal, balances } from '@rackluno/billing'
+import { itemTotal } from '@rackluno/billing'
 const props = defineProps<{
   table: FloorTable
   play: NonNullable<FloorTable['play']>
@@ -14,6 +13,7 @@ const props = defineProps<{
   fee: number
   manage: boolean
   staff: boolean
+  grid?: boolean
 }>()
 const emit = defineEmits<{ command: [cmd: PosCommand]; register: [] }>()
 const due = computed(() => props.fee + itemTotal(props.play.items))
@@ -44,20 +44,6 @@ const qty = ref(1)
 const voidId = ref('')
 const why = ref('')
 const key = crypto.randomUUID()
-const amounts = reactive<Record<Tender, string>>({
-  CASH: '',
-  GCASH: '',
-  MAYA: '',
-  CARD: '',
-})
-const payments = computed(() =>
-  tender.options
-    .filter((m) => amounts[m] !== '' && centavos(amounts[m]) !== 0)
-    .map((method) => ({ method, amount: centavos(amounts[method]) })),
-)
-const remaining = computed(
-  () => due.value - payments.value.reduce((sum, p) => sum + p.amount, 0),
-)
 function target() {
   return {
     tableId: props.table.id,
@@ -65,15 +51,15 @@ function target() {
     version: props.table.version,
   }
 }
-function checkout() {
+function checkout(payments: { method: Tender; amount: number }[]) {
   const shift = props.state.shift
-  if (!shift || shift.closedAt || !balances(due.value, payments.value)) return
+  if (!shift || shift.closedAt) return
   emit('command', {
     action: 'checkout',
     ...target(),
     shiftId: shift.id,
     checkoutKey: key,
-    payments: payments.value,
+    payments,
   })
 }
 </script>
@@ -132,7 +118,7 @@ function checkout() {
     >
     <template v-if="play.status !== 'Awaiting settlement'">
       <form
-        v-if="state.menu.length"
+        v-if="!grid && state.menu.length"
         @submit.prevent="
           emit('command', {
             action: 'order',
@@ -168,7 +154,9 @@ function checkout() {
           Add to bill
         </button>
       </form>
-      <p v-else>No menu items yet. A manager can add items in Register.</p>
+      <p v-else-if="!grid">
+        No menu items yet. A manager can add items in Register.
+      </p>
       <p>Stop play before settling this bill.</p>
     </template>
     <template v-else-if="!staff && !voidId">
@@ -178,39 +166,7 @@ function checkout() {
       >
         Open a shift to settle
       </button>
-      <form v-else @submit.prevent="checkout">
-        <h3>Record payment</h3>
-        <p>
-          Enter each amount in PHP. Verify any electronic payment separately.
-          These entries are manual.
-        </p>
-        <div class="tenders">
-          <label v-for="method in tender.options" :key="method"
-            >{{ methodNames[method] }}
-            <input
-              v-model="amounts[method]"
-              inputmode="decimal"
-              type="number"
-              min="0"
-              step="0.01"
-              placeholder="0.00"
-            />
-          </label>
-        </div>
-        <p class="balance" role="status">
-          {{
-            Number.isFinite(remaining)
-              ? 'Remaining ' + php(remaining)
-              : 'Check payment amounts'
-          }}
-        </p>
-        <button
-          class="primary"
-          :disabled="!!shortage || !balances(due, payments)"
-        >
-          Settle {{ php(due) }}
-        </button>
-      </form>
+      <PaymentPanel v-else :due="due" :shortage="!!shortage" @pay="checkout" />
     </template>
   </div>
 </template>

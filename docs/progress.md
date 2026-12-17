@@ -1,5 +1,25 @@
 # RackLuno progress
 
+## Dedicated POS · 2026-12-17
+
+Added [POS](../README.md#cashier-pos) in the branch navigation at `/pos` for owners, managers and cashiers. The product grid, search and quantity controls feed either a standalone counter sale or one occupied table. The register remains available for shift management, receipts, refunds and menu setup. The floor retains its existing shortcuts. Payments are manual. Unsubmitted carts are discarded on reload, branch change or leaving the page.
+
+The API prices products in the selected branch. A table cart is added atomically with a table version check. A counter sale has a receipt without a session, with stock and tender records committed in the same transaction. Reports count product revenue without adding table activity. Earlier verification caught an hourly-rate calculation on counter receipts and a navigation issue between the two workspace paths. Both were corrected.
+
+Applied migration `202612170008_counter_sales` to the local development database with `pnpm migrate`. Checked the layout in Chrome at 1360×880, 768×1024 and 390×844 in both themes. Verified the direct link, branch selection after reload and navigation to Calendar. No deployment. Phase 7 remains pending.
+
+Verification used a fresh PostgreSQL database and production builds on isolated ports 3290 and 3291.
+
+| Command | Outcome |
+| --- | --- |
+| `pnpm generate`, `pnpm migrate`, `pnpm seed` | Passed, eight migrations |
+| `pnpm lint`, `pnpm typecheck`, `pnpm build`, `git diff --check` | Passed |
+| `pnpm test` | 25 passed |
+| `pnpm test:integration` | 22 passed, including tenant isolation, concurrent checkout retries, stock rollback, refunds, reporting and table cart conflicts |
+| `pnpm test:e2e` | 11 passed in Chrome, including a split counter payment, table ordering and exact cash checkout |
+
+No skipped checks. Playwright emitted a terminal color warning. The isolated servers stopped after the run.
+
 ## Timed walk-ins · 2026-12-17
 
 Added [duration selection](../README.md#timed-walk-ins) to the floor and member walk-in flow, including end and fee previews, countdowns, five-minute warnings, reasoned extensions and partial calendar slots. Fixed deadlines include pauses. Billing excludes paused time and stops at expiry even during downtime. Checkout releases the table. Overlap checks cover reservations and walk-ins in both directions. Open walk-ins block future bookings until stopped or timed. Checked-in reservations still require a manual stop.

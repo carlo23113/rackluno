@@ -7,7 +7,22 @@ const quantity = z.int().min(1).max(99)
 export const tender = z.enum(['CASH', 'GCASH', 'MAYA', 'CARD'])
 const payment = z.strictObject({ method: tender, amount: z.int().positive() })
 const target = { sessionId: id, tableId: id, version: z.int().nonnegative() }
+const cart = z
+  .array(z.strictObject({ itemId: id, quantity }))
+  .min(1)
+  .max(100)
+  .refine(
+    (lines) => new Set(lines.map((line) => line.itemId)).size === lines.length,
+  )
 export const posCommand = z.discriminatedUnion('action', [
+  z.strictObject({ action: z.literal('basket'), ...target, items: cart }),
+  z.strictObject({
+    action: z.literal('counter'),
+    items: cart,
+    shiftId: id,
+    checkoutKey: id,
+    payments: payment.array().min(1).max(4),
+  }),
   z.strictObject({
     action: z.literal('menu'),
     name: z.string().trim().min(1).max(60),
@@ -41,7 +56,7 @@ const menuItem = z.object({ id, name: z.string(), price: cents })
 export const orderLine = menuItem.extend({ itemId: id, quantity })
 export const receipt = z.object({
   id,
-  sessionId: id,
+  sessionId: id.nullable(),
   issuedAt: z.iso.datetime(),
   refundedAt: z.iso.datetime().nullable(),
   cashier: z.string(),

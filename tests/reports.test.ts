@@ -33,6 +33,7 @@ function fixture(): ReportData {
         refundedAt: new Date('2025-08-31T16:00:00Z'),
         total: 301n,
         fee: 200n,
+        counterItems: [],
         session: {
           tableId,
           finalFee: 200n,
@@ -122,7 +123,7 @@ it('flags receipt discrepancies even if a refund cancels the aggregate differenc
     difference: 0,
   })
   data.receipts[0]!.payments[0]!.amount = 301n
-  data.receipts[0]!.session.items = []
+  data.receipts[0]!.session!.items = []
   expect(
     summarize({ ...query, to: query.from }, now, data).reconciliation,
   ).toMatchObject({ mismatches: 1, itemDifference: -101 })
