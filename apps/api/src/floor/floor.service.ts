@@ -7,7 +7,7 @@ import {
 } from '@nestjs/common'
 import { Prisma } from '@rackluno/database'
 import { floorSnapshot, type FloorCommand } from '@rackluno/shared'
-import { quote } from '@rackluno/billing'
+import { quote, endAfter, expiredAt } from '@rackluno/billing'
 import { Database } from '../db'
 import { authorize, type Scope } from './access'
 import { FloorEvents } from './floor.events'
@@ -16,6 +16,7 @@ const include = {
   sessions: {
     where: { settledAt: null },
     include: {
+      reservation: { select: { id: true } },
       items: { where: { voidedAt: null }, orderBy: { addedAt: 'asc' } },
       pauses: { orderBy: [{ startedAt: 'asc' }, { endedAt: 'asc' }] },
     },
@@ -59,11 +60,12 @@ export class FloorService {
                 }
               : null
             if (!play) return { ...row, reservation, play: null }
-            const status = play.stoppedAt
-              ? 'Awaiting settlement'
-              : play.pauses.some((p) => !p.endedAt)
-                ? 'Paused'
-                : 'Playing'
+            const status =
+              play.stoppedAt || expiredAt(play, now)
+                ? 'Awaiting settlement'
+                : play.pauses.some((p) => !p.endedAt)
+                  ? 'Paused'
+                  : 'Playing'
             const { activeMs, fee } = quote(play, now)
             return {
               ...row,
@@ -71,6 +73,9 @@ export class FloorService {
               play: {
                 discountPercent: play.discountPercent,
                 id: play.id,
+                startedAt: play.startedAt.toISOString(),
+                plannedEnd: play.plannedEnd?.toISOString() ?? null,
+                walkIn: !play.reservation,
                 hourly: play.hourly,
                 status,
                 items: play.items,
@@ -174,15 +179,30 @@ export class FloorService {
           endsAt: { gt: now },
         },
       })
+    // The reservation writer takes the same branch lock. Windows are half-open.
+    const requireWindow = async (tableId: string, end: Date | null) => {
+      const overlap = await tx.reservation.findFirst({
+        where: {
+          ...scope,
+          tableId,
+          cancelledAt: null,
+          endsAt: { gt: now },
+          ...(end ? { startsAt: { lt: end } } : {}),
+        },
+      })
+      if (overlap) throw new ConflictException('Reservation conflict')
+    }
     if (cmd.action === 'start') {
       if (play) throw new ConflictException()
       const booking = await held(table.id)
       if (
         booking?.id !== cmd.reservationId ||
         booking?.sessionId ||
-        (booking && cmd.customerId)
+        (booking && (cmd.customerId || cmd.minutes))
       )
         throw new ConflictException()
+      const plannedEnd = cmd.minutes ? endAfter(now, cmd.minutes) : null
+      if (!booking) await requireWindow(table.id, plannedEnd)
       const customerId = booking?.customerId ?? cmd.customerId
       const customer = customerId
         ? await tx.membership.findFirst({
@@ -199,6 +219,7 @@ export class FloorService {
           ...scope,
           tableId: table.id,
           startedAt: now,
+          plannedEnd,
           hourly: table.hourly,
           customerId,
           discountPercent: customer?.discountPercent ?? 0,
@@ -211,11 +232,21 @@ export class FloorService {
         })
       return session.id
     }
-    if (!play || play.id !== cmd.sessionId || play.stoppedAt)
+    if (
+      !play ||
+      play.id !== cmd.sessionId ||
+      play.stoppedAt ||
+      expiredAt(play, now)
+    )
       throw new ConflictException()
     const pause = play.pauses.find((p) => !p.endedAt)
     const sessionWhere = { ...scope, id: play.id }
-    if (cmd.action === 'transfer') {
+    if (cmd.action === 'extend') {
+      if (play.reservation) throw new ConflictException()
+      const plannedEnd = endAfter(play.plannedEnd ?? now, cmd.minutes)
+      await requireWindow(table.id, plannedEnd)
+      await tx.playSession.update({ where: sessionWhere, data: { plannedEnd } })
+    } else if (cmd.action === 'transfer') {
       const to = await tx.floorTable.findFirst({
         where: { ...scope, id: cmd.destinationId },
         include,
@@ -223,18 +254,19 @@ export class FloorService {
       if (!to) throw new NotFoundException()
       if (
         to.maintenance ||
-        (await held(to.id)) ||
+        (play.reservation && (await held(to.id))) ||
         to.sessions.length ||
         to.version !== cmd.destinationVersion
       )
         throw new ConflictException()
+      if (!play.reservation) await requireWindow(to.id, play.plannedEnd)
       await tx.floorTable.update({
         where: { ...scope, id: to.id },
         data: { version },
       })
       await tx.playSession.update({
         where: sessionWhere,
-        data: { tableId: to.id },
+        data: { tableId: to.id, transferredAt: now },
       })
     } else if (cmd.action === 'pause') {
       if (pause) throw new ConflictException()

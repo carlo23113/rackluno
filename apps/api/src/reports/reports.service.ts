@@ -86,6 +86,7 @@ export class ReportsService {
             branchId: true,
             startedAt: true,
             stoppedAt: true,
+            plannedEnd: true,
             pauses: {
               orderBy: { startedAt: 'asc' },
               select: { startedAt: true, endedAt: true },

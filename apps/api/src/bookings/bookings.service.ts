@@ -52,7 +52,13 @@ export class BookingsService {
             maintenance: true,
             sessions: {
               where: { settledAt: null },
-              select: { id: true },
+              select: {
+                startedAt: true,
+                transferredAt: true,
+                plannedEnd: true,
+                stoppedAt: true,
+                reservation: { select: { id: true } },
+              },
               take: 1,
             },
             reservations: {
@@ -69,15 +75,34 @@ export class BookingsService {
         })
         return calendarDay.parse({
           serverTime: Date.now(),
-          tables: tables.map(({ sessions, reservations, ...table }) => ({
-            ...table,
-            ...(operator ? { occupied: sessions.length > 0 } : {}),
-            reservations: reservations.map((r) => ({
-              startsAt: r.startsAt.toISOString(),
-              endsAt: r.endsAt.toISOString(),
-              ...(operator ? { checkedIn: !!r.sessionId } : {}),
-            })),
-          })),
+          tables: tables.map(({ sessions, reservations, ...table }) => {
+            const play = sessions[0]
+            const since = play?.transferredAt ?? play?.startedAt
+            const walkIn =
+              play &&
+              since &&
+              !play.reservation &&
+              !play.stoppedAt &&
+              since < end &&
+              (!play.plannedEnd || play.plannedEnd > start)
+            return {
+              ...(walkIn
+                ? {
+                    walkIn: {
+                      startsAt: since.toISOString(),
+                      endsAt: play.plannedEnd?.toISOString() ?? null,
+                    },
+                  }
+                : {}),
+              ...table,
+              ...(operator ? { occupied: sessions.length > 0 } : {}),
+              reservations: reservations.map((r) => ({
+                startsAt: r.startsAt.toISOString(),
+                endsAt: r.endsAt.toISOString(),
+                ...(operator ? { checkedIn: !!r.sessionId } : {}),
+              })),
+            }
+          }),
         })
       },
       { isolationLevel: 'RepeatableRead' },
@@ -104,6 +129,7 @@ export class BookingsService {
             id: true,
             name: true,
             version: true,
+            hourly: true,
             maintenance: true,
             _count: { select: { sessions: { where: { settledAt: null } } } },
           },
@@ -127,7 +153,11 @@ export class BookingsService {
             maintenance: t.maintenance,
             ...(role === 'CUSTOMER'
               ? {}
-              : { version: t.version, occupied: t._count.sessions > 0 }),
+              : {
+                  version: t.version,
+                  hourly: t.hourly,
+                  occupied: t._count.sessions > 0,
+                }),
           })),
           reservations: reservations.map((r) => ({
             ...r,
@@ -249,6 +279,15 @@ export class BookingsService {
     const target = { ...scope, tableId: table.id }
     if (
       table.maintenance ||
+      (await tx.playSession.findFirst({
+        where: {
+          ...target,
+          settledAt: null,
+          stoppedAt: null,
+          reservation: null,
+          OR: [{ plannedEnd: null }, { plannedEnd: { gt: startsAt } }],
+        },
+      })) ||
       (await tx.reservation.findFirst({
         where: {
           ...target,

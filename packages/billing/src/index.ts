@@ -1,4 +1,5 @@
 export interface Timeline {
+  plannedEnd?: Date | null
   discountPercent?: number
   startedAt: Date
   stoppedAt: Date | null
@@ -6,9 +7,18 @@ export interface Timeline {
   pauses: ReadonlyArray<{ startedAt: Date; endedAt: Date | null }>
 }
 
+export function expiredAt(play: { plannedEnd?: Date | null }, now: Date) {
+  return play.plannedEnd && play.plannedEnd <= now ? play.plannedEnd : null
+}
+export function endAfter(from: Date, minutes: number) {
+  if (!Number.isInteger(minutes) || minutes < 1 || minutes > 1440)
+    throw new RangeError('Invalid duration')
+  return new Date(from.getTime() + minutes * 60000)
+}
+
 // Accumulate milliseconds across all intervals before discarding partial seconds.
 export function quote(play: Timeline, now: Date) {
-  const end = (play.stoppedAt ?? now).getTime()
+  const end = (play.stoppedAt ?? expiredAt(play, now) ?? now).getTime()
   let cursor = play.startedAt.getTime()
   let activeMs = 0
   for (const pause of play.pauses) {

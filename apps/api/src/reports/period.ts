@@ -42,6 +42,7 @@ export interface Play {
   branchId: string
   startedAt: Date
   stoppedAt: Date | null
+  plannedEnd?: Date | null
   pauses: { startedAt: Date; endedAt: Date | null }[]
 }
 
@@ -53,7 +54,10 @@ export function forActiveHours(
   add: (at: number, hour: number, ms: number) => void,
 ) {
   let cursor = Math.max(start, play.startedAt.getTime())
-  const until = Math.min(end, play.stoppedAt?.getTime() ?? end)
+  const until = Math.min(
+    end,
+    (play.stoppedAt ?? play.plannedEnd)?.getTime() ?? end,
+  )
   function count(stop: number) {
     while (cursor < stop) {
       const boundary = Math.min(stop, (Math.floor(cursor / hour) + 1) * hour)

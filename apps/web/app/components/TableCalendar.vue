@@ -317,6 +317,14 @@ async function reserve() {
               <th scope="col">Time</th>
               <th v-for="t in tables" :key="t.id" scope="col">
                 {{ t.name }}<small>{{ t.category }}</small>
+                <small v-if="t.walkIn" class="window"
+                  >Walk-in · {{ clock(Date.parse(t.walkIn.startsAt)) }} –
+                  {{
+                    t.walkIn.endsAt
+                      ? clock(Date.parse(t.walkIn.endsAt))
+                      : 'Open'
+                  }}</small
+                >
               </th>
             </tr>
           </thead>
@@ -326,6 +334,21 @@ async function reserve() {
                 {{ clock(row.at) }}<small v-if="row.current">Now</small>
               </th>
               <td v-for="slot in row.slots" :key="slot.table.id">
+                <div
+                  v-if="slot.parts.length > 1"
+                  class="proportions"
+                  aria-hidden="true"
+                >
+                  <span
+                    v-for="part in slot.parts"
+                    :key="part.start"
+                    :data-state="part.label"
+                    :style="{
+                      left: (100 * (part.start - row.at)) / slotLength + '%',
+                      width: (100 * (part.end - part.start)) / slotLength + '%',
+                    }"
+                  />
+                </div>
                 <template v-for="part in slot.parts" :key="part.start">
                   <button
                     v-if="part.label === 'Available'"
@@ -364,7 +387,8 @@ async function reserve() {
       </div>
       <p class="note">
         Each row covers 30 minutes. You can adjust the times before confirming.
-        Open play may run into a future slot.
+        Open-time walk-ins block availability until stopped or given an end
+        time.
       </p>
     </template>
     <dialog
@@ -572,11 +596,42 @@ td button:focus-visible {
   color: var(--muted);
   background: var(--paper);
 }
+.window {
+  color: var(--amber);
+  font-weight: 650;
+}
+.proportions {
+  height: 0.45rem;
+  border-radius: 1rem;
+  overflow: hidden;
+  background: var(--edge);
+  position: relative;
+}
+.proportions span {
+  position: absolute;
+  inset-block: 0;
+  background: var(--muted);
+}
+.proportions [data-state='Walk-in'],
+.proportions [data-state='In use'] {
+  background: var(--amber);
+}
+.proportions [data-state='Reserved'],
+.proportions [data-state='Checked in'] {
+  background: var(--blue);
+}
+.proportions [data-state='Available'] {
+  background: var(--accent);
+}
 .block[data-state='Reserved'] {
   color: var(--blue);
   background: color-mix(in srgb, var(--blue) 13%, var(--surface));
 }
-.block:is([data-state='Checked in'], [data-state='In use']) {
+.block:is(
+  [data-state='Checked in'],
+  [data-state='In use'],
+  [data-state='Walk-in']
+) {
   color: var(--amber);
   background: color-mix(in srgb, var(--amber) 13%, var(--surface));
 }

@@ -108,15 +108,27 @@ The API reads one consistent PostgreSQL snapshot per `GET /businesses/:businessI
 - Estimated profit equals net sales less non-voided expenses by spending date and assumed product costs. Inventory tracks units without purchase prices. The default cost assumption is 0%. Choose a whole percentage up to 100 to estimate costs on product sales. Round half up to a centavo per receipt and reverse the same estimate on refund. Avoid counting purchases twice if already entered as expenses. Unrecorded costs are excluded.
 - Occupancy divides active table time by elapsed time across all current tables, including maintenance capacity. Opening hours and historical table availability are unavailable. Sessions contribute until stop or the report cutoff, excluding pauses, even when unpaid or refunded. Peak hours rank Manila clock hours by combined active table time.
 
+### Timed walk-ins
+
+For an existing Phase 6 database, run `pnpm generate`, `pnpm migrate` and restart with `pnpm dev`. Migration `202612170007_walk_ins` adds optional end and transfer timestamps. Existing walk-ins remain open. No reseeding is needed.
+
+1. On **Live floor**, select an available table. For a member, use **Bookings**, select the customer and table, and check the discounted estimate.
+2. Choose **Open time**, **30 minutes**, **1 hour**, **2 hours** or **Custom duration** (1–1,440 whole minutes). Check the estimated fee and Manila end time, then select **Start play** or **Start member walk-in**.
+3. A one-hour start at 3:12 PM ends at 4:12 PM. The timer starts when the server accepts the command. The floor shows the countdown and warns during the last five minutes. Pausing reduces the fee while the deadline stays fixed.
+4. Before expiry, use **Extend time** and enter a reason to add time to the deadline. **Set end time** gives an open walk-in a deadline measured from confirmation. Each addition can be 1–1,440 minutes.
+5. Stop early or let the deadline pass. Billing ends at the earlier time, even if the browser is closed. The floor shows **Awaiting settlement** until checkout releases the table. The server computes expiry on demand and records the expired stop time at checkout.
+
+A timed walk-in can end exactly when a reservation starts. The server checks for overlaps when starting, extending, transferring or reserving. Open walk-ins require a table without current or future reservations and block new reservations until stopped or given an end time.
+
 ### Table calendar
 
 Select a branch and open **Calendar**. Choose a date from the week, move between weeks with the arrows or jump to a date with the date picker. **Today** returns to the current Manila time range. Scroll sideways to compare tables or filter to one table. Each six-hour range counts the reservations that overlap it. A booking crossing a boundary appears in both counts.
 
 - Each row spans 30 minutes. Select an available period to open a reservation. Adjust the start on the selected day and the end as needed. The end can be on the following day. Partial bookings leave the remaining whole minutes selectable.
 - Customers reserve for themselves. Owners, assigned managers and cashiers select a customer. Use **Bookings** to cancel or check in. The calendar hides customer identities and booking IDs. Operators can also see checked-in reservations and tables in use in the current time slot.
-- The calendar refreshes about every 30 seconds while visible. Use the refresh button for an immediate update. The server checks availability again at confirmation. No opening hours are configured, so all 24 hours are shown. Availability refers to reservations. Open play can overrun a future slot.
+- The calendar refreshes about every 30 seconds while visible. Use the refresh button for an immediate update. The server checks availability again at confirmation. No opening hours are configured, so all 24 hours are shown. Walk-ins appear anonymously. Split rows show the occupied portion and the remaining available whole minutes. A 4:12:20 PM deadline makes 4:13 PM the first selectable minute. The view shows current scheduling information and omits previous table assignments after transfers.
 
-The calendar reads `GET /businesses/:businessId/branches/:branchId/bookings/calendar?date=YYYY-MM-DD` and uses the same reservation command as **Bookings**. No schema migration is needed for this view.
+The calendar reads `GET /businesses/:businessId/branches/:branchId/bookings/calendar?date=YYYY-MM-DD` and uses the same reservation command as **Bookings**.
 
 ### Bookings and memberships
 
@@ -129,7 +141,7 @@ For a Phase 5 demo database, run `pnpm run setup`, `pnpm migrate`, `pnpm seed` a
 
 PostgreSQL prevents overlapping uncancelled reservations for the same table. Start is inclusive and end is exclusive, so consecutive bookings can meet at the same instant. An active reservation blocks unrelated starts and incoming transfers, and can be checked in once. A table with a current or upcoming booking cannot enter maintenance. The original table stays reserved through the booked end even if the group transfers or finishes early.
 
-Reservations do not start or stop billing automatically. An open session can run into a future slot. Watch the next reservation on the floor and transfer or settle the previous group before check-in. If a session overruns, check-in waits for the table to be free.
+Reservation check-ins still require a manual stop and can run past the booked end. Watch the next reservation on the floor and transfer or settle the previous group before check-in. If a session overruns, check-in waits for the table to be free.
 
 The API takes the customer's current percentage at actual start, preserves it through pauses and transfers and calculates the active-time fee first. It then rounds the discount half up to a centavo and subtracts it once. No stacking, retroactive changes or discounts on products. With a 10% discount, ₱250 of play and ₱70 of drinks cost ₱295. A checkout retry returns the same receipt.
 

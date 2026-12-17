@@ -20,7 +20,27 @@ const { now, tables, display, loaded, live, error, saving, execute, retry } =
 const manage = computed(() => ['OWNER', 'MANAGER'].includes(props.role))
 const dialog = ref<HTMLDialogElement>()
 const selected = ref<FloorTable>()
-const mode = ref<'play' | 'configure' | 'add' | 'transfer' | 'stop'>('play')
+const minutes = ref(0)
+const current = computed(() =>
+  tables.value.find((t) => t.id === selected.value?.id),
+)
+const nextBooking = computed(() => current.value?.reservation?.startsAt)
+const extendFrom = computed(() =>
+  current.value?.play?.plannedEnd
+    ? Date.parse(current.value.play.plannedEnd)
+    : now.value,
+)
+const estimateBase = computed(() => {
+  const t = current.value
+  if (!t?.play) return 0
+  return display(t).activeMs + Math.max(0, extendFrom.value - now.value)
+})
+function remaining(t: FloorTable) {
+  return Math.max(0, Date.parse(t.play!.plannedEnd!) - now.value)
+}
+const mode = ref<'extend' | 'play' | 'configure' | 'add' | 'transfer' | 'stop'>(
+  'play',
+)
 const name = ref('')
 const category = ref('Standard')
 const rate = ref('200.00')
@@ -41,11 +61,21 @@ const available = computed(() =>
 const target = computed(() =>
   available.value.find((t) => t.id === destination.value),
 )
+const transferConflict = computed(() => {
+  const play = current.value?.play
+  const booking = target.value?.reservation
+  return (
+    play?.walkIn &&
+    booking &&
+    (!play.plannedEnd ||
+      Date.parse(play.plannedEnd) > Date.parse(booking.startsAt))
+  )
+})
 const stale = computed(
   () =>
     selected.value &&
-    tables.value.find((t) => t.id === selected.value?.id)?.version !==
-      selected.value.version,
+    (current.value?.version !== selected.value.version ||
+      current.value?.play?.status !== selected.value.play?.status),
 )
 function elapsed(ms: number) {
   const s = Math.floor(ms / 1000)
@@ -103,6 +133,7 @@ function open(t?: FloorTable) {
     return
   }
   selected.value = t
+  minutes.value = 0
   mode.value = t ? 'play' : 'add'
   name.value = reason.value = destination.value = message.value = ''
   category.value = 'Standard'
@@ -110,8 +141,9 @@ function open(t?: FloorTable) {
   maintenance.value = t?.maintenance ?? false
   dialog.value?.showModal()
 }
-function choose(next: 'transfer' | 'stop' | 'configure') {
+function choose(next: 'extend' | 'transfer' | 'stop' | 'configure') {
   mode.value = next
+  minutes.value = next === 'extend' ? 30 : 0
   reason.value = message.value = ''
 }
 async function submit(action: FloorCommand['action']) {
@@ -142,11 +174,18 @@ async function submit(action: FloorCommand['action']) {
     const details = { tableId: table.id, version: table.version, reason: why }
     if (action === 'configure')
       cmd = { ...details, action, hourly, maintenance: maintenance.value }
-    else if (action === 'start') cmd = { ...details, action }
+    else if (action === 'start')
+      cmd = {
+        ...details,
+        action,
+        minutes: minutes.value === 0 ? undefined : minutes.value,
+      }
     else {
       if (!table.play) return
       const sessionId = table.play.id
-      if (action === 'transfer') {
+      if (action === 'extend')
+        cmd = { ...details, action, sessionId, minutes: minutes.value }
+      else if (action === 'transfer') {
         if (!target.value) return
         cmd = {
           ...details,
@@ -252,6 +291,19 @@ async function submit(action: FloorCommand['action']) {
             ></span
           >
         </span>
+        <span
+          v-if="t.play?.plannedEnd && t.play.status !== 'Awaiting settlement'"
+          class="deadline"
+          :class="{ urgent: remaining(t) <= 300000 }"
+        >
+          <span>Ends {{ playTime(Date.parse(t.play.plannedEnd)) }}</span>
+          <strong
+            >{{ elapsed(Math.ceil(remaining(t) / 1000) * 1000) }} left</strong
+          >
+          <span v-if="remaining(t) <= 300000" role="alert"
+            >Five minutes or less remaining</span
+          >
+        </span>
         <small v-if="t.reservation"
           >Reserved {{ localStamp(t.reservation.startsAt) }} –
           {{ localStamp(t.reservation.endsAt) }}</small
@@ -340,8 +392,22 @@ async function submit(action: FloorCommand['action']) {
                 </option>
               </select></label
             >
+            <p v-if="transferConflict" role="alert">
+              This walk-in would overlap a reservation at
+              {{ localStamp(target!.reservation!.startsAt) }}.
+            </p>
             <p>The original rate and play status will carry over.</p>
           </template>
+          <PlayDuration
+            v-if="mode === 'extend' && selected?.play"
+            v-model="minutes"
+            extension
+            :from="extendFrom"
+            :next="nextBooking"
+            :hourly="selected.play.hourly"
+            :discount="selected.play.discountPercent"
+            :active-ms="estimateBase"
+          />
           <p v-if="mode === 'stop'">
             Stopping freezes the final fee and keeps this table unavailable
             until settlement. This cannot be undone.
@@ -350,9 +416,18 @@ async function submit(action: FloorCommand['action']) {
             <label
               >Reason<input v-model.trim="reason" maxlength="160" required
             /></label>
-            <button class="primary">
+            <button
+              class="primary"
+              :disabled="
+                (mode === 'transfer' && transferConflict) ||
+                (mode === 'extend' &&
+                  (!validDuration(minutes) ||
+                    conflictsWithBooking(extendFrom, minutes, nextBooking)))
+              "
+            >
               {{
                 {
+                  extend: 'Confirm extension',
                   add: 'Save table',
                   configure: 'Save settings',
                   transfer: 'Confirm transfer',
@@ -374,23 +449,57 @@ async function submit(action: FloorCommand['action']) {
                   : 'Orders & bill'
               }}
             </button>
-            <button
-              v-if="!selected.play && !selected.maintenance && !held(selected)"
-              type="button"
-              class="primary"
-              @click="submit('start')"
+            <template
+              v-if="
+                !selected.play &&
+                !selected.maintenance &&
+                current &&
+                !held(current)
+              "
             >
-              Start play
-            </button>
-            <p v-if="selected.reservation">
-              Reserved {{ localStamp(selected.reservation.startsAt) }} –
-              {{ localStamp(selected.reservation.endsAt) }}. Use Bookings for
+              <h3>Start session</h3>
+              <PlayDuration
+                v-model="minutes"
+                :from="now"
+                :hourly="selected.hourly"
+                :next="nextBooking"
+              />
+              <button
+                type="button"
+                class="primary"
+                :disabled="
+                  (minutes !== 0 && !validDuration(minutes)) ||
+                  conflictsWithBooking(now, minutes, nextBooking)
+                "
+                @click="submit('start')"
+              >
+                Start play
+              </button>
+            </template>
+            <p v-if="current?.reservation">
+              Reserved {{ localStamp(current.reservation.startsAt) }} –
+              {{ localStamp(current.reservation.endsAt) }}. Use Bookings for
               check-in.
             </p>
             <p v-if="selected.play?.status === 'Awaiting settlement'">
               Final fee {{ php(selected.play.fee) }} · Awaiting settlement
             </p>
             <template v-else-if="selected.play">
+              <template v-if="selected.play.walkIn">
+                <p
+                  v-if="selected.play.plannedEnd"
+                  :role="remaining(selected) <= 300000 ? 'alert' : undefined"
+                >
+                  Ends {{ playTime(Date.parse(selected.play.plannedEnd)) }} ·
+                  {{ elapsed(Math.ceil(remaining(selected) / 1000) * 1000) }}
+                  left
+                </p>
+                <button type="button" @click="choose('extend')">
+                  <UIcon name="i-lucide-clock-3" />{{
+                    selected.play.plannedEnd ? 'Extend time' : 'Set end time'
+                  }}
+                </button>
+              </template>
               <template v-if="selected.play.status === 'Playing'">
                 <label
                   >Pause reason<input v-model.trim="reason" maxlength="160"
@@ -429,3 +538,26 @@ async function submit(action: FloorCommand['action']) {
     </dialog>
   </section>
 </template>
+<style scoped>
+.deadline {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+  background: var(--tint);
+  color: var(--accent);
+  font-variant-numeric: tabular-nums;
+  padding: 0.5rem;
+  border-radius: 0.6rem;
+  font-size: 0.82rem;
+}
+.urgent {
+  color: var(--red);
+  background: color-mix(in srgb, var(--red) 9%, var(--surface));
+}
+.urgent [role='alert'] {
+  padding: 0;
+  background: none;
+}
+</style>

@@ -63,8 +63,12 @@ export function useFloor(branch: Branch) {
     const play = table.play
     if (!play) return { activeMs: 0, fee: 0 }
     if (play.status !== 'Playing') return play
+    const limit = play.plannedEnd
+      ? Date.parse(play.plannedEnd) - serverTime
+      : Infinity
     const activeMs =
-      play.activeMs + Math.max(0, Math.floor(tick.value - anchor))
+      play.activeMs +
+      Math.max(0, Math.floor(Math.min(limit, tick.value - anchor)))
     return {
       activeMs,
       fee: memberFee(feeAt(play.hourly, activeMs), play.discountPercent),
@@ -102,6 +106,17 @@ export function useFloor(branch: Branch) {
   function visible() {
     if (!document.hidden) void retry()
   }
+  const due = computed(() =>
+    tables.value.some(
+      (t) =>
+        t.play?.plannedEnd &&
+        t.play.status !== 'Awaiting settlement' &&
+        Date.parse(t.play.plannedEnd) <= now.value,
+    ),
+  )
+  watch(due, (expired) => {
+    if (expired && live.value) void sync()
+  })
   let timer: number
   let resync: number
   onMounted(() => {
@@ -139,7 +154,7 @@ export function useFloor(branch: Branch) {
         throw new Error(
           command.action === 'add'
             ? 'Table name already in use.'
-            : 'Table changed. Reopen it and check its current status.',
+            : 'Table or booking changed. Reopen the table and check the available time.',
         )
       throw new Error(
         'Action could not be confirmed. Review the floor before retrying.',

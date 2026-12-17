@@ -39,6 +39,7 @@ const details = {
   category: z.string().trim().min(1).max(40),
   hourly,
 }
+const minutes = z.int().min(1).max(1440)
 export const floorCommand = z.discriminatedUnion('action', [
   z.strictObject({ action: z.literal('add'), ...details, reason }),
   z.strictObject({
@@ -51,7 +52,14 @@ export const floorCommand = z.discriminatedUnion('action', [
     action: z.literal('start'),
     ...target,
     reservationId: id.optional(),
+    minutes: minutes.optional(),
     customerId: id.optional(),
+  }),
+  z.strictObject({
+    action: z.literal('extend'),
+    ...target,
+    sessionId: id,
+    minutes,
   }),
   z.strictObject({
     action: z.enum(['pause', 'resume', 'stop']),
@@ -82,6 +90,9 @@ export const floorTable = z.object({
       items: orderLine.array(),
       activeMs: z.int().nonnegative(),
       fee: z.int().nonnegative(),
+      startedAt: z.iso.datetime(),
+      plannedEnd: z.iso.datetime().nullable(),
+      walkIn: z.boolean(),
       discountPercent: z.int().min(0).max(100),
     })
     .nullable(),

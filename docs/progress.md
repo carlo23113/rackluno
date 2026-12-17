@@ -1,5 +1,23 @@
 # RackLuno progress
 
+## Timed walk-ins · 2026-12-17
+
+Added [duration selection](../README.md#timed-walk-ins) to the floor and member walk-in flow, including end and fee previews, countdowns, five-minute warnings, reasoned extensions and partial calendar slots. Fixed deadlines include pauses. Billing excludes paused time and stops at expiry even during downtime. Checkout releases the table. Overlap checks cover reservations and walk-ins in both directions. Open walk-ins block future bookings until stopped or timed. Checked-in reservations still require a manual stop.
+
+Applied `202612170007_walk_ins` locally with `pnpm migrate` and checked the one-hour dialog in Chrome at 390×844 and 768×1024. Neither layout overflowed horizontally. No deployment. Phase 7 remains pending.
+
+Verified on a fresh PostgreSQL database with isolated servers on ports 3191 and 3190. Restarted the API between suites and stopped both test servers afterwards.
+
+| Command | Result |
+| --- | --- |
+| `pnpm generate`, `pnpm migrate`, `pnpm seed` | Passed with all seven migrations |
+| `pnpm lint`, `pnpm typecheck`, `pnpm build`, `git diff --check` | Passed |
+| `pnpm test` | 25 passed, including exact deadlines and partial slots |
+| `pnpm test:integration` | 20 passed, including conflicts, transfers and expired checkout |
+| `pnpm test:e2e` | 10 passed in Chrome, including duration reset, invalid minutes, warning, extension, reload and calendar |
+
+No checks skipped. Playwright emitted a terminal color setting warning.
+
 ## Table calendar · 2026-12-17
 
 Implemented the [branch calendar](../README.md#table-calendar) with week navigation, Manila dates, four selectable six-hour ranges, reservation counts and a single-table filter. Each half hour shows the exact available portions in whole minutes. Selecting a free period opens a booking dialog. The schedule checks for updates every 30 seconds while visible and supports manual refresh.

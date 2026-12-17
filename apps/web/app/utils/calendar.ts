@@ -17,6 +17,7 @@ export interface Part {
     | 'Maintenance'
     | 'Past'
     | 'In use'
+    | 'Walk-in'
     | 'Now'
   start: number
   end: number
@@ -28,6 +29,18 @@ export function slotParts(table: Table, start: number, now: number) {
   const end = start + slotLength
   const parts: Part[] = []
   let cursor = start
+  function free(stop: number) {
+    if (stop <= cursor) return
+    const walk = table.walkIn
+    if (!walk) return gap(stop)
+    const from = Math.max(cursor, Date.parse(walk.startsAt))
+    const until = Math.min(stop, walk.endsAt ? Date.parse(walk.endsAt) : stop)
+    if (from >= until) return gap(stop)
+    gap(from)
+    parts.push({ label: 'Walk-in', start: from, end: until })
+    cursor = until
+    gap(stop)
+  }
   function gap(stop: number) {
     if (stop <= cursor) return
     const first = Math.max(
@@ -38,7 +51,7 @@ export function slotParts(table: Table, start: number, now: number) {
     let label: Part['label'] = 'Available'
     if (stop <= now) label = 'Past'
     else if (table.maintenance) label = 'Maintenance'
-    else if (cursor <= now && table.occupied) label = 'In use'
+    else if (cursor <= now && table.occupied && !table.walkIn) label = 'In use'
     else if (first >= last) label = 'Now'
     if (label === 'Available') parts.push({ start: first, end: last, label })
     else if (label !== 'Now' || cursor <= now)
@@ -49,7 +62,7 @@ export function slotParts(table: Table, start: number, now: number) {
       to = Date.parse(reservation.endsAt)
     if (to <= start) continue
     if (from >= end) break
-    gap(from)
+    free(from)
     parts.push({
       start: Math.max(from, start),
       end: Math.min(to, end),
@@ -57,6 +70,6 @@ export function slotParts(table: Table, start: number, now: number) {
     })
     cursor = to
   }
-  gap(end)
+  free(end)
   return parts
 }

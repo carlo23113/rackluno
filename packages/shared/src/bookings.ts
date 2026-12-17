@@ -32,6 +32,7 @@ export const bookingList = z.object({
     z.object({
       id,
       name: z.string(),
+      hourly: z.int().positive().optional(),
       version: z.int().optional(),
       maintenance: z.boolean(),
       occupied: z.boolean().optional(),
@@ -69,6 +70,9 @@ export const calendarDay = z.strictObject({
       category: z.string(),
       maintenance: z.boolean(),
       occupied: z.boolean().optional(),
+      walkIn: z
+        .strictObject({ startsAt: stamp, endsAt: stamp.nullable() })
+        .optional(),
       reservations: z.array(
         z.strictObject({
           startsAt: stamp,

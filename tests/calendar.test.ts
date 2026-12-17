@@ -61,3 +61,34 @@ it('limits availability to future minutes and separates live occupancy from late
   )
   expect(slotParts(table, start, now + 30 * minute)[0]?.label).toBe('Past')
 })
+
+it('splits exact walk-ins across half hours and preserves the remaining gap', () => {
+  const walk = {
+    ...table,
+    occupied: true,
+    walkIn: { startsAt: iso(12), endsAt: iso(72) },
+  }
+  const now = start + minute * 15
+  expect(slotParts(walk, start, now).map((p) => p.label)).toEqual([
+    'Past',
+    'Walk-in',
+  ])
+  expect(slotParts(walk, start + 30 * minute, now).map((p) => p.label)).toEqual(
+    ['Walk-in'],
+  )
+  expect(slotParts(walk, start + 60 * minute, now)).toEqual([
+    { label: 'Walk-in', start: start + 60 * minute, end: start + 72 * minute },
+    {
+      label: 'Available',
+      start: start + 72 * minute,
+      end: start + 90 * minute,
+    },
+  ])
+  expect(
+    slotParts(
+      { ...walk, walkIn: { startsAt: iso(12), endsAt: null } },
+      start + 120 * minute,
+      now,
+    )[0]?.label,
+  ).toBe('Walk-in')
+})

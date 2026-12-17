@@ -120,6 +120,8 @@ model FloorTable {
 }
 
 model PlaySession {
+  plannedEnd DateTime? @db.Timestamptz(3)
+  transferredAt DateTime? @db.Timestamptz(3)
   customerId      String?
   customer        Membership?  @relation(fields: [businessId, customerId], references: [businessId, userId])
   discountPercent Int          @default(0)

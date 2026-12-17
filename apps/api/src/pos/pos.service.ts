@@ -9,7 +9,7 @@ import {
 import { createHash } from 'node:crypto'
 import { Prisma } from '@rackluno/database'
 import { posResult, type PosCommand } from '@rackluno/shared'
-import { balances, itemTotal, quote } from '@rackluno/billing'
+import { balances, itemTotal, quote, expiredAt } from '@rackluno/billing'
 import { deduct, reverse, move, quantities } from '../inventory/stock'
 import { Database } from '../db'
 import { authorize, type Scope } from '../floor/access'
@@ -191,7 +191,8 @@ export class PosService {
       }
       case 'order': {
         const play = await this.play(tx, scope, cmd)
-        if (play.stoppedAt) throw new ConflictException()
+        if (play.stoppedAt || expiredAt(play, new Date()))
+          throw new ConflictException()
         const item = await tx.menuItem.findFirst({
           where: { ...scope, id: cmd.itemId },
         })
@@ -244,10 +245,18 @@ export class PosService {
     }
     const shift = await this.requireShift(tx, scope, actorId, cmd.shiftId)
     const play = await this.play(tx, scope, cmd)
-    if (!play.stoppedAt) throw new ConflictException()
     const issuedAt = new Date()
+    const stoppedAt = play.stoppedAt ?? expiredAt(play, issuedAt)
+    if (!stoppedAt) throw new ConflictException()
     const { fee } = quote(play, issuedAt)
-    if (BigInt(fee) !== play.finalFee) throw new ConflictException()
+    if (play.stoppedAt && BigInt(fee) !== play.finalFee)
+      throw new ConflictException()
+    // A deadline is authoritative even when every client was offline at expiry.
+    if (!play.stoppedAt)
+      await tx.playPause.updateMany({
+        where: { ...scope, sessionId: play.id, endedAt: null },
+        data: { endedAt: stoppedAt },
+      })
     const total = fee + itemTotal(play.items)
     if (!balances(total, payments))
       throw new BadRequestException('Tender must match the bill')
@@ -278,7 +287,7 @@ export class PosService {
       })
     await tx.playSession.update({
       where: { ...scope, id: play.id },
-      data: { settledAt: issuedAt },
+      data: { settledAt: issuedAt, stoppedAt, finalFee: BigInt(fee) },
     })
     return { id: receipt.id, replay: false }
   }

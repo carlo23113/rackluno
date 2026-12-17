@@ -499,3 +499,122 @@ it('checks in once and retains the original discount through transfer, settlemen
     }),
   ).toBe(409)
 })
+
+it('serializes starts and bookings, protects extensions and moves the remaining window', async () => {
+  const a = await add(),
+    b = await add(),
+    c = await add()
+  const customerId = (await schedule(owner)).customers[0]!.userId
+  const later = (minutes: number) =>
+    new Date(Date.now() + minutes * 60000).toISOString()
+  const reserve = (tableId: string, from: number, to: number) =>
+    change(owner, {
+      action: 'reserve',
+      customerId,
+      tableId,
+      startsAt: later(from),
+      endsAt: later(to),
+    })
+  expect(await reserve(a.id, 75, 120)).toBe(204)
+  expect(await act(command(a, 'start'))).toBe(409)
+  expect(await act({ ...command(a, 'start'), minutes: 90 })).toBe(409)
+  expect(await act({ ...command(a, 'start'), minutes: 0 })).toBe(400)
+  expect(await act({ ...command(a, 'start'), minutes: 30 }, cashier)).toBe(204)
+  const active = await find(a.id)
+  const extend = { ...command(active, 'extend'), minutes: 30 }
+  expect(await act({ ...extend, minutes: 60 })).toBe(409)
+  expect(await act(extend, cashier)).toBe(204)
+  expect(await act(extend, cashier)).toBe(409)
+  const changed = await find(a.id)
+  expect(
+    Date.parse(changed.play!.plannedEnd!) - Date.parse(changed.play!.startedAt),
+  ).toBe(3600000)
+  expect(await reserve(a.id, 40, 55)).toBe(409)
+  expect(await reserve(b.id, 25, 35)).toBe(204)
+  expect(await act(transfer(changed, b))).toBe(409)
+  expect(await act(transfer(changed, c))).toBe(204)
+  expect((await find(c.id)).play?.plannedEnd).toBe(changed.play?.plannedEnd)
+  expect(await reserve(a.id, 40, 55)).toBe(204)
+  expect(await reserve(c.id, 40, 55)).toBe(409)
+  const date = new Intl.DateTimeFormat('sv-SE', {
+    timeZone: 'Asia/Manila',
+  }).format(new Date())
+  const calendar = calendarDay.parse(
+    await (
+      await send(bookings(local) + '/calendar?date=' + date, owner.token)
+    ).json(),
+  )
+  expect(calendar.tables.find((t) => t.id === c.id)?.walkIn?.endsAt).toBe(
+    changed.play!.plannedEnd,
+  )
+  expect(calendar.tables.find((t) => t.id === a.id)?.walkIn).toBeUndefined()
+  const race = await add()
+  const results = await Promise.all([
+    act({ ...command(race, 'start'), minutes: 60 }),
+    reserve(race.id, 20, 45),
+  ])
+  expect(results.sort()).toEqual([204, 409])
+  const open = await add()
+  expect(await act(command(open, 'start'))).toBe(204)
+  expect(await reserve(open.id, 60, 90)).toBe(409)
+  expect(
+    await act({ ...command(await find(open.id), 'extend'), minutes: 30 }),
+  ).toBe(204)
+  expect(await reserve(open.id, 60, 90)).toBe(204)
+})
+it('settles an expired paused walk-in at its deadline once, even after downtime', async () => {
+  const t = await add()
+  const scope = { businessId: local.businessId, branchId: local.id }
+  const at = (minutes: number) =>
+    new Date(Date.UTC(2025, 0, 1, 7, 12 + minutes))
+  const play = await db.playSession.create({
+    data: {
+      ...scope,
+      tableId: t.id,
+      startedAt: at(0),
+      plannedEnd: at(60),
+      hourly: 20000,
+    },
+  })
+  await db.playPause.create({
+    data: { ...scope, sessionId: play.id, startedAt: at(45) },
+  })
+  const expired = await find(t.id)
+  expect(expired.play).toMatchObject({
+    status: 'Awaiting settlement',
+    activeMs: 2700000,
+    fee: 15000,
+  })
+  expect(await act({ ...command(expired, 'extend'), minutes: 30 })).toBe(409)
+  expect(await act(command(expired, 'resume'))).toBe(409)
+  const url = path(local).replace('/floor', '/pos')
+  const post = (cmd: object) => send(url, owner.token, cmd)
+  expect((await post({ action: 'open', opening: 0 })).status).toBe(200)
+  const shiftId = register.parse(await (await send(url, owner.token)).json())
+    .shift!.id
+  const sale = {
+    action: 'checkout',
+    sessionId: play.id,
+    tableId: t.id,
+    version: expired.version,
+    shiftId,
+    checkoutKey: crypto.randomUUID(),
+    payments: [{ method: 'CASH', amount: 15000 }],
+  }
+  const receipt = posResult.parse(await (await post(sale)).json())
+  expect(receipt.receipt).toMatchObject({ fee: 15000, activeMs: 2700000 })
+  expect(posResult.parse(await (await post(sale)).json())).toEqual(receipt)
+  expect(
+    await db.playSession.findUnique({
+      where: { id: play.id },
+      include: { pauses: true },
+    }),
+  ).toMatchObject({
+    stoppedAt: at(60),
+    finalFee: 15000n,
+    pauses: [{ endedAt: at(60) }],
+  })
+  expect(
+    (await post({ action: 'close', shiftId, counted: 15000 })).status,
+  ).toBe(200)
+})

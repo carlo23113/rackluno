@@ -54,6 +54,10 @@ const member = (id: string) =>
 const selected = computed(() => table(tableId.value))
 const active = (r: BookingList['reservations'][number]) =>
   Date.parse(r.startsAt) <= now.value && now.value < Date.parse(r.endsAt)
+const walkMinutes = ref(0)
+const nextBooking = computed(
+  () => upcoming.value.find((r) => r.tableId === tableId.value)?.startsAt,
+)
 const reserved = computed(() =>
   data.value?.reservations.some(
     (r) => r.tableId === tableId.value && active(r),
@@ -158,7 +162,12 @@ function play(id: string, reservationId?: string) {
       reason: reservationId ? 'Reservation check-in' : 'Member walk-in',
       tableId: id,
       version: t.version,
-      ...(reservationId ? { reservationId } : { customerId: customerId.value }),
+      ...(reservationId
+        ? { reservationId }
+        : {
+            customerId: customerId.value,
+            minutes: walkMinutes.value === 0 ? undefined : walkMinutes.value,
+          }),
     })
 }
 </script>
@@ -314,12 +323,30 @@ function play(id: string, reservationId?: string) {
             <button class="primary" :disabled="!customerId">
               Reserve table
             </button>
+          </div>
+          <div v-if="!self && selected" class="walk">
+            <h3>Member walk-in</h3>
+            <PlayDuration
+              v-if="
+                selected.hourly &&
+                !reserved &&
+                !selected.maintenance &&
+                !selected.occupied
+              "
+              v-model="walkMinutes"
+              :hourly="selected.hourly"
+              :discount="member(customerId)?.discountPercent"
+              :next="nextBooking"
+              :from="now"
+            />
+            <p v-else>Table unavailable for a walk-in.</p>
             <button
-              v-if="!self"
               type="button"
               :disabled="
                 !customerId ||
                 !selected ||
+                (walkMinutes !== 0 && !validDuration(walkMinutes)) ||
+                conflictsWithBooking(now, walkMinutes, nextBooking) ||
                 selected.occupied ||
                 selected.maintenance ||
                 reserved
@@ -390,6 +417,12 @@ function play(id: string, reservationId?: string) {
   </section>
 </template>
 <style scoped>
+.walk {
+  display: grid;
+  gap: 0.85rem;
+  border-top: 1px solid var(--edge);
+  padding-top: 1rem;
+}
 .box {
   display: grid;
   gap: 1rem;

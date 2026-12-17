@@ -1,5 +1,12 @@
 import { it, expect } from 'vitest'
-import { memberFee, feeAt, quote, balances, itemTotal } from '@rackluno/billing'
+import {
+  endAfter,
+  memberFee,
+  feeAt,
+  quote,
+  balances,
+  itemTotal,
+} from '@rackluno/billing'
 const at = (seconds: number) => new Date(Date.UTC(2026, 0, 1) + seconds * 1000)
 const timeline = {
   startedAt: at(0),
@@ -73,4 +80,31 @@ it('applies one half-up discount to active play and leaves products unchanged', 
   expect(memberFee(105, 0)).toBe(105)
   expect(memberFee(105, 100)).toBe(0)
   expect(() => memberFee(105, 101)).toThrow()
+})
+
+it('caps a 3:12 PM start at 4:12 PM without rounding to the calendar grid', () => {
+  const startedAt = new Date('2026-12-17T15:12:00+08:00')
+  const plannedEnd = endAfter(startedAt, 60)
+  expect(plannedEnd.toISOString()).toBe('2026-12-17T08:12:00.000Z')
+  const session = { ...timeline, startedAt, plannedEnd, pauses: [] }
+  expect(quote(session, endAfter(startedAt, 100))).toEqual({
+    activeMs: 3600000,
+    fee: 20000,
+  })
+  expect(
+    quote(
+      {
+        ...session,
+        pauses: [{ startedAt: endAfter(startedAt, 45), endedAt: null }],
+      },
+      endAfter(startedAt, 100),
+    ),
+  ).toEqual({ activeMs: 2700000, fee: 15000 })
+  expect(
+    quote(
+      { ...session, plannedEnd: endAfter(plannedEnd, 30) },
+      endAfter(startedAt, 100),
+    ).fee,
+  ).toBe(30000)
+  expect(() => endAfter(startedAt, 0)).toThrow()
 })
