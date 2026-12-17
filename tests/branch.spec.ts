@@ -50,6 +50,7 @@ test('owner assigns cashier who refreshes permissions on a tablet', async ({
     cashier.getByRole('heading', { name, exact: true }),
   ).toBeVisible()
   await expect(cashier.getByLabel('Branch name')).toHaveCount(0)
+  await expect(cashier.getByRole('button', { name: 'Reports' })).toHaveCount(0)
   await cashier.close()
 })
 
@@ -285,4 +286,69 @@ test('a manager adjusts stock and records and voids a branch expense on a tablet
   await expect(item).toContainText(initial + 4 + ' units')
   await panel.getByRole('button', { name: 'Expenses', exact: true }).click()
   await expect(row).toContainText('Voided · Duplicate invoice')
+})
+
+test('owner compares periods and sees a branch expense in estimated profit', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 768, height: 1024 })
+  await signIn(page, 'owner')
+  const name = 'Reports ' + Date.now()
+  await page.getByLabel('Branch name').fill(name)
+  await page.getByLabel('Creation reason').fill('New location')
+  await page.getByRole('button', { name: 'Create branch' }).click()
+  await expect(page.getByText('Branch created.')).toBeVisible()
+  await page.getByRole('button', { name: 'Stock & expenses' }).click()
+  const panel = page.getByRole('dialog')
+  await panel.getByRole('button', { name: 'Expenses', exact: true }).click()
+  await panel.getByLabel('Amount (PHP)').fill('55')
+  await panel.getByLabel('Category').fill('Transport')
+  await panel.getByLabel('Description').fill('Delivery')
+  await panel.getByRole('button', { name: 'Record expense' }).click()
+  await expect(
+    panel.locator('.entry').filter({ hasText: 'Delivery' }),
+  ).toContainText('₱55.00')
+  await panel.getByRole('button', { name: 'Close stock and expenses' }).click()
+  await page.getByRole('button', { name: 'Reports', exact: true }).click()
+  const table = page.getByRole('table', { name: 'Branch comparison' })
+  await expect(table.getByRole('row').filter({ hasText: name })).toContainText(
+    '-₱55.00',
+  )
+  await expect(page.locator('.chart svg')).toHaveCount(2)
+  await page.getByLabel('Report branch').selectOption({ label: name })
+  await page.getByLabel('Product cost (%)').fill('30')
+  for (const interval of ['weekly', 'monthly']) {
+    await page.getByLabel('Interval').selectOption(interval)
+    await page.getByRole('button', { name: 'Run report' }).click()
+    await expect(
+      page.getByText(new RegExp(interval + ' · As of')),
+    ).toBeVisible()
+    await expect(table.locator('tbody tr')).toHaveCount(1)
+    await expect(
+      page.getByRole('table', { name: 'Expenses by category' }),
+    ).toContainText('₱55.00')
+    await expect(page.locator('.chart svg')).toHaveCount(2)
+  }
+  await page.getByRole('button', { name: 'Toggle theme' }).click()
+  await page.getByText('Period breakdown').press('Enter')
+  await expect(page.getByRole('table', { name: 'Trends' })).toContainText(
+    '-₱55.00',
+  )
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  ).toBe(true)
+  await page.context().setOffline(true)
+  await expect(page.getByText('Offline · Waiting for connection')).toBeVisible()
+  await page.context().setOffline(false)
+  await expect(page.getByText('Offline · Waiting for connection')).toHaveCount(
+    0,
+  )
+  await expect(page.getByText(/monthly · As of/)).toBeVisible()
+  await expect(table.locator('tbody tr')).toHaveCount(1)
+  await expect(table).toContainText(name)
+  await expect(page.getByLabel('Product cost (%)')).toHaveValue('30')
+  await page.getByRole('button', { name: 'Back to floor' }).click()
+  await expect(page.getByRole('heading', { name, exact: true })).toBeVisible()
 })

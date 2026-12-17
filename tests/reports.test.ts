@@ -1,0 +1,141 @@
+import { expect, it } from 'vitest'
+import { reportQuery } from '@rackluno/shared'
+import { summarize, type ReportData } from '../apps/api/src/reports/summary'
+
+const branchId = crypto.randomUUID()
+const tableId = crypto.randomUUID()
+const query = reportQuery.parse({
+  from: '2025-08-31',
+  to: '2025-09-02',
+  interval: 'daily',
+  costPercent: '50',
+})
+const now = new Date('2025-09-02T12:00:00+08:00')
+function fixture(): ReportData {
+  return {
+    branches: [
+      { id: branchId, name: 'Hall', tables: [{ id: tableId, name: 'One' }] },
+    ],
+    plays: [],
+    activity: [],
+    expenses: [
+      {
+        branchId,
+        category: 'Rent',
+        amount: 100n,
+        spentOn: new Date('2025-09-01'),
+      },
+    ],
+    receipts: [
+      {
+        branchId,
+        issuedAt: new Date('2025-08-31T15:59:59Z'),
+        refundedAt: new Date('2025-08-31T16:00:00Z'),
+        total: 301n,
+        fee: 200n,
+        session: {
+          tableId,
+          finalFee: 200n,
+          items: [
+            {
+              itemId: crypto.randomUUID(),
+              name: 'Tea',
+              price: 101,
+              quantity: 1,
+            },
+          ],
+        },
+        payments: [{ method: 'CASH', amount: 301n }],
+      },
+    ],
+  }
+}
+it('reverses revenue and rounded product costs only on the Manila refund day', () => {
+  const data = fixture()
+  const result = summarize(query, now, data)
+  expect(result.trend).toMatchObject([
+    { net: 301, profit: 250, productCost: 51 },
+    { net: -301, profit: -350, productCost: -51 },
+    { net: 0, profit: 0 },
+  ])
+  expect(result.totals).toMatchObject({
+    gross: 301,
+    returned: 301,
+    net: 0,
+    profit: -100,
+  })
+  const refund = summarize({ ...query, from: '2025-09-01' }, now, data)
+  expect(refund.products).toMatchObject([{ units: -1, net: -101 }])
+  expect(refund.reconciliation).toEqual({
+    paymentNet: -301,
+    difference: 0,
+    itemDifference: 0,
+    mismatches: 0,
+  })
+  expect(summarize({ ...query, to: query.from }, now, data).totals.net).toBe(
+    301,
+  )
+})
+it.each(['weekly', 'monthly'] as const)(
+  'clips partial %s buckets and includes zero days',
+  (interval) => {
+    const result = summarize({ ...query, interval }, now, fixture())
+    expect(result.trend).toMatchObject([
+      { start: query.from, end: query.from, net: 301 },
+      { start: '2025-09-01', end: query.to, net: -301 },
+    ])
+  },
+)
+it('clips open sessions and pauses to elapsed capacity and splits active time by hour', () => {
+  const data = fixture()
+  const at = (time: string) => new Date('2025-09-02T' + time + ':00+08:00')
+  data.plays = [
+    {
+      branchId,
+      startedAt: new Date('2025-09-01'),
+      stoppedAt: null,
+      pauses: [
+        { startedAt: at('00:30'), endedAt: at('10:15') },
+        { startedAt: at('11:45'), endedAt: null },
+      ],
+    },
+  ]
+  const r = summarize({ ...query, from: query.to }, now, data)
+  expect(r.totals).toMatchObject({
+    activeMs: 7200000,
+    capacityMs: 43200000,
+    occupancyBps: 1667,
+  })
+  expect(
+    r.hours.filter((h) => h.activeMs).map((h) => [h.hour, h.activeMs]),
+  ).toEqual([
+    [0, 1800000],
+    [10, 2700000],
+    [11, 2700000],
+  ])
+})
+it('flags receipt discrepancies even if a refund cancels the aggregate difference', () => {
+  const data = fixture()
+  data.receipts[0]!.payments[0]!.amount = 300n
+  expect(summarize(query, now, data).reconciliation).toMatchObject({
+    mismatches: 1,
+    difference: 0,
+  })
+  data.receipts[0]!.payments[0]!.amount = 301n
+  data.receipts[0]!.session.items = []
+  expect(
+    summarize({ ...query, to: query.from }, now, data).reconciliation,
+  ).toMatchObject({ mismatches: 1, itemDifference: -101 })
+})
+it('rejects invalid, reversed or oversized ranges and invalid assumptions', () => {
+  for (const patch of [
+    { from: '2025-02-29' },
+    { to: '2025-01-01' },
+    { from: '2024-09-01' },
+    { costPercent: 101 },
+    { costPercent: 0.5 },
+    { businessId: branchId },
+  ]) {
+    expect(reportQuery.safeParse({ ...query, ...patch }).success).toBe(false)
+  }
+})

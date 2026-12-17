@@ -1,4 +1,5 @@
 import 'reflect-metadata'
+import { ReportsModule } from './reports/reports.module'
 import { InventoryModule } from './inventory/inventory.module'
 import { PosModule } from './pos/pos.module'
 import { FloorModule } from './floor/floor.module'
@@ -26,6 +27,7 @@ class HealthController {
     FloorModule,
     PosModule,
     InventoryModule,
+    ReportsModule,
     ThrottlerModule.forRoot([{ ttl: 60000, limit: 120 }]),
   ],
   providers: [{ provide: APP_GUARD, useClass: ThrottlerGuard }],

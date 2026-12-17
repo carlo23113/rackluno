@@ -1,6 +1,7 @@
 import { beforeAll, afterAll, expect, it } from 'vitest'
 import { PrismaClient } from '@rackluno/database'
 import {
+  report,
   inventory,
   recorded,
   floorSnapshot,
@@ -84,6 +85,48 @@ beforeAll(async () => {
 })
 afterAll(async () => {
   await db.$disconnect()
+})
+
+const today = new Intl.DateTimeFormat('sv-SE', {
+  timeZone: 'Asia/Manila',
+}).format(new Date())
+const reports = (business: Login, day = today) =>
+  business.path +
+  '/reports?from=' +
+  day +
+  '&to=' +
+  day +
+  '&interval=daily&costPercent=30'
+async function readReport(actor: Login, b: Branch, day = today) {
+  const response = await send(
+    reports(actor, day) + '&branchId=' + b.id,
+    actor.token,
+  )
+  expect(response.status).toBe(200)
+  return report.parse(await response.json())
+}
+it('limits reports to the business and assigned manager branches', async () => {
+  for (const [path, user] of [
+    [reports(owner), other],
+    [reports(owner), cashier],
+    [reports(other), staff],
+    [reports(owner) + '&branchId=' + foreign.id, owner],
+    [reports(manager) + '&branchId=' + local.id, manager],
+  ] as const) {
+    expect((await send(path, user.token)).status).toBe(403)
+  }
+  expect((await send(reports(owner, '2099-01-01'), owner.token)).status).toBe(
+    400,
+  )
+  const summary = report.parse(
+    await (await send(reports(manager), manager.token)).json(),
+  )
+  expect(summary.branches.map((b) => b.branchId).sort()).toEqual(
+    manager.rows.map((b) => b.id).sort(),
+  )
+  expect(
+    summary.tables.every((t) => manager.rows.some((b) => b.id === t.branchId)),
+  ).toBe(true)
 })
 
 it('restricts ordering, voids and settlement across tenants and roles', async () => {
@@ -299,6 +342,30 @@ it('settles ₱320 once across concurrent requests, reprints, reconciles and ref
   expect((await get()).shift).toMatchObject({ expected: 25000, variance: -100 })
   expect((await post(sale)).status).toBe(200)
   expect((await get()).menu.find((m) => m.id === item.id)?.onHand).toBe(3)
+  const before = await readReport(owner, local)
+  expect(before.totals).toMatchObject({
+    sales: 1,
+    net: 32000,
+    tableRevenue: 25000,
+    productRevenue: 7000,
+    productCost: 2100,
+    profit: 29900,
+  })
+  expect(before.reconciliation).toEqual({
+    paymentNet: 32000,
+    difference: 0,
+    itemDifference: 0,
+    mismatches: 0,
+  })
+  expect(before.tables.find((t) => t.id === dest.id)?.net).toBe(25000)
+  expect(before.products).toMatchObject([{ units: 2, net: 7000 }])
+  expect(
+    before.employees.find((e) => e.email === 'cashier@rackluno.test')?.sales,
+  ).toBe(1)
+  for (const p of payments)
+    expect(before.payments.find((row) => row.method === p.method)?.net).toBe(
+      p.amount,
+    )
   const refund = { action: 'refund', receiptId: saved.id, shiftId, reason }
   expect((await post(refund)).status).toBe(403)
   expect((await post({ action: 'open', opening: 30000 }, owner)).status).toBe(
@@ -308,6 +375,15 @@ it('settles ₱320 once across concurrent requests, reprints, reconciles and ref
   expect((await post({ ...refund, reason: '' }, owner)).status).toBe(400)
   expect((await post(refund, owner)).status).toBe(200)
   expect((await post(refund, owner)).status).toBe(409)
+  const after = await readReport(owner, local)
+  expect(after.totals).toMatchObject({
+    sales: 1,
+    refunds: 1,
+    net: 0,
+    productCost: 0,
+    profit: 0,
+  })
+  expect(after.reconciliation).toMatchObject({ paymentNet: 0, mismatches: 0 })
   expect((await get()).menu.find((m) => m.id === item.id)?.onHand).toBe(5)
   expect(
     await db.stockMovement.count({
@@ -461,6 +537,7 @@ it('lets assigned managers record branch expenses once and preserves void histor
   expect(
     (await snapshot(other, foreign)).expenses.some((e) => e.id === saved.id),
   ).toBe(false)
+  const withExpense = await readReport(manager, branch, expense.spentOn)
   const cancel = { action: 'voidExpense', expenseId: saved.id, reason }
   expect((await inventoryRequest(cancel, other, foreign)).status).toBe(404)
   expect(
@@ -468,6 +545,11 @@ it('lets assigned managers record branch expenses once and preserves void histor
   ).toBe(400)
   expect((await inventoryRequest(cancel, owner, branch)).status).toBe(200)
   expect((await inventoryRequest(cancel, owner, branch)).status).toBe(409)
+  const withoutExpense = await readReport(manager, branch, expense.spentOn)
+  expect(withExpense.totals.expenses - withoutExpense.totals.expenses).toBe(
+    12345,
+  )
+  expect(withoutExpense.totals.profit - withExpense.totals.profit).toBe(12345)
   expect(
     (await snapshot(manager, branch)).expenses.find((e) => e.id === saved.id),
   ).toMatchObject({ approver: 'owner@rackluno.test', voidReason: reason })

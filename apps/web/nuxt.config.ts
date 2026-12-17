@@ -10,6 +10,17 @@ export default defineNuxtConfig({
       new URL('../../packages/shared/src/index.ts', import.meta.url),
     ),
   },
+  vite: {
+    build: {
+      rollupOptions: {
+        output: {
+          manualChunks(id) {
+            if (id.includes('/node_modules/zrender/')) return 'chart-renderer'
+          },
+        },
+      },
+    },
+  },
   devtools: { enabled: false },
   modules: ['@nuxt/ui', '@pinia/nuxt'],
   css: ['~/main.css'],

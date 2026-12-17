@@ -83,6 +83,8 @@ model Audit {
   targetId   String?
   reason     String
   at         DateTime   @default(now()) @db.Timestamptz(3)
+
+  @@index([businessId, branchId, at])
 }
 
 model AuthSession {
@@ -129,6 +131,8 @@ model PlaySession {
 
   @@unique([businessId, branchId, id])
   @@index([businessId, branchId, tableId])
+  @@index([businessId, branchId, startedAt])
+  @@index([businessId, branchId, stoppedAt])
 }
 
 model PlayPause {
@@ -220,6 +224,8 @@ model Receipt {
   @@unique([businessId, branchId, checkoutKey])
   @@index([businessId, branchId, shiftId])
   @@index([businessId, branchId, refundShiftId])
+  @@index([businessId, branchId, issuedAt])
+  @@index([businessId, branchId, refundedAt])
 }
 
 enum Tender {

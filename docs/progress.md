@@ -1,8 +1,39 @@
 # RackLuno progress
 
+## Phase 5 · Owner reports · 2026-12-17
+
+Implemented and verified after the Phase 4 baseline passed all 33 tests. Phase 6 remains pending.
+
+### Decisions and scope
+
+- The read-only reports endpoint checks the membership and branch assignments inside a repeatable-read transaction. It selects settled receipts, payment splits, active order lines, overlapping sessions and pauses, non-voided expenses and grouped audit counts. Five indexes support date filtering. No reporting jobs or new ledger writes are needed.
+- The dashboard loads ECharts on demand and includes accessible tables. Reports use up to 366 inclusive Manila days. Weeks start on Monday. Sales and refunds use their respective event dates. Transfers credit fees to the checkout table. Reconciliation compares each receipt with its payment sum, frozen fee and products.
+- Product purchase prices and venue schedules are unavailable. The adjustable product cost defaults to 0% and applies once per receipt with half-up rounding. Estimated profit subtracts that cost and recorded expenses from net sales. Occupancy uses current table counts for the whole elapsed period including maintenance capacity. See [report assumptions](../README.md#business-reports).
+
+### Verification
+
+Used Node 24.16.0, pnpm 10.28.2, PostgreSQL 18 and installed Chrome. Verified an upgrade over Phase 4 and a fresh database with all five migrations. Isolated servers used a disposable DATABASE_URL, API_PORT=3191, PORT=3190, WEB_ORIGIN=http://localhost:3190 and NUXT_PUBLIC_API=http://localhost:3191.
+
+| Command | Outcome |
+| --- | --- |
+| `pnpm run setup`, `pnpm generate`, `pnpm migrate`, `pnpm seed` | Passed, including two seed runs on the clean database |
+| `pnpm lint`, `pnpm typecheck`, `pnpm build`, `git diff --check` | Passed |
+| `pnpm test` | 19 passed, including date boundaries, pauses, capacity, cost reversal and discrepancy detection |
+| `node --env-file=.env apps/api/dist/main.js`, `node apps/web/.output/server/index.mjs` | Built test servers started. Restarted the isolated API between suites for the sign-in limit and stopped both after testing |
+| `pnpm test:integration` | 16 passed, including manager scope, foreign IDs, cashier and staff denials, split payment reconciliation and expense voids |
+| `PLAYWRIGHT_CHANNEL=chrome pnpm test:e2e` | 6 passed. Tablet coverage includes charts, intervals, branch filtering, a ₱55 expense, keyboard access, theme switching and reconnect |
+
+The ₱320 checkout reconciled to ₱250 in fees and ₱70 in products, paid with ₱200 cash and ₱120 GCash. At 30% assumed product cost the estimate was ₱299 before expenses. The refund brought net sales and estimated profit back to zero.
+
+Applied `pnpm migrate` to the local demo database without resetting or reseeding. A separate Chrome tablet check at localhost:3000 showed two manager branches and both charts, then signed out. The existing local cluster still uses temporary storage. pnpm skipped the existing Nest core and vue-demi install scripts. Playwright reported a terminal color setting warning. No applicable test suite was skipped. Docker and deployment were outside this verification.
+
+### Manual walkthrough
+
+Sign in as the owner, select **Reports** and compare branches. Choose the branch with a settled sale, set **Product cost (%)** to 30 and select **Run report**. Check the payment split, table fees and product units. Switch to weekly or monthly, run again and expand **Period breakdown**. Use **Back to floor** to return. Sign in as a manager to review assigned branches only.
+
 ## Phase 4 · Stock and expenses · 2026-12-17
 
-Implemented and verified. Phase 5 has not started. The clean Phase 3 baseline passed all 26 tests before the new migration.
+Implemented and verified. The clean Phase 3 baseline passed all 26 tests before the new migration.
 
 ### Decisions
 
@@ -33,7 +64,7 @@ Applied `pnpm migrate` and `pnpm seed` to the local development database without
 
 Follow [Stock and expenses](../README.md#stock-and-expenses). Record a delivery, settle a bill with two units and inspect its receipt-linked movement. Refund the sale and check the restored balance. Record an expense and void it with a reason to see the retained history.
 
-Docker startup, bundled Chromium and deployment were not exercised. Reporting and profit calculations remain for Phase 5.
+Docker startup, bundled Chromium and deployment were not exercised.
 
 ## Phase 3 · Cashier POS · 2026-12-17
 

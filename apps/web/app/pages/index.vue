@@ -5,6 +5,18 @@ const access = useAccess()
 onMounted(() => {
   if (!access.user) void access.reload()
 })
+const reporting = ref(false)
+const canReport = computed(
+  () =>
+    (access.branches.length > 0 || (reporting.value && access.busy)) &&
+    ['OWNER', 'MANAGER'].includes(access.membership?.role ?? ''),
+)
+watch(
+  () => access.membership?.businessId,
+  () => {
+    reporting.value = false
+  },
+)
 const name = ref('')
 const reason = ref('')
 const employee = ref('')
@@ -38,6 +50,14 @@ function choice(event: Event) {
         <h1>{{ access.membership?.name }}</h1>
         <p>{{ access.user?.email }}</p>
       </div>
+      <button
+        v-if="canReport"
+        :disabled="access.busy"
+        class="primary"
+        @click="reporting = !reporting"
+      >
+        {{ reporting ? 'Back to floor' : 'Reports' }}
+      </button>
       <button :disabled="access.busy" @click="access.reload()">
         <UIcon name="i-lucide-refresh-cw" /> Refresh permissions
       </button>
@@ -60,91 +80,98 @@ function choice(event: Event) {
           </option>
         </select>
       </label>
-      <section class="current">
-        <div>
-          <p class="kicker">Selected branch</p>
-          <h2>{{ access.selected?.name ?? 'No branch assigned' }}</h2>
-          <span v-if="access.membership" class="role">{{
-            access.membership.role.toLowerCase()
-          }}</span>
-        </div>
-        <label v-if="access.branches.length"
-          >Switch branch
-          <select
-            :value="access.selected?.id"
-            @change="access.select(choice($event))"
-          >
-            <option v-for="b in access.branches" :key="b.id" :value="b.id">
-              {{ b.name }}
-            </option>
-          </select>
-        </label>
-        <p v-else>Ask your owner for branch access.</p>
-      </section>
-      <LiveFloor
-        v-if="access.selected && access.membership"
-        :key="access.selected.id"
-        :branch="access.selected"
-        :role="access.membership.role"
+      <LazyOwnerReports
+        v-if="reporting && canReport && access.membership"
+        :key="access.membership.businessId"
+        :business-id="access.membership.businessId"
       />
-      <div v-if="access.membership?.role === 'OWNER'" class="cards">
-        <form @submit.prevent="create">
-          <h2>Create a branch</h2>
-          <label
-            >Branch name<input v-model.trim="name" required maxlength="80"
-          /></label>
-          <label
-            >Creation reason<input
-              v-model.trim="reason"
-              required
-              maxlength="160"
-          /></label>
-          <button class="primary" :disabled="!name || !reason">
-            Create branch
-          </button>
-        </form>
-        <form v-if="access.selected" @submit.prevent="assign">
-          <h2>Staff at {{ access.selected.name }}</h2>
-          <template v-if="available.length">
-            <label
-              >Staff member<select v-model="employee" required>
-                <option disabled value="">Choose staff</option>
-                <option
-                  v-for="p in available"
-                  :key="p.userId"
-                  :value="p.userId"
-                >
-                  {{ p.email }} · {{ p.role }}
-                </option>
-              </select></label
+      <template v-else>
+        <section class="current">
+          <div>
+            <p class="kicker">Selected branch</p>
+            <h2>{{ access.selected?.name ?? 'No branch assigned' }}</h2>
+            <span v-if="access.membership" class="role">{{
+              access.membership.role.toLowerCase()
+            }}</span>
+          </div>
+          <label v-if="access.branches.length"
+            >Switch branch
+            <select
+              :value="access.selected?.id"
+              @change="access.select(choice($event))"
             >
+              <option v-for="b in access.branches" :key="b.id" :value="b.id">
+                {{ b.name }}
+              </option>
+            </select>
+          </label>
+          <p v-else>Ask your owner for branch access.</p>
+        </section>
+        <LiveFloor
+          v-if="access.selected && access.membership"
+          :key="access.selected.id"
+          :branch="access.selected"
+          :role="access.membership.role"
+        />
+        <div v-if="access.membership?.role === 'OWNER'" class="cards">
+          <form @submit.prevent="create">
+            <h2>Create a branch</h2>
             <label
-              >Assignment reason<input
-                v-model.trim="purpose"
+              >Branch name<input v-model.trim="name" required maxlength="80"
+            /></label>
+            <label
+              >Creation reason<input
+                v-model.trim="reason"
                 required
                 maxlength="160"
             /></label>
-            <button class="primary" :disabled="!employee || !purpose">
-              Grant access
+            <button class="primary" :disabled="!name || !reason">
+              Create branch
             </button>
-          </template>
-          <p v-else>
-            {{
-              access.people.length
-                ? 'All staff have access.'
-                : 'No staff members yet.'
-            }}
-          </p>
-          <p
-            v-for="p in access.people.filter((p) =>
-              p.branchIds.includes(access.selected?.id ?? ''),
-            )"
-            :key="p.userId"
-          >
-            {{ p.email }} · {{ p.role }}
-          </p>
-        </form>
-      </div>
+          </form>
+          <form v-if="access.selected" @submit.prevent="assign">
+            <h2>Staff at {{ access.selected.name }}</h2>
+            <template v-if="available.length">
+              <label
+                >Staff member<select v-model="employee" required>
+                  <option disabled value="">Choose staff</option>
+                  <option
+                    v-for="p in available"
+                    :key="p.userId"
+                    :value="p.userId"
+                  >
+                    {{ p.email }} · {{ p.role }}
+                  </option>
+                </select></label
+              >
+              <label
+                >Assignment reason<input
+                  v-model.trim="purpose"
+                  required
+                  maxlength="160"
+              /></label>
+              <button class="primary" :disabled="!employee || !purpose">
+                Grant access
+              </button>
+            </template>
+            <p v-else>
+              {{
+                access.people.length
+                  ? 'All staff have access.'
+                  : 'No staff members yet.'
+              }}
+            </p>
+            <p
+              v-for="p in access.people.filter((p) =>
+                p.branchIds.includes(access.selected?.id ?? ''),
+              )"
+              :key="p.userId"
+            >
+              {{ p.email }} · {{ p.role }}
+            </p>
+          </form>
+        </div>
+      </template>
     </fieldset>
   </main>
 </template>

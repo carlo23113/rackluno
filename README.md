@@ -2,7 +2,7 @@
 
 RackLuno helps billiard hall operators run multiple branches. A cashier can start a table, add drinks, pause play, transfer the players and settle one accurate bill. Owners can compare branches without exposing data to other businesses.
 
-Phases 1–4 cover sign-in, branch access, the live floor, hourly billing, cashier POS, stock and branch expenses. See [progress and verification](docs/progress.md). Later milestones below describe planned work.
+Phases 1–5 cover sign-in, branch access, the live floor, hourly billing, cashier POS, stock, branch expenses and owner reports. See [progress and verification](docs/progress.md). Later milestones below describe planned work.
 
 ## Local development
 
@@ -87,6 +87,19 @@ Owners and assigned managers can open **Stock & expenses** from the live floor. 
 - Under **Expenses**, enter a date, category, description and PHP amount. The default date uses Asia/Manila. Expenses are recorded separately from drawer cash and inventory. To correct one, void it with a reason and record a replacement. The original remains in history.
 
 GET and POST use `/businesses/:businessId/branches/:branchId/inventory`. Use `?stock=1&expenses=1` to page each history independently, 20 entries per page. See `packages/shared/src/inventory.ts` for contracts. Reuse the same request ID and unchanged payload when retrying a stock adjustment or expense creation.
+
+### Business reports
+
+Upgrading from Phase 4 requires `pnpm run setup` and `pnpm migrate`. Restart the development servers with `pnpm dev`. The migration adds five indexes to existing tables. No reseed is required.
+
+Open **Reports** on the branch home as an owner or manager. Start with all accessible branches or choose one, set the inclusive Manila dates and select **Run report**. The default window covers the last 30 calendar days including today. Daily, Monday-based weekly and calendar monthly charts include zero days and clip partial periods. Expand the breakdowns for keyboard-accessible numbers. Reports are snapshots. Run again to refresh after a checkout.
+
+The API reads one consistent PostgreSQL snapshot per `GET /businesses/:businessId/reports`. Supply `from`, `to` (YYYY-MM-DD) and `interval` (daily, weekly or monthly). Optional parameters are `branchId` and `costPercent`. The limit is 366 days through today. Owners see their own business and managers see only assigned branches.
+
+- Net sales equal settled receipt totals on their issue date less full refunds on their refund date. Refunds reverse the original payment split. Each receipt is checked against its payments, frozen fee and non-voided order lines, even if individual discrepancies cancel out. A match covers recorded payments only. It does not verify deposits with payment providers.
+- Transfers credit table fees to the final table. Products rank by net units for each branch menu item. Employee activity counts audited actions on the action date, including expense entry even if later voided.
+- Estimated profit equals net sales less non-voided expenses by spending date and assumed product costs. Inventory tracks units without purchase prices. The default cost assumption is 0%. Choose a whole percentage up to 100 to estimate costs on product sales. Round half up to a centavo per receipt and reverse the same estimate on refund. Avoid counting purchases twice if already entered as expenses. Unrecorded costs are excluded.
+- Occupancy divides active table time by elapsed time across all current tables, including maintenance capacity. Opening hours and historical table availability are unavailable. Sessions contribute until stop or the report cutoff, excluding pauses, even when unpaid or refunded. Peak hours rank Manila clock hours by combined active table time.
 
 ### Checks
 

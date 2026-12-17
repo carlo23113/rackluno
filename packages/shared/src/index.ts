@@ -89,3 +89,4 @@ export const subscription = z.strictObject({
 export type FloorTable = z.infer<typeof floorTable>
 export type FloorCommand = z.infer<typeof floorCommand>
 export * from './inventory'
+export * from './reports'
