@@ -1,5 +1,21 @@
 # RackLuno progress
 
+## Stock & expenses page · 2026-12-17
+
+Moved [Stock & expenses](../README.md#stock-and-expenses) from the floor dialog into the main navigation for owners and assigned managers. Stock opens at `/inventory` and Expenses at `/inventory?tab=expenses`. The page pairs controls with branch history, stacks them on small screens and remembers the tab on reload. Switching branches resets unsaved inputs. Existing API permissions, live updates and transaction rules remain in use. No new migration or deployment. Phase 7 remains pending.
+
+Verified on a fresh PostgreSQL database with the production builds on ports 3190 and 3191. The isolated servers stopped after the run. Chrome layout checks covered Stock at 1360×900, 768×1024 and 390×844 in light mode and Expenses at the latter two sizes in dark mode. No horizontal overflow.
+
+| Command | Outcome |
+| --- | --- |
+| `pnpm generate`, `pnpm migrate`, `pnpm seed` | Passed on the test database |
+| `pnpm lint`, `pnpm typecheck`, `pnpm build`, `git diff --check` | Passed |
+| `pnpm test` | 25 passed |
+| `pnpm test:integration` | 22 passed |
+| `pnpm test:e2e` | 11 passed, including stock changes, sale and refund history, expense creation and voiding, branch switching, reload and cashier redirect |
+
+No skipped checks. Playwright emitted a terminal color warning.
+
 ## Dedicated POS · 2026-12-17
 
 Added [POS](../README.md#cashier-pos) in the branch navigation at `/pos` for owners, managers and cashiers. The product grid, search and quantity controls feed either a standalone counter sale or one occupied table. The register remains available for shift management, receipts, refunds and menu setup. The floor retains its existing shortcuts. Payments are manual. Unsubmitted carts are discarded on reload, branch change or leaving the page.

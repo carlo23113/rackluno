@@ -95,7 +95,9 @@ The register uses GET and POST at `/businesses/:businessId/branches/:branchId/po
 
 ### Stock and expenses
 
-Owners and assigned managers can open **Stock & expenses** from the live floor. Each branch counts whole units per menu item. Cashiers and staff see available quantities when adding orders.
+Owners and assigned managers can select **Stock & expenses** in the main navigation. Choose a branch, then open [Stock](http://localhost:3000/inventory) or [Expenses](http://localhost:3000/inventory?tab=expenses). Both tabs show the entry controls and the corresponding history together. The selected tab survives a reload. Changing branches loads that branch’s records and clears unsaved inputs.
+
+Each branch counts whole units per menu item. Cashiers and staff see available quantities when adding orders. The management page is restricted to owners and assigned managers.
 
 - Set opening units in **Register → Add menu item**. Existing custom items start at zero after migration. Record their physical counts before taking orders. The development seed initializes the four demo items to 24 units each once per demo branch. Reseeding preserves later balances, including zero.
 - In **Stock**, select an item, choose **Add units** or **Remove units**, enter the quantity and give a reason. Review the resulting count before saving. Use a compensating adjustment to correct a mistake. The history keeps the actor, timestamp, reason, change and resulting balance.

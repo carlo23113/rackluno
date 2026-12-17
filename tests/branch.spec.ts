@@ -53,6 +53,14 @@ test('owner assigns cashier who refreshes permissions on a tablet', async ({
   ).toBeVisible()
   await expect(cashier.getByLabel('Branch name')).toHaveCount(0)
   await expect(cashier.getByRole('button', { name: 'Reports' })).toHaveCount(0)
+  await expect(
+    cashier.getByRole('button', { name: 'Stock & expenses' }),
+  ).toHaveCount(0)
+  await cashier.goto('/inventory')
+  await expect(cashier).toHaveURL(/\/$/)
+  await expect(
+    cashier.getByRole('heading', { name: 'Live floor' }),
+  ).toBeVisible()
   await cashier.close()
 })
 
@@ -205,18 +213,19 @@ test('record, print and refund a split sale, then reconcile the drawer', async (
   await expect(tile).toBeHidden()
   await page.emulateMedia({ media: 'screen' })
   await close()
+  const inventory = page.getByRole('region', { name: 'Stock & expenses' })
   const inventoryButton = page.getByRole('button', {
     name: 'Stock & expenses',
     exact: true,
   })
   await inventoryButton.click()
-  await expect(modal.getByRole('button', { name: /Iced tea/ })).toContainText(
-    '6 units',
-  )
-  await expect(modal.locator('.entry').filter({ hasText: 'SALE' })).toHaveCount(
-    1,
-  )
-  await click('Close stock and expenses')
+  await expect(
+    inventory.getByRole('button', { name: /Iced tea/ }),
+  ).toContainText('6 units')
+  await expect(
+    inventory.locator('.entry').filter({ hasText: 'SALE' }),
+  ).toHaveCount(1)
+  await page.getByRole('button', { name: 'Floor', exact: true }).click()
   await openRegister()
   await modal.locator('.receipt-link').filter({ hasText: name }).click()
   await modal.getByText('Record full refund').click()
@@ -225,13 +234,13 @@ test('record, print and refund a split sale, then reconcile the drawer', async (
   await expect(modal.locator('.sale')).toContainText('Refunded in full')
   await close()
   await inventoryButton.click()
-  await expect(modal.getByRole('button', { name: /Iced tea/ })).toContainText(
-    '8 units',
-  )
   await expect(
-    modal.locator('.entry').filter({ hasText: 'REFUND' }),
+    inventory.getByRole('button', { name: /Iced tea/ }),
+  ).toContainText('8 units')
+  await expect(
+    inventory.locator('.entry').filter({ hasText: 'REFUND' }),
   ).toHaveCount(1)
-  await click('Close stock and expenses')
+  await page.getByRole('button', { name: 'Floor', exact: true }).click()
   await openRegister()
   await modal.getByLabel('Counted cash (PHP)').fill('100')
   await click('Close shift')
@@ -252,7 +261,8 @@ test('a manager adjusts stock and records and voids a branch expense on a tablet
     exact: true,
   })
   await open.click()
-  const panel = page.getByRole('dialog')
+  await expect(page).toHaveURL(/\/inventory$/)
+  const panel = page.getByRole('region', { name: 'Stock & expenses' })
   const item = panel.getByRole('button', { name: /Iced tea/ })
   const initial = Number(
     (await item.locator('strong').innerText()).split(' ')[0],
@@ -283,11 +293,24 @@ test('a manager adjusts stock and records and voids a branch expense on a tablet
   await row.getByLabel('Void reason').fill('Duplicate invoice')
   await row.getByRole('button', { name: 'Confirm void' }).click()
   await expect(row).toContainText('Voided · Duplicate invoice')
+  await expect(page).toHaveURL(/\/inventory\?tab=expenses$/)
   await page.reload()
-  await open.click()
-  await expect(item).toContainText(initial + 4 + ' units')
-  await panel.getByRole('button', { name: 'Expenses', exact: true }).click()
   await expect(row).toContainText('Voided · Duplicate invoice')
+  await panel.getByRole('button', { name: 'Stock', exact: true }).click()
+  await expect(item).toContainText(initial + 4 + ' units')
+  await page.setViewportSize({ width: 390, height: 844 })
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  ).toBe(true)
+  await page.getByLabel('Switch branch').selectOption({ label: 'Makati' })
+  await expect(panel.getByText('ADJUSTMENT · Broken bottle')).toHaveCount(0)
+  await panel.getByRole('button', { name: 'Expenses', exact: true }).click()
+  await expect(
+    panel.getByRole('button', { name: 'Record expense' }),
+  ).toBeVisible()
+  await expect(row).toHaveCount(0)
 })
 
 test('owner compares periods and sees a branch expense in estimated profit', async ({
@@ -301,7 +324,7 @@ test('owner compares periods and sees a branch expense in estimated profit', asy
   await page.getByRole('button', { name: 'Create branch' }).click()
   await expect(page.getByText('Branch created.')).toBeVisible()
   await page.getByRole('button', { name: 'Stock & expenses' }).click()
-  const panel = page.getByRole('dialog')
+  const panel = page.getByRole('region', { name: 'Stock & expenses' })
   await panel.getByRole('button', { name: 'Expenses', exact: true }).click()
   await panel.getByLabel('Amount (PHP)').fill('55')
   await panel.getByLabel('Category').fill('Transport')
@@ -310,7 +333,6 @@ test('owner compares periods and sees a branch expense in estimated profit', asy
   await expect(
     panel.locator('.entry').filter({ hasText: 'Delivery' }),
   ).toContainText('₱55.00')
-  await panel.getByRole('button', { name: 'Close stock and expenses' }).click()
   await page.getByRole('button', { name: 'Reports', exact: true }).click()
   const table = page.getByRole('table', { name: 'Branch comparison' })
   await expect(table.getByRole('row').filter({ hasText: name })).toContainText(

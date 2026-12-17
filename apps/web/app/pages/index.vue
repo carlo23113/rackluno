@@ -1,6 +1,6 @@
 <script setup lang="ts">
 defineOptions({ name: 'BranchHome' })
-definePageMeta({ alias: ['/pos'], key: 'branch-home' })
+definePageMeta({ alias: ['/pos', '/inventory'], key: 'branch-home' })
 import { useAccess } from '../stores/access'
 const access = useAccess()
 onMounted(() => {
@@ -8,8 +8,8 @@ onMounted(() => {
 })
 const route = useRoute()
 const router = useRouter()
-// Vue Router treats the two paths of this shared workspace as the same route.
-function showWorkspace(path: '/' | '/pos', replace = false) {
+// Vue Router treats the paths of this shared workspace as the same route.
+function showWorkspace(path: '/' | '/pos' | '/inventory', replace = false) {
   void router.push({ path, force: true, replace })
 }
 type Tab = 'floor' | 'calendar' | 'bookings' | 'reports'
@@ -19,27 +19,36 @@ const customer = computed(() => role.value === 'CUSTOMER')
 const canBook = computed(() =>
   ['OWNER', 'MANAGER', 'CASHIER'].includes(role.value ?? ''),
 )
-const view = computed<Tab | 'pos'>({
-  get: () => (route.path === '/pos' && canBook.value ? 'pos' : tab.value),
+const manage = computed(() => ['OWNER', 'MANAGER'].includes(role.value ?? ''))
+const view = computed<Tab | 'pos' | 'inventory'>({
+  get() {
+    if (route.path === '/inventory' && manage.value) return 'inventory'
+    if (route.path === '/pos' && canBook.value) return 'pos'
+    return tab.value
+  },
   set(next) {
     if (next === 'pos') showWorkspace('/pos')
+    else if (next === 'inventory') showWorkspace('/inventory')
     else {
       tab.value = next
-      if (route.path === '/pos') showWorkspace('/')
+      if (route.path !== '/') showWorkspace('/')
     }
   },
 })
-const canReport = computed(() =>
-  ['OWNER', 'MANAGER'].includes(role.value ?? ''),
-)
 watch(
   () => [access.membership?.businessId, role.value].join('/'),
   () => {
     tab.value = 'floor'
-    if (role.value && !canBook.value && route.path === '/pos')
-      showWorkspace('/', true)
   },
 )
+watchEffect(() => {
+  if (!role.value) return
+  if (
+    (route.path === '/inventory' && !manage.value) ||
+    (route.path === '/pos' && !canBook.value)
+  )
+    showWorkspace('/', true)
+})
 const name = ref('')
 const reason = ref('')
 const employee = ref('')
@@ -139,7 +148,14 @@ function choice(event: Event) {
             <UIcon name="i-lucide-book-open" />Bookings
           </button>
           <button
-            v-if="canReport"
+            v-if="manage"
+            :aria-current="view === 'inventory' ? 'page' : undefined"
+            @click="view = 'inventory'"
+          >
+            <UIcon name="i-lucide-package" />Stock &amp; expenses
+          </button>
+          <button
+            v-if="manage"
             :aria-current="view === 'reports' ? 'page' : undefined"
             @click="view = 'reports'"
           >
@@ -151,7 +167,7 @@ function choice(event: Event) {
         Ask your owner for branch access.
       </p>
       <LazyOwnerReports
-        v-if="view === 'reports' && canReport && access.membership"
+        v-if="view === 'reports' && manage && access.membership"
         :key="access.membership.businessId"
         :business-id="access.membership.businessId"
       />
@@ -160,7 +176,12 @@ function choice(event: Event) {
           v-if="view === 'pos' && canBook && access.selected"
           :branch="access.selected"
           :key="access.selected.id"
-          :manage="canReport"
+          :manage="manage"
+        />
+        <LazyInventoryPanel
+          v-else-if="view === 'inventory' && manage && access.selected"
+          :key="access.selected.id"
+          :branch="access.selected"
         />
         <LazyTableCalendar
           v-else-if="

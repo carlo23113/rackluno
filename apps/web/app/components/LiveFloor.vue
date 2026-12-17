@@ -218,13 +218,6 @@ async function submit(action: FloorCommand['action']) {
         <button v-if="manage" :disabled="!live" @click="open()">
           <UIcon name="i-lucide-plus" /> Add table
         </button>
-        <InventoryPanel
-          v-if="manage"
-          :branch="branch"
-          :live="live"
-          :tables="tables"
-          @refresh="retry"
-        />
         <button
           v-if="role !== 'STAFF'"
           class="primary"
