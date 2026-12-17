@@ -1,0 +1,55 @@
+import { z } from 'zod'
+const id = z.uuid()
+const percent = z.int().min(0).max(100)
+const stamp = z.iso.datetime()
+const reason = z.string().trim().min(1).max(160)
+export const bookingCommand = z.discriminatedUnion('action', [
+  z.strictObject({
+    action: z.literal('enroll'),
+    email: z.email().max(254).toLowerCase(),
+    password: z.string().min(16).max(256),
+    discountPercent: percent,
+    reason,
+  }),
+  z.strictObject({
+    action: z.literal('discount'),
+    customerId: id,
+    discountPercent: percent,
+    reason,
+  }),
+  z.strictObject({
+    action: z.literal('reserve'),
+    tableId: id,
+    customerId: id.optional(),
+    startsAt: stamp,
+    endsAt: stamp,
+  }),
+  z.strictObject({ action: z.literal('cancel'), reservationId: id, reason }),
+])
+export const bookingList = z.object({
+  serverTime: z.int(),
+  tables: z.array(
+    z.object({
+      id,
+      name: z.string(),
+      version: z.int().optional(),
+      maintenance: z.boolean(),
+      occupied: z.boolean().optional(),
+    }),
+  ),
+  customers: z.array(
+    z.object({ userId: id, email: z.string(), discountPercent: percent }),
+  ),
+  reservations: z.array(
+    z.object({
+      id,
+      tableId: id,
+      customerId: id,
+      startsAt: stamp,
+      endsAt: stamp,
+      checkedIn: z.boolean(),
+    }),
+  ),
+})
+export type BookingList = z.infer<typeof bookingList>
+export type BookingCommand = z.infer<typeof bookingCommand>

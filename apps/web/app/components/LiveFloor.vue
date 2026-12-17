@@ -15,7 +15,7 @@ const props = defineProps<{
   branch: Branch
   role: Profile['memberships'][number]['role']
 }>()
-const { tables, display, loaded, live, error, saving, execute, retry } =
+const { now, tables, display, loaded, live, error, saving, execute, retry } =
   useFloor(props.branch)
 const manage = computed(() => ['OWNER', 'MANAGER'].includes(props.role))
 const dialog = ref<HTMLDialogElement>()
@@ -28,8 +28,15 @@ const maintenance = ref(false)
 const reason = ref('')
 const destination = ref('')
 const message = ref('')
+function held(t: FloorTable) {
+  return (
+    t.reservation &&
+    Date.parse(t.reservation.startsAt) <= now.value &&
+    now.value < Date.parse(t.reservation.endsAt)
+  )
+}
 const available = computed(() =>
-  tables.value.filter((t) => !t.maintenance && !t.play),
+  tables.value.filter((t) => !t.maintenance && !t.play && !held(t)),
 )
 const target = computed(() =>
   available.value.find((t) => t.id === destination.value),
@@ -47,7 +54,9 @@ function elapsed(ms: number) {
     .join(':')
 }
 function status(t: FloorTable) {
-  return t.maintenance ? 'Maintenance' : (t.play?.status ?? 'Available')
+  return t.maintenance
+    ? 'Maintenance'
+    : (t.play?.status ?? (held(t) ? 'Reserved' : 'Available'))
 }
 function open(t?: FloorTable) {
   if (t?.play && props.role === 'STAFF') {
@@ -172,6 +181,13 @@ async function submit(action: FloorCommand['action']) {
         <span class="meta"
           >{{ t.category }} · {{ php(t.play?.hourly ?? t.hourly) }} / hr</span
         >
+        <small v-if="t.reservation"
+          >Reserved {{ localStamp(t.reservation.startsAt) }} –
+          {{ localStamp(t.reservation.endsAt) }}</small
+        >
+        <small v-if="t.play?.discountPercent"
+          >Member · {{ t.play.discountPercent }}% off play</small
+        >
         <small v-if="t.play?.items.length"
           >Orders · {{ php(itemTotal(t.play.items)) }}</small
         >
@@ -288,13 +304,18 @@ async function submit(action: FloorCommand['action']) {
               }}
             </button>
             <button
-              v-if="!selected.play && !selected.maintenance"
+              v-if="!selected.play && !selected.maintenance && !held(selected)"
               type="button"
               class="primary"
               @click="submit('start')"
             >
               Start play
             </button>
+            <p v-if="selected.reservation">
+              Reserved {{ localStamp(selected.reservation.startsAt) }} –
+              {{ localStamp(selected.reservation.endsAt) }}. Use Bookings for
+              check-in.
+            </p>
             <p v-if="selected.play?.status === 'Awaiting settlement'">
               Final fee {{ php(selected.play.fee) }} · Awaiting settlement
             </p>

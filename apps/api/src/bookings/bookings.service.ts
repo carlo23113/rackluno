@@ -1,0 +1,221 @@
+import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+  Inject,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common'
+import { Prisma, type Role } from '@rackluno/database'
+import { bookingList, type BookingCommand } from '@rackluno/shared'
+import { hash, argon2id } from 'argon2'
+import { Database } from '../db'
+import { branchScope } from '../branches/access'
+import { FloorEvents } from '../floor/floor.events'
+import type { Scope } from '../floor/access'
+type Tx = Prisma.TransactionClient
+
+async function access(tx: Tx, userId: string, { businessId, branchId }: Scope) {
+  const member = await tx.membership.findUnique({
+    where: { businessId_userId: { businessId, userId } },
+  })
+  if (
+    !member ||
+    member.role === 'STAFF' ||
+    !(await tx.branch.findFirst({
+      where: { id: branchId, ...branchScope(businessId, userId, member.role) },
+    }))
+  )
+    throw new ForbiddenException()
+  return member.role
+}
+
+@Injectable()
+export class BookingsService {
+  constructor(
+    @Inject(Database) private db: Database,
+    @Inject(FloorEvents) private events: FloorEvents,
+  ) {}
+  async read(actor: string, scope: Scope) {
+    return this.db.$transaction(
+      async (tx) => {
+        const role = await access(tx, actor, scope)
+        const userId = role === 'CUSTOMER' ? actor : undefined
+        const members = await tx.membership.findMany({
+          where: { businessId: scope.businessId, role: 'CUSTOMER', userId },
+          select: {
+            userId: true,
+            discountPercent: true,
+            user: { select: { email: true } },
+          },
+          orderBy: { user: { email: 'asc' } },
+        })
+        const tables = await tx.floorTable.findMany({
+          where: scope,
+          orderBy: { name: 'asc' },
+          select: {
+            id: true,
+            name: true,
+            version: true,
+            maintenance: true,
+            _count: { select: { sessions: { where: { settledAt: null } } } },
+          },
+        })
+        const now = new Date()
+        const reservations = await tx.reservation.findMany({
+          where: {
+            ...scope,
+            customerId: userId,
+            endsAt: { gt: now },
+            cancelledAt: null,
+          },
+          orderBy: { startsAt: 'asc' },
+        })
+        return bookingList.parse({
+          serverTime: now.getTime(),
+          customers: members.map((m) => ({ ...m, email: m.user.email })),
+          tables: tables.map((t) => ({
+            id: t.id,
+            name: t.name,
+            maintenance: t.maintenance,
+            ...(role === 'CUSTOMER'
+              ? {}
+              : { version: t.version, occupied: t._count.sessions > 0 }),
+          })),
+          reservations: reservations.map((r) => ({
+            ...r,
+            startsAt: r.startsAt.toISOString(),
+            endsAt: r.endsAt.toISOString(),
+            checkedIn: !!r.sessionId,
+          })),
+        })
+      },
+      { isolationLevel: 'RepeatableRead' },
+    )
+  }
+  async execute(actorId: string, scope: Scope, cmd: BookingCommand) {
+    let passwordHash: string | undefined
+    if (cmd.action === 'enroll') {
+      if ((await access(this.db, actorId, scope)) !== 'OWNER')
+        throw new ForbiddenException()
+      passwordHash = await hash(cmd.password, { type: argon2id })
+    }
+    try {
+      await this.db.$transaction(async (tx) => {
+        const role = await access(tx, actorId, scope)
+        await tx.$queryRaw`SELECT id FROM "Branch" WHERE id=${scope.branchId} AND "businessId"=${scope.businessId} FOR UPDATE`
+        const targetId = await this.apply(
+          tx,
+          actorId,
+          scope,
+          role,
+          cmd,
+          passwordHash,
+        )
+        await tx.audit.create({
+          data: {
+            ...scope,
+            actorId,
+            targetId,
+            action: 'BOOKING_' + cmd.action.toUpperCase(),
+            reason: cmd.action === 'reserve' ? 'Reserve table' : cmd.reason,
+          },
+        })
+      })
+    } catch (e) {
+      if (
+        e instanceof Prisma.PrismaClientKnownRequestError &&
+        e.code === 'P2002'
+      )
+        throw new ConflictException()
+      throw e
+    }
+    await this.events.changed(scope)
+  }
+  private async apply(
+    tx: Tx,
+    actor: string,
+    scope: Scope,
+    role: Role,
+    cmd: BookingCommand,
+    passwordHash?: string,
+  ) {
+    const { businessId } = scope
+    const now = new Date()
+    if (cmd.action === 'enroll') {
+      if (role !== 'OWNER' || !passwordHash) throw new ForbiddenException()
+      const user = await tx.user.create({
+        data: {
+          email: cmd.email,
+          passwordHash,
+          memberships: {
+            create: {
+              businessId,
+              role: 'CUSTOMER',
+              discountPercent: cmd.discountPercent,
+            },
+          },
+        },
+      })
+      return user.id
+    }
+    if (cmd.action === 'discount') {
+      if (role !== 'OWNER') throw new ForbiddenException()
+      const updated = await tx.membership.updateMany({
+        where: { businessId, userId: cmd.customerId, role: 'CUSTOMER' },
+        data: { discountPercent: cmd.discountPercent },
+      })
+      if (!updated.count) throw new NotFoundException()
+      return cmd.customerId
+    }
+    if (cmd.action === 'cancel') {
+      const row = await tx.reservation.findFirst({
+        where: {
+          ...scope,
+          id: cmd.reservationId,
+          customerId: role === 'CUSTOMER' ? actor : undefined,
+        },
+      })
+      if (!row) throw new NotFoundException()
+      if (row.cancelledAt || row.sessionId || row.endsAt <= now)
+        throw new ConflictException()
+      await tx.reservation.update({
+        where: { ...scope, id: row.id },
+        data: { cancelledAt: now },
+      })
+      return row.id
+    }
+    if (role === 'CUSTOMER' && cmd.customerId && cmd.customerId !== actor)
+      throw new ForbiddenException()
+    const customerId = role === 'CUSTOMER' ? actor : cmd.customerId
+    const startsAt = new Date(cmd.startsAt),
+      endsAt = new Date(cmd.endsAt)
+    if (!customerId || startsAt <= now || endsAt <= startsAt)
+      throw new BadRequestException()
+    const customer = await tx.membership.findFirst({
+      where: { businessId, userId: customerId, role: 'CUSTOMER' },
+    })
+    const table = await tx.floorTable.findFirst({
+      where: { ...scope, id: cmd.tableId },
+    })
+    if (!customer || !table) throw new NotFoundException()
+    const target = { ...scope, tableId: table.id }
+    if (
+      table.maintenance ||
+      (await tx.reservation.findFirst({
+        where: {
+          ...target,
+          cancelledAt: null,
+          startsAt: { lt: endsAt },
+          endsAt: { gt: startsAt },
+        },
+      }))
+    )
+      throw new ConflictException()
+    return (
+      await tx.reservation.create({
+        data: { ...target, customerId, startsAt, endsAt },
+      })
+    ).id
+  }
+}

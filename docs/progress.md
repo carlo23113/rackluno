@@ -1,8 +1,40 @@
 # RackLuno progress
 
+## Phase 6 · Bookings and memberships · 2026-12-17
+
+Implemented and verified. The previous 41 tests passed on a separate Phase 5 baseline before implementation. Phase 7 remains pending.
+
+### Decisions
+
+- Owners create customer logins with Argon2id passwords and configure one business-wide table discount per customer. Accounts use a new email address. Customers can select branches of their business, view their benefit and manage only their own current and upcoming bookings. They cannot enter live floor rooms, access the register or appear in staff assignment lists.
+- Owners, assigned managers and cashiers can book for a customer, cancel with a reason, check in or start a member walk-in. A PostgreSQL GiST exclusion constraint prevents overlapping uncancelled bookings on the same table, including direct database inserts. Adjacent windows are allowed. The migration requires the PostgreSQL btree_gist extension.
+- Branch locking serializes reservation changes with floor operations. Check-in links the reservation to one session. Active bookings block unrelated starts and transfers into the table. A booked table cannot enter maintenance. Future bookings allow prior open play, so operators must manage overruns. The original slot remains held until its end after check-in, including early settlement or transfer. There is no automatic start or stop.
+- The discount defaults to zero, remains active until changed and is frozen at play start. The server subtracts the half-up rounded percentage of the prorated table fee once and leaves products unchanged. The live estimate uses the shared pricing function. The receipt shows the discount and the recorded fee is net of discount. See [booking rules](../README.md#bookings-and-memberships).
+
+### Verification
+
+Used Node 24.16.0, pnpm 10.28.2, PostgreSQL 18 and installed Chrome. Upgraded a tested Phase 5 database and verified all six migrations again on an empty database. The isolated servers used the same disposable DATABASE_URL as the tests with API_PORT=3191, PORT=3190, WEB_ORIGIN=http://localhost:3190 and NUXT_PUBLIC_API=http://localhost:3191.
+
+| Command | Outcome |
+| --- | --- |
+| `pnpm run setup`, `pnpm generate`, `pnpm migrate`, `pnpm seed` | Passed, including two seed runs on the fresh database |
+| `pnpm lint`, `pnpm typecheck`, `pnpm build`, `git diff --check` | Passed |
+| `pnpm test` | 20 passed. Includes half-centavo rounding, zero and full discounts and unchanged product charges |
+| `node --env-file=.env apps/api/dist/main.js`, `node apps/web/.output/server/index.mjs` | Started compiled apps, restarted the isolated API between suites for the login limit and stopped both test servers afterward |
+| `pnpm test:integration` | 18 passed. Includes concurrent requests, direct SQL constraint enforcement through Prisma, customer isolation, denied room access, cancellation, check-in and discounted checkout retry |
+| `PLAYWRIGHT_CHANNEL=chrome pnpm test:e2e` | 7 passed. Includes account creation, tablet sign-in, booking persistence, cancellation and starting a discounted walk-in |
+
+Two overlapping requests produced one success and one conflict. A direct overlapping insert failed and a back-to-back booking succeeded. A checked-in customer's 10% discount survived an account change to 0% and transfer to a higher-rate table. For 75 active minutes at ₱200 per hour, checkout and retry returned one ₱225 receipt with ₱25 off. The domain test including two ₱35 drinks produced ₱295.
+
+Applied `pnpm migrate` and `pnpm seed` to the local development database without resetting it. A separate Chrome tablet check at localhost:3000 verified the demo customer's 10% membership, bookings view and absence of floor controls, then signed out. The local PostgreSQL cluster still uses temporary storage. No applicable checks were skipped. Docker startup, bundled Chromium and deployment were outside this verification.
+
+### Manual walkthrough
+
+Sign in as customer@rackluno.test with the local demo password. Reserve an upcoming Makati table. Open the same branch as cashier in another browser profile, choose **Bookings** and refresh. During the slot select **Check in and start play**. Stop the table, review the member discount and settle. Use the owner account to change membership for future sessions.
+
 ## Phase 5 · Owner reports · 2026-12-17
 
-Implemented and verified after the Phase 4 baseline passed all 33 tests. Phase 6 remains pending.
+Implemented and verified after the Phase 4 baseline passed all 33 tests.
 
 ### Decisions and scope
 

@@ -85,7 +85,13 @@ function checkout() {
       the affected lines.
     </p>
     <div class="ledger-row">
-      <span>Table play · {{ php(play.hourly) }}/hr</span>{{ php(fee) }}
+      <span
+        >Table play
+        <template v-if="play.discountPercent"
+          >({{ play.discountPercent }}% member discount applied)</template
+        >
+        · {{ php(play.hourly) }}/hr</span
+      >{{ php(fee) }}
     </div>
     <div v-for="line in play.items" :key="line.id" class="ledger-row">
       <span>{{ line.name }} · {{ line.quantity }} × {{ php(line.price) }}</span>

@@ -20,6 +20,7 @@ async function seed() {
         ['owner', 'OWNER'],
         ['manager', 'MANAGER'],
         ['cashier', 'CASHIER'],
+        ['customer', 'CUSTOMER'],
       ],
     ],
     [
@@ -77,10 +78,15 @@ async function seed() {
       })
       await db.membership.upsert({
         where: { businessId_userId: { businessId, userId } },
-        create: { businessId, userId, role },
+        create: {
+          businessId,
+          userId,
+          role,
+          discountPercent: role === 'CUSTOMER' ? 10 : 0,
+        },
         update: {},
       })
-      if (role !== 'OWNER') {
+      if (role !== 'OWNER' && role !== 'CUSTOMER') {
         for (const branch of branches.slice(0, role === 'MANAGER' ? 2 : 1)) {
           const data = { businessId, userId, branchId: branch.id }
           await db.assignment.upsert({

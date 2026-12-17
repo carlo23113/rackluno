@@ -1,6 +1,13 @@
 import { it, expect, beforeAll, afterAll } from 'vitest'
 import { PrismaClient } from '@rackluno/database'
-import { floorSnapshot, type Branch, type FloorTable } from '@rackluno/shared'
+import {
+  bookingList,
+  posResult,
+  register,
+  floorSnapshot,
+  type Branch,
+  type FloorTable,
+} from '@rackluno/shared'
 import { io } from 'socket.io-client'
 import { login, send, type Login } from './client'
 
@@ -231,4 +238,219 @@ it('persists exactly 25000 centavos on stop and keeps the table reserved', async
       },
     }),
   ).rejects.toMatchObject({ code: 'P2002' })
+})
+
+const bookings = (b: Branch) => path(b).replace('/floor', '/bookings')
+const schedule = async (actor: Login) =>
+  bookingList.parse(await (await send(bookings(local), actor.token)).json())
+const change = async (actor: Login, cmd: object, b = local) =>
+  (await send(bookings(b), actor.token, cmd)).status
+it('protects customer accounts, overlapping slots and cancellation across branches', async () => {
+  const customer = await login('customer')
+  const t = await add()
+  const { customers, tables } = await schedule(customer)
+  expect(
+    tables.every((t) => t.version === undefined && t.occupied === undefined),
+  ).toBe(true)
+  expect(customers).toHaveLength(1)
+  const customerId = customers[0]!.userId
+  expect(await subscribe(local, customer)).toBe('Access denied')
+  for (const url of [
+    path(local),
+    bookings(foreign),
+    path(local).replace('/floor', '/pos'),
+    owner.path + '/staff',
+    owner.path + '/reports?from=2025-01-01&to=2025-01-02&interval=daily',
+    path(local).replace('/floor', '/inventory'),
+  ]) {
+    expect((await send(url, customer.token)).status).toBe(403)
+  }
+  expect((await send(bookings(unassigned), cashier.token)).status).toBe(403)
+  expect((await send(bookings(foreign), staff.token)).status).toBe(403)
+  const email = crypto.randomUUID() + '@rackluno.test'
+  const enroll = {
+    action: 'enroll',
+    email,
+    password: crypto.randomUUID(),
+    discountPercent: 15,
+    reason,
+  }
+  expect(await change(customer, enroll)).toBe(403)
+  expect(await change(owner, enroll)).toBe(204)
+  expect(await change(owner, enroll)).toBe(409)
+  const second = (await schedule(owner)).customers.find(
+    (c) => c.email === email,
+  )!
+  expect(
+    await change(customer, {
+      action: 'discount',
+      customerId,
+      discountPercent: 90,
+      reason,
+    }),
+  ).toBe(403)
+  const at = (h: number) => new Date(Date.now() + h * 3600000).toISOString()
+  const slot = {
+    action: 'reserve',
+    tableId: t.id,
+    startsAt: at(2),
+    endsAt: at(4),
+  }
+  expect(await change(customer, { ...slot, customerId: second.userId })).toBe(
+    403,
+  )
+  expect(await change(customer, { ...slot, endsAt: slot.startsAt })).toBe(400)
+  expect(await change(other, { ...slot, customerId }, foreign)).toBe(404)
+  expect(
+    (
+      await Promise.all([
+        change(customer, slot),
+        change(customer, { ...slot, startsAt: at(3) }),
+      ])
+    ).sort(),
+  ).toEqual([204, 409])
+  const held = (await schedule(customer)).reservations.find(
+    (r) => r.tableId === t.id,
+  )!
+  const row = {
+    businessId: local.businessId,
+    branchId: local.id,
+    customerId,
+    tableId: t.id,
+    startsAt: new Date(slot.startsAt),
+    endsAt: new Date(slot.endsAt),
+  }
+  await expect(db.reservation.create({ data: row })).rejects.toThrow(
+    /reservation_no_overlap|exclusion constraint/,
+  )
+  await expect(
+    db.reservation.create({ data: { ...row, branchId: foreign.id } }),
+  ).rejects.toMatchObject({ code: 'P2003' })
+  expect(
+    await change(owner, {
+      ...slot,
+      customerId: second.userId,
+      startsAt: slot.endsAt,
+      endsAt: at(6),
+    }),
+  ).toBe(204)
+  const otherBooking = (await schedule(owner)).reservations.find(
+    (r) => r.tableId === t.id && r.customerId === second.userId,
+  )!
+  expect(
+    (await schedule(customer)).reservations.some(
+      (r) => r.id === otherBooking.id,
+    ),
+  ).toBe(false)
+  const cancel = { action: 'cancel', reservationId: held.id, reason }
+  expect(
+    await change(customer, { ...cancel, reservationId: otherBooking.id }),
+  ).toBe(404)
+  expect(await change(other, cancel, foreign)).toBe(404)
+  expect(await act({ ...command(t, 'start'), reservationId: held.id })).toBe(
+    409,
+  )
+  expect(
+    await act({ ...command(t, 'configure'), hourly: 20000, maintenance: true }),
+  ).toBe(409)
+  expect(await change(customer, cancel)).toBe(204)
+  expect(await change(customer, slot)).toBe(204)
+})
+it('checks in once and retains the original discount through transfer, settlement and retry', async () => {
+  const t = await add(),
+    dest = await add(30000)
+  const email = crypto.randomUUID() + '@rackluno.test'
+  expect(
+    await change(owner, {
+      action: 'enroll',
+      email,
+      password: crypto.randomUUID(),
+      discountPercent: 10,
+      reason,
+    }),
+  ).toBe(204)
+  const customerId = (await schedule(owner)).customers.find(
+    (c) => c.email === email,
+  )!.userId
+  const scope = { businessId: local.businessId, branchId: local.id }
+  const startsAt = new Date(Date.now() - 7200000)
+  const booking = await db.reservation.create({
+    data: {
+      ...scope,
+      customerId,
+      tableId: t.id,
+      startsAt,
+      endsAt: new Date(Date.now() + 3600000),
+    },
+  })
+  const checkIn = { ...command(t, 'start'), reservationId: booking.id }
+  expect(await act(command(t, 'start'))).toBe(409)
+  expect(await act({ ...checkIn, discountPercent: 80 })).toBe(400)
+  expect(await act(checkIn, cashier)).toBe(204)
+  expect(await act(checkIn, cashier)).toBe(409)
+  expect(
+    await change(cashier, {
+      action: 'cancel',
+      reservationId: booking.id,
+      reason,
+    }),
+  ).toBe(409)
+  const started = await find(t.id)
+  expect(started.play?.discountPercent).toBe(10)
+  expect(
+    await change(owner, {
+      action: 'discount',
+      customerId,
+      discountPercent: 0,
+      reason,
+    }),
+  ).toBe(204)
+  expect(await act(transfer(started, dest))).toBe(204)
+  const sessionId = started.play!.id
+  await db.playSession.update({
+    where: { id: sessionId },
+    data: { startedAt: startsAt },
+  })
+  await db.playPause.create({
+    data: {
+      ...scope,
+      sessionId,
+      startedAt: new Date(startsAt.getTime() + 4500000),
+    },
+  })
+  expect(await act(command(await find(dest.id), 'stop'))).toBe(204)
+  const stopped = await find(dest.id)
+  expect(stopped.play?.fee).toBe(22500)
+  const url = path(local).replace('/floor', '/pos')
+  const post = (cmd: object) => send(url, owner.token, cmd)
+  expect((await post({ action: 'open', opening: 0 })).status).toBe(200)
+  const shiftId = register.parse(await (await send(url, owner.token)).json())
+    .shift!.id
+  const sale = {
+    action: 'checkout',
+    shiftId,
+    checkoutKey: crypto.randomUUID(),
+    sessionId,
+    tableId: dest.id,
+    version: stopped.version,
+    payments: [{ method: 'CASH', amount: 22500 }],
+  }
+  const first = posResult.parse(await (await post(sale)).json())
+  expect(first.receipt).toMatchObject({
+    fee: 22500,
+    total: 22500,
+    discount: 2500,
+    discountPercent: 10,
+  })
+  expect(posResult.parse(await (await post(sale)).json())).toEqual(first)
+  expect(await db.receipt.count({ where: { sessionId } })).toBe(1)
+  expect(
+    (await post({ action: 'close', shiftId, counted: 22500 })).status,
+  ).toBe(200)
+  expect(
+    await act({
+      ...command(await find(t.id), 'start'),
+      reservationId: booking.id,
+    }),
+  ).toBe(409)
 })

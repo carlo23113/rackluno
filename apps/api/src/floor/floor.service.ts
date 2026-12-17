@@ -35,7 +35,15 @@ export class FloorService {
         await authorize(tx, actor, scope)
         const rows = await tx.floorTable.findMany({
           where: scope,
-          include,
+          include: {
+            ...include,
+            reservations: {
+              where: { cancelledAt: null, endsAt: { gt: new Date() } },
+              orderBy: { startsAt: 'asc' },
+              take: 1,
+              select: { startsAt: true, endsAt: true },
+            },
+          },
           orderBy: { name: 'asc' },
         })
         const now = new Date()
@@ -43,7 +51,14 @@ export class FloorService {
           serverTime: now.getTime(),
           tables: rows.map((row) => {
             const play = row.sessions[0]
-            if (!play) return { ...row, play: null }
+            const next = row.reservations[0]
+            const reservation = next
+              ? {
+                  startsAt: next.startsAt.toISOString(),
+                  endsAt: next.endsAt.toISOString(),
+                }
+              : null
+            if (!play) return { ...row, reservation, play: null }
             const status = play.stoppedAt
               ? 'Awaiting settlement'
               : play.pauses.some((p) => !p.endedAt)
@@ -52,7 +67,9 @@ export class FloorService {
             const { activeMs, fee } = quote(play, now)
             return {
               ...row,
+              reservation,
               play: {
+                discountPercent: play.discountPercent,
                 id: play.id,
                 hourly: play.hourly,
                 status,
@@ -126,7 +143,19 @@ export class FloorService {
     const version = { increment: 1 }
     const now = new Date()
     if (cmd.action === 'configure') {
-      if (play && cmd.maintenance) throw new ConflictException()
+      if (
+        cmd.maintenance &&
+        (play ||
+          (await tx.reservation.findFirst({
+            where: {
+              ...scope,
+              tableId: table.id,
+              cancelledAt: null,
+              endsAt: { gt: now },
+            },
+          })))
+      )
+        throw new ConflictException()
       await tx.floorTable.update({
         where,
         data: { hourly: cmd.hourly, maintenance: cmd.maintenance, version },
@@ -135,18 +164,52 @@ export class FloorService {
     }
     if (table.maintenance) throw new ConflictException()
     await tx.floorTable.update({ where, data: { version } })
+    const held = (tableId: string) =>
+      tx.reservation.findFirst({
+        where: {
+          ...scope,
+          tableId,
+          cancelledAt: null,
+          startsAt: { lte: now },
+          endsAt: { gt: now },
+        },
+      })
     if (cmd.action === 'start') {
       if (play) throw new ConflictException()
-      return (
-        await tx.playSession.create({
-          data: {
-            ...scope,
-            tableId: table.id,
-            startedAt: now,
-            hourly: table.hourly,
-          },
+      const booking = await held(table.id)
+      if (
+        booking?.id !== cmd.reservationId ||
+        booking?.sessionId ||
+        (booking && cmd.customerId)
+      )
+        throw new ConflictException()
+      const customerId = booking?.customerId ?? cmd.customerId
+      const customer = customerId
+        ? await tx.membership.findFirst({
+            where: {
+              businessId: scope.businessId,
+              userId: customerId,
+              role: 'CUSTOMER',
+            },
+          })
+        : null
+      if (customerId && !customer) throw new NotFoundException()
+      const session = await tx.playSession.create({
+        data: {
+          ...scope,
+          tableId: table.id,
+          startedAt: now,
+          hourly: table.hourly,
+          customerId,
+          discountPercent: customer?.discountPercent ?? 0,
+        },
+      })
+      if (booking)
+        await tx.reservation.update({
+          where: { ...scope, id: booking.id },
+          data: { sessionId: session.id },
         })
-      ).id
+      return session.id
     }
     if (!play || play.id !== cmd.sessionId || play.stoppedAt)
       throw new ConflictException()
@@ -160,6 +223,7 @@ export class FloorService {
       if (!to) throw new NotFoundException()
       if (
         to.maintenance ||
+        (await held(to.id)) ||
         to.sessions.length ||
         to.version !== cmd.destinationVersion
       )

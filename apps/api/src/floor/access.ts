@@ -16,6 +16,7 @@ export async function authorize(
   })
   if (
     !member ||
+    member.role === 'CUSTOMER' ||
     !(await db.branch.findFirst({
       where: { id: branchId, ...branchScope(businessId, userId, member.role) },
     }))

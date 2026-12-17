@@ -2,7 +2,7 @@
 
 RackLuno helps billiard hall operators run multiple branches. A cashier can start a table, add drinks, pause play, transfer the players and settle one accurate bill. Owners can compare branches without exposing data to other businesses.
 
-Phases 1–5 cover sign-in, branch access, the live floor, hourly billing, cashier POS, stock, branch expenses and owner reports. See [progress and verification](docs/progress.md). Later milestones below describe planned work.
+Phases 1–6 cover sign-in, branch access, the live floor, hourly billing, cashier POS, stock, branch expenses, owner reports, bookings and customer memberships. See [progress and verification](docs/progress.md). Later milestones below describe planned work.
 
 ## Local development
 
@@ -51,6 +51,7 @@ Read `DEMO_PASSWORD` in the local root `.env` privately. Seed only a disposable 
 | cashier@rackluno.test | Corner Pocket | Cashier, Makati |
 | other@rackluno.test | Blue Chalk | Owner, all branches |
 | staff@rackluno.test | Blue Chalk | Staff, Cebu |
+| customer@rackluno.test | Corner Pocket | Own bookings at any branch, 10% off play initially |
 
 ### Live floor
 
@@ -101,6 +102,23 @@ The API reads one consistent PostgreSQL snapshot per `GET /businesses/:businessI
 - Estimated profit equals net sales less non-voided expenses by spending date and assumed product costs. Inventory tracks units without purchase prices. The default cost assumption is 0%. Choose a whole percentage up to 100 to estimate costs on product sales. Round half up to a centavo per receipt and reverse the same estimate on refund. Avoid counting purchases twice if already entered as expenses. Unrecorded costs are excluded.
 - Occupancy divides active table time by elapsed time across all current tables, including maintenance capacity. Opening hours and historical table availability are unavailable. Sessions contribute until stop or the report cutoff, excluding pauses, even when unpaid or refunded. Peak hours rank Manila clock hours by combined active table time.
 
+### Bookings and memberships
+
+For a Phase 5 demo database, run `pnpm run setup`, `pnpm migrate`, `pnpm seed` and restart with `pnpm dev`. The migration installs PostgreSQL's `btree_gist` extension, which must be available to the migration role. Existing accounts and play sessions receive a 0% discount. The development seed adds the customer above and preserves later changes.
+
+1. As owner, select **Bookings → Create customer account**. Use a new email address, a password of at least 16 characters, a whole percentage from 0 to 100 and a reason. **Change membership** updates a selected customer's discount business-wide. Set 0% to end the benefit. Rates remain in effect until changed.
+2. Sign in with a customer account. In **My bookings**, choose a branch and table and enter a future start and end in Manila time. Select **Reserve table**. Only your own current and upcoming bookings appear. **Cancel booking** requires a reason and releases the slot before check-in.
+3. Owners and assigned managers or cashiers can reserve on a customer's behalf. Use **Refresh bookings** to see changes from other users. During a reservation, select **Check in and start play**. For a customer without a reservation, select their account and table, then **Start member walk-in**. Starting directly from the floor is anonymous and receives no discount.
+4. Stop and settle through the usual register. The receipt shows the original table fee and the discount. Reports, payments, refunds and shift totals use the discounted amount.
+
+PostgreSQL prevents overlapping uncancelled reservations for the same table. Start is inclusive and end is exclusive, so consecutive bookings can meet at the same instant. An active reservation blocks unrelated starts and incoming transfers, and can be checked in once. A table with a current or upcoming booking cannot enter maintenance. The original table stays reserved through the booked end even if the group transfers or finishes early.
+
+Reservations do not start or stop billing automatically. An open session can run into a future slot. Watch the next reservation on the floor and transfer or settle the previous group before check-in. If a session overruns, check-in waits for the table to be free.
+
+The API takes the customer's current percentage at actual start, preserves it through pauses and transfers and calculates the active-time fee first. It then rounds the discount half up to a centavo and subtracts it once. No stacking, retroactive changes or discounts on products. With a 10% discount, ₱250 of play and ₱70 of drinks cost ₱295. A checkout retry returns the same receipt.
+
+GET and POST use `/businesses/:businessId/branches/:branchId/bookings`. The existing floor start command accepts a reservation ID for check-in or a customer ID for a walk-in. See `packages/shared/src/bookings.ts` and `packages/shared/src/index.ts`.
+
 ### Checks
 
 Keep the development servers running for integration and browser tests. The suites create branches, assignments, tables and sessions, including stopped sessions, orders, shifts, test sales, inventory movements and expenses. Use a dedicated seeded database and ensure the API and tests use the same environment. Never run them against production. The login rate limit is 15 attempts per minute per IP. Restart the test API or allow a minute between the integration and browser suites.
@@ -122,7 +140,7 @@ Use a pnpm workspace with Turborepo and strict TypeScript. Keep the NestJS backe
 
 | Location | Responsibility |
 | --- | --- |
-| apps/web | Nuxt 4, Vue 3 Composition API, Nuxt UI, Tailwind CSS and Pinia. Cashier floor, owner dashboard and later customer display |
+| apps/web | Nuxt 4, Vue 3 Composition API, Nuxt UI, Tailwind CSS and Pinia. Cashier floor, owner dashboard and customer reservations |
 | apps/api | NestJS REST endpoints, authorization, transactions and Socket.IO events |
 | packages/database | PostgreSQL, Prisma schema, migrations, client and development seed |
 | packages/shared | Zod request and response schemas and public types |
@@ -140,7 +158,7 @@ A business is a tenant. A business owns branches. Users gain access through memb
 | Super Admin | Platform administration with audited access |
 | Business Owner | All branches of their business |
 | Branch Manager | Operations and reports at assigned branches |
-| Cashier | Table sessions, orders, checkout and own shift |
+| Cashier | Table sessions, orders, checkout, own shift and branch bookings |
 | Staff | Orders and table assistance, no settlement |
 | Customer | Own reservations and membership |
 
@@ -164,4 +182,4 @@ Persist start, stop, pause intervals and the price snapshot. Derive live timers 
 
 Start with an open-time hourly rate prorated by active seconds. Use integer centavos and round half up once at the end. At ₱200/hour, 90 minutes elapsed with a 15-minute pause costs ₱250. Adding two ₱35 drinks gives ₱320. A ₱200 cash payment and ₱120 GCash payment settle it exactly.
 
-Before enabling per-minute rounding, packages, minimum charges, grace periods, happy hours, overtime or membership discounts, document rule precedence and test boundary examples. Keep unresolved policies disabled.
+Before enabling per-minute rounding, packages, minimum charges, grace periods, happy hours, overtime or additional discounts, document rule precedence and test boundary examples. Keep unresolved policies disabled.

@@ -1,7 +1,7 @@
 import { NotFoundException } from '@nestjs/common'
 import { type Prisma, type Role } from '@rackluno/database'
 import { receipt, register, tender } from '@rackluno/shared'
-import { quote } from '@rackluno/billing'
+import { quote, feeAt } from '@rackluno/billing'
 import type { Scope } from '../floor/access'
 
 type Tx = Prisma.TransactionClient
@@ -34,6 +34,8 @@ export async function readReceipt(
     issuedAt: row.issuedAt.toISOString(),
     refundedAt: row.refundedAt?.toISOString() ?? null,
     fee: Number(row.fee),
+    discountPercent: row.session.discountPercent,
+    discount: feeAt(row.session.hourly, activeMs) - Number(row.fee),
     total: Number(row.total),
     hourly: row.session.hourly,
     activeMs,

@@ -24,7 +24,11 @@ const duration = computed(() => {
     >
     <div class="ledger-row">
       <span>Play · {{ duration }} at {{ php(sale.hourly) }}/hr</span
-      ><span>{{ php(sale.fee) }}</span>
+      ><span>{{ php(sale.fee + sale.discount) }}</span>
+    </div>
+    <div v-if="sale.discountPercent" class="ledger-row">
+      <span>Member discount · {{ sale.discountPercent }}%</span
+      ><span>−{{ php(sale.discount) }}</span>
     </div>
     <div v-for="line in sale.items" :key="line.id" class="ledger-row">
       <span>{{ line.name }} · {{ line.quantity }} × {{ php(line.price) }}</span

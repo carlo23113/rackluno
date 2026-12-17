@@ -352,3 +352,68 @@ test('owner compares periods and sees a branch expense in estimated profit', asy
   await page.getByRole('button', { name: 'Back to floor' }).click()
   await expect(page.getByRole('heading', { name, exact: true })).toBeVisible()
 })
+
+test('owner enrolls a member who signs in, reserves and cancels on a tablet', async ({
+  page,
+  browser,
+}) => {
+  await signIn(page, 'owner')
+  await page.getByLabel('Switch branch').selectOption({ label: 'Makati' })
+  const tableName = 'Member ' + Date.now()
+  await page.getByRole('button', { name: 'Add table' }).click()
+  const modal = page.getByRole('dialog')
+  await modal.getByLabel('Table name').fill(tableName)
+  await modal.getByLabel('Reason', { exact: true }).fill('Reserved play')
+  await modal.getByRole('button', { name: 'Save table' }).click()
+  await expect(
+    page.locator('.table-tile').filter({ hasText: tableName }),
+  ).toBeVisible()
+  await page.getByRole('button', { name: 'Bookings', exact: true }).click()
+  await page.getByText('Create customer account', { exact: true }).click()
+  const login = 'guest' + Date.now()
+  const email = login + '@rackluno.test'
+  await page.getByLabel('Customer email').fill(email)
+  await page.getByLabel('New password').fill(process.env.DEMO_PASSWORD!)
+  await page.getByLabel('Initial discount').fill('15')
+  await page.getByLabel('Enrollment reason').fill('Member registration')
+  await page.getByRole('button', { name: 'Create account' }).click()
+  await expect(page.getByText('Customer account created.')).toBeVisible()
+  const guest = await browser.newPage({
+    viewport: { width: 768, height: 1024 },
+    hasTouch: true,
+  })
+  await signIn(guest, login)
+  await guest.getByLabel('Switch branch').selectOption({ label: 'Makati' })
+  await expect(guest.getByText('Membership · 15% off table play')).toBeVisible()
+  await expect(guest.getByRole('heading', { name: 'Live floor' })).toHaveCount(
+    0,
+  )
+  await guest.getByLabel('Booking table').selectOption({ label: tableName })
+  const day = new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10)
+  await guest.getByLabel('Start (Manila)').fill(day + 'T17:00')
+  await guest.getByLabel('End (Manila)').fill(day + 'T18:00')
+  await guest.getByRole('button', { name: 'Reserve table' }).tap()
+  await expect(guest.getByText('Table reserved.')).toBeVisible()
+  await page.getByRole('button', { name: 'Refresh bookings' }).click()
+  await expect(
+    page.locator('article').filter({ hasText: email }),
+  ).toContainText(tableName)
+  await guest.reload()
+  await guest.getByRole('button', { name: 'Cancel booking' }).tap()
+  await guest.getByLabel('Cancellation reason').fill('Schedule changed')
+  await guest.getByRole('button', { name: 'Confirm cancellation' }).tap()
+  await expect(guest.getByText('No reservations yet.')).toBeVisible()
+  await guest.close()
+  await page.getByRole('button', { name: 'Refresh bookings' }).click()
+  await expect(page.locator('article').filter({ hasText: email })).toHaveCount(
+    0,
+  )
+  await page
+    .getByRole('combobox', { name: 'Customer', exact: true })
+    .selectOption({ label: email })
+  await page.getByLabel('Booking table').selectOption({ label: tableName })
+  await page.getByRole('button', { name: 'Start member walk-in' }).click()
+  await expect(
+    page.locator('.table-tile').filter({ hasText: tableName }),
+  ).toContainText('15% off play')
+})

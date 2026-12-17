@@ -6,6 +6,7 @@ onMounted(() => {
   if (!access.user) void access.reload()
 })
 const reporting = ref(false)
+const bookings = ref(false)
 const canReport = computed(
   () =>
     (access.branches.length > 0 || (reporting.value && access.busy)) &&
@@ -15,6 +16,7 @@ watch(
   () => access.membership?.businessId,
   () => {
     reporting.value = false
+    bookings.value = false
   },
 )
 const name = ref('')
@@ -106,14 +108,39 @@ function choice(event: Event) {
             </select>
           </label>
           <p v-else>Ask your owner for branch access.</p>
+          <button
+            v-if="
+              access.selected &&
+              ['OWNER', 'MANAGER', 'CASHIER'].includes(
+                access.membership?.role ?? '',
+              )
+            "
+            @click="bookings = !bookings"
+          >
+            {{ bookings ? 'Return to floor' : 'Bookings' }}
+          </button>
         </section>
+        <BookingPanel
+          v-if="
+            access.selected &&
+            access.membership &&
+            (bookings || access.membership.role === 'CUSTOMER')
+          "
+          :key="access.selected.id"
+          :role="access.membership.role"
+          :branch="access.selected"
+          @started="bookings = false"
+        />
         <LiveFloor
-          v-if="access.selected && access.membership"
+          v-else-if="access.selected && access.membership"
           :key="access.selected.id"
           :branch="access.selected"
           :role="access.membership.role"
         />
-        <div v-if="access.membership?.role === 'OWNER'" class="cards">
+        <div
+          v-if="!bookings && access.membership?.role === 'OWNER'"
+          class="cards"
+        >
           <form @submit.prevent="create">
             <h2>Create a branch</h2>
             <label

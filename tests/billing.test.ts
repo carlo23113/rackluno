@@ -1,5 +1,5 @@
 import { it, expect } from 'vitest'
-import { feeAt, quote, balances, itemTotal } from '@rackluno/billing'
+import { memberFee, feeAt, quote, balances, itemTotal } from '@rackluno/billing'
 const at = (seconds: number) => new Date(Date.UTC(2026, 0, 1) + seconds * 1000)
 const timeline = {
   startedAt: at(0),
@@ -63,4 +63,14 @@ it('rejects duplicate, fractional, negative and unbalanced tenders', () => {
     ]),
   ).toBe(false)
   expect(balances(0, [])).toBe(true)
+})
+it('applies one half-up discount to active play and leaves products unchanged', () => {
+  const play = { ...timeline, discountPercent: 10 }
+  const stopped = quote(play, at(5400))
+  expect(stopped.fee).toBe(22500)
+  expect(stopped.fee + itemTotal([{ price: 3500, quantity: 2 }])).toBe(29500)
+  expect(memberFee(105, 10)).toBe(94)
+  expect(memberFee(105, 0)).toBe(105)
+  expect(memberFee(105, 100)).toBe(0)
+  expect(() => memberFee(105, 101)).toThrow()
 })

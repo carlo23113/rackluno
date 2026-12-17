@@ -48,6 +48,8 @@ export const receipt = z.object({
   branchName: z.string(),
   tableName: z.string(),
   fee: cents,
+  discountPercent: cents,
+  discount: cents,
   total: cents,
   hourly: cents,
   activeMs: cents,

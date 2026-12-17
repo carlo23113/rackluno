@@ -8,7 +8,7 @@ export const credentials = z.strictObject({
   password: z.string().min(1).max(256),
 })
 export const session = z.object({ accessToken: z.string() })
-export const role = z.enum(['OWNER', 'MANAGER', 'CASHIER', 'STAFF'])
+export const role = z.enum(['OWNER', 'MANAGER', 'CASHIER', 'STAFF', 'CUSTOMER'])
 export const branch = z.object({ id, name: z.string(), businessId: id })
 export const profile = z.object({
   email: z.email(),
@@ -47,7 +47,12 @@ export const floorCommand = z.discriminatedUnion('action', [
     hourly,
     maintenance: z.boolean(),
   }),
-  z.strictObject({ action: z.literal('start'), ...target }),
+  z.strictObject({
+    action: z.literal('start'),
+    ...target,
+    reservationId: id.optional(),
+    customerId: id.optional(),
+  }),
   z.strictObject({
     action: z.enum(['pause', 'resume', 'stop']),
     ...target,
@@ -66,6 +71,9 @@ export const floorTable = z.object({
   ...details,
   version,
   maintenance: z.boolean(),
+  reservation: z
+    .object({ startsAt: z.iso.datetime(), endsAt: z.iso.datetime() })
+    .nullable(),
   play: z
     .object({
       id,
@@ -74,6 +82,7 @@ export const floorTable = z.object({
       items: orderLine.array(),
       activeMs: z.int().nonnegative(),
       fee: z.int().nonnegative(),
+      discountPercent: z.int().min(0).max(100),
     })
     .nullable(),
 })
@@ -90,3 +99,4 @@ export type FloorTable = z.infer<typeof floorTable>
 export type FloorCommand = z.infer<typeof floorCommand>
 export * from './inventory'
 export * from './reports'
+export * from './bookings'

@@ -5,7 +5,7 @@ import {
   type FloorTable,
   type Branch,
 } from '@rackluno/shared'
-import { feeAt } from '@rackluno/billing'
+import { feeAt, memberFee } from '@rackluno/billing'
 import { useAccess, ApiError } from '../stores/access'
 
 export function useFloor(branch: Branch) {
@@ -19,6 +19,8 @@ export function useFloor(branch: Branch) {
   const saving = ref(false)
   const tick = ref(0)
   let anchor = 0
+  let serverTime = 0
+  const now = computed(() => serverTime + tick.value - anchor)
   let sequence = 0
   let disposed = false
   let denied = false
@@ -41,6 +43,7 @@ export function useFloor(branch: Branch) {
       if (disposed || current !== sequence) return
       // activeMs is calculated at serverTime. Estimate transit with half the round trip.
       const received = performance.now()
+      serverTime = snapshot.serverTime
       anchor = (received + before) / 2
       tick.value = received
       tables.value = snapshot.tables
@@ -62,7 +65,10 @@ export function useFloor(branch: Branch) {
     if (play.status !== 'Playing') return play
     const activeMs =
       play.activeMs + Math.max(0, Math.floor(tick.value - anchor))
-    return { activeMs, fee: feeAt(play.hourly, activeMs) }
+    return {
+      activeMs,
+      fee: memberFee(feeAt(play.hourly, activeMs), play.discountPercent),
+    }
   }
   async function retry() {
     if (!navigator.onLine || disposed) return
@@ -142,5 +148,5 @@ export function useFloor(branch: Branch) {
       saving.value = false
     }
   }
-  return { tables, display, loaded, live, error, saving, execute, retry }
+  return { now, tables, display, loaded, live, error, saving, execute, retry }
 }

@@ -15,9 +15,9 @@ const password = ref('')
     </section>
     <form @submit.prevent="access.login(email.trim(), password)">
       <div>
-        <p class="kicker">Staff access</p>
+        <p class="kicker">Account access</p>
         <h1>Sign in</h1>
-        <p>Use your work account to open a branch.</p>
+        <p>Use your staff or customer account.</p>
       </div>
       <label
         >Email address<input

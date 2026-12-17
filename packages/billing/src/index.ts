@@ -1,4 +1,5 @@
 export interface Timeline {
+  discountPercent?: number
   startedAt: Date
   stoppedAt: Date | null
   hourly: number
@@ -20,7 +21,10 @@ export function quote(play: Timeline, now: Date) {
   }
   if (end < cursor) throw new RangeError('Invalid clock')
   activeMs += end - cursor
-  return { activeMs, fee: feeAt(play.hourly, activeMs) }
+  return {
+    activeMs,
+    fee: memberFee(feeAt(play.hourly, activeMs), play.discountPercent),
+  }
 }
 
 export function feeAt(hourly: number, activeMs: number) {
@@ -36,5 +40,17 @@ export function feeAt(hourly: number, activeMs: number) {
   if (fee > BigInt(Number.MAX_SAFE_INTEGER))
     throw new RangeError('Fee too large')
   return Number(fee)
+}
+// Calculate the discount once on the prorated table charge, rounding half up.
+export function memberFee(gross: number, percent = 0) {
+  if (
+    !Number.isSafeInteger(gross) ||
+    gross < 0 ||
+    !Number.isInteger(percent) ||
+    percent < 0 ||
+    percent > 100
+  )
+    throw new RangeError('Invalid fee or discount')
+  return gross - Number((BigInt(gross) * BigInt(percent) + 50n) / 100n)
 }
 export * from './checkout'

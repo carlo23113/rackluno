@@ -41,14 +41,12 @@ export class BranchService {
   }
   async list(userId: string, businessId: string) {
     const role = await this.membership(this.db, userId, businessId)
-    return branch
-      .array()
-      .parse(
-        await this.db.branch.findMany({
-          where: branchScope(businessId, userId, role),
-          orderBy: { name: 'asc' },
-        }),
-      )
+    return branch.array().parse(
+      await this.db.branch.findMany({
+        where: branchScope(businessId, userId, role),
+        orderBy: { name: 'asc' },
+      }),
+    )
   }
   async read(userId: string, businessId: string, id: string) {
     const role = await this.membership(this.db, userId, businessId)
@@ -61,19 +59,17 @@ export class BranchService {
   async staff(userId: string, businessId: string) {
     await this.membership(this.db, userId, businessId, true)
     const rows = await this.db.membership.findMany({
-      where: { businessId, role: { not: 'OWNER' } },
+      where: { businessId, role: { notIn: ['OWNER', 'CUSTOMER'] } },
       include: { user: { select: { email: true } }, assignments: true },
       orderBy: { user: { email: 'asc' } },
     })
-    return staff
-      .array()
-      .parse(
-        rows.map((m) => ({
-          ...m,
-          email: m.user.email,
-          branchIds: m.assignments.map((a) => a.branchId),
-        })),
-      )
+    return staff.array().parse(
+      rows.map((m) => ({
+        ...m,
+        email: m.user.email,
+        branchIds: m.assignments.map((a) => a.branchId),
+      })),
+    )
   }
   async create(
     actorId: string,
@@ -115,7 +111,7 @@ export class BranchService {
     await this.db.$transaction(async (tx) => {
       await this.membership(tx, actorId, businessId, true)
       const target = await tx.membership.findFirst({
-        where: { businessId, userId, role: { not: 'OWNER' } },
+        where: { businessId, userId, role: { notIn: ['OWNER', 'CUSTOMER'] } },
       })
       if (
         !target ||
