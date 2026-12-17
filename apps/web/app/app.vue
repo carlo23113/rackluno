@@ -19,26 +19,59 @@ onUnmounted(() => {
 </script>
 <template>
   <UApp>
-    <header>
-      <AppLogo />
+    <header :class="{ guest: !access.user }">
+      <template v-if="access.user">
+        <AppLogo />
+        <h1>{{ access.membership?.name }}</h1>
+      </template>
       <div class="actions">
-        <UButton
-          color="neutral"
-          variant="ghost"
-          aria-label="Toggle theme"
-          :icon="mode.value === 'dark' ? 'i-lucide-sun' : 'i-lucide-moon'"
-          @click="mode.preference = mode.value === 'dark' ? 'light' : 'dark'"
-        />
         <button
           v-if="access.user"
+          class="icon-btn"
           :disabled="access.busy"
-          @click="access.logout"
+          title="Refresh permissions"
+          aria-label="Refresh permissions"
+          @click="access.reload()"
         >
-          Sign out
+          <UIcon name="i-lucide-refresh-cw" />
         </button>
+        <button
+          class="icon-btn"
+          aria-label="Toggle theme"
+          title="Toggle theme"
+          @click="mode.preference = mode.value === 'dark' ? 'light' : 'dark'"
+        >
+          <UIcon
+            :name="mode.value === 'dark' ? 'i-lucide-sun' : 'i-lucide-moon'"
+          />
+        </button>
+        <template v-if="access.user">
+          <div class="identity">
+            <span class="avatar" aria-hidden="true">{{
+              access.user.email.slice(0, 1).toUpperCase()
+            }}</span>
+            <div>
+              <strong>{{ access.user.email }}</strong
+              ><span class="role">{{
+                access.membership?.role.toLowerCase()
+              }}</span>
+            </div>
+          </div>
+          <button
+            class="icon-btn"
+            aria-label="Sign out"
+            title="Sign out"
+            :disabled="access.busy"
+            @click="access.logout"
+          >
+            <UIcon name="i-lucide-log-out" />
+          </button>
+        </template>
       </div>
     </header>
-    <p v-if="!online" role="alert">Offline · Waiting for connection</p>
+    <p v-if="!online" class="offline" role="alert">
+      Offline · Waiting for connection
+    </p>
     <NuxtPage />
   </UApp>
 </template>

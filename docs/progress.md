@@ -1,5 +1,23 @@
 # RackLuno progress
 
+## Interface refresh · 2026-12-17
+
+Refreshed the RackLuno wordmark, sign-in illustration, navigation, branch picker, table cards, booking forms, report layout and register dialogs. The live floor adds local status filters with branch-wide counts and search by table or category. The new artwork is inline SVG. The existing APIs, database schema and billing rules are unchanged. Phase 7 remains pending.
+
+Verified against isolated local servers on ports 3190 and 3191 with PostgreSQL 18 and installed Chrome. Used the existing six migrations and demo seed on disposable databases. The API was restarted between integration and browser suites.
+
+| Command | Outcome |
+| --- | --- |
+| `pnpm migrate`, `pnpm seed`, `pnpm lint`, `pnpm typecheck`, `pnpm build`, `git diff --check` | Passed |
+| `pnpm test` | 20 passed |
+| `node --env-file=.env apps/api/dist/main.js`, `node apps/web/.output/server/index.mjs` | Both built test servers started and stopped after the suites |
+| `pnpm test:integration` | 18 passed |
+| `PLAYWRIGHT_CHANNEL=chrome pnpm test:e2e` | 8 passed, including the new phone-width search, status filter, keyboard reset and password visibility checks |
+
+Inspected light and dark layouts in headless Chrome using viewport widths from 320 to 1360 pixels. Checked sign-in, the live floor, bookings, reports, the register and stock controls. Rechecked the narrow phone and tablet sign-in layouts after the final illustration adjustment. No applicable suite was skipped. Physical devices and other browser engines were not exercised.
+
+To try the changes, open Makati, search for **Premium**, choose **Available**, then clear the search and choose **All**. Use the header theme control to switch appearance.
+
 ## Phase 6 · Bookings and memberships · 2026-12-17
 
 Implemented and verified. The previous 41 tests passed on a separate Phase 5 baseline before implementation. Phase 7 remains pending.

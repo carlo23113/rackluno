@@ -373,13 +373,41 @@ const check = computed(() => result.value?.reconciliation)
 }
 .filters,
 .metrics {
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   align-items: end;
 }
+@media (min-width: 760px) {
+  .metrics {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  .filters {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+@media (min-width: 1210px) {
+  .filters {
+    grid-template-columns: minmax(0, 1.55fr) repeat(2, 1.18fr) 1fr 1fr auto;
+  }
+}
+@media (max-width: 540px) {
+  .filters {
+    grid-template-columns: 1fr;
+  }
+  .metrics {
+    gap: 0.65rem;
+  }
+  .metrics .panel {
+    padding: 0.85rem;
+  }
+  .metrics .panel strong {
+    font-size: 1.2rem;
+  }
+}
+
 .panel {
   background: var(--surface);
   border: 1px solid var(--edge);
-  border-radius: 1.2rem;
+  border-radius: var(--radius);
   padding: var(--gap);
   min-width: 0;
 }
@@ -391,7 +419,7 @@ const check = computed(() => result.value?.reconciliation)
 .reports :deep(h3),
 strong {
   font-size: 1.2rem;
-  font-weight: 750;
+  font-weight: 700;
   overflow-wrap: anywhere;
 }
 .metrics strong {

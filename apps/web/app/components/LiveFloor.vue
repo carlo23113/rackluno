@@ -58,6 +58,45 @@ function status(t: FloorTable) {
     ? 'Maintenance'
     : (t.play?.status ?? (held(t) ? 'Reserved' : 'Available'))
 }
+const query = ref('')
+const filter = ref('All')
+const filters = computed(() =>
+  [
+    'All',
+    'Available',
+    'Playing',
+    'Paused',
+    'Awaiting settlement',
+    'Reserved',
+    'Maintenance',
+  ]
+    .map((label) => ({
+      label,
+      count:
+        label === 'All'
+          ? tables.value.length
+          : tables.value.filter((t) => status(t) === label).length,
+    }))
+    .filter(
+      (f) =>
+        f.count ||
+        f.label === filter.value ||
+        ['All', 'Available', 'Playing'].includes(f.label),
+    ),
+)
+const filtered = computed(() =>
+  tables.value.filter(
+    (t) =>
+      (filter.value === 'All' || status(t) === filter.value) &&
+      [t.name, t.category].some((text) =>
+        text.toLowerCase().includes(query.value.trim().toLowerCase()),
+      ),
+  ),
+)
+function resetFilters() {
+  query.value = ''
+  filter.value = 'All'
+}
 function open(t?: FloorTable) {
   if (t?.play && props.role === 'STAFF') {
     bill(t.play.id)
@@ -128,32 +167,34 @@ async function submit(action: FloorCommand['action']) {
 </script>
 <template>
   <section class="floor" aria-label="Live floor">
-    <div class="floor-head">
+    <div class="floor-head floor-tools">
       <div>
         <h2>Live floor</h2>
-        <p role="status">
+        <p role="status" class="connection" :class="{ online: live }">
           {{ live ? 'Connected' : loaded ? 'Reconnecting…' : 'Connecting…' }} ·
           {{ available.length }} of {{ tables.length }} available
         </p>
       </div>
-      <button
-        v-if="role !== 'STAFF'"
-        class="primary"
-        :disabled="!live"
-        @click="registerPanel?.open()"
-      >
-        <UIcon name="i-lucide-receipt" /> Register
-      </button>
-      <InventoryPanel
-        v-if="manage"
-        :branch="branch"
-        :live="live"
-        :tables="tables"
-        @refresh="retry"
-      />
-      <button v-if="manage" :disabled="!live" @click="open()">
-        <UIcon name="i-lucide-plus" /> Add table
-      </button>
+      <div class="commands">
+        <button v-if="manage" :disabled="!live" @click="open()">
+          <UIcon name="i-lucide-plus" /> Add table
+        </button>
+        <InventoryPanel
+          v-if="manage"
+          :branch="branch"
+          :live="live"
+          :tables="tables"
+          @refresh="retry"
+        />
+        <button
+          v-if="role !== 'STAFF'"
+          class="primary"
+          :disabled="!live"
+          @click="registerPanel?.open()"
+        >
+          <UIcon name="i-lucide-receipt" /> Register
+        </button>
+      </div>
     </div>
     <p v-if="error" role="alert">{{ error }}</p>
     <button v-if="!live" @click="retry">Retry connection</button>
@@ -165,9 +206,33 @@ async function submit(action: FloorCommand['action']) {
           : 'Ask a manager to add tables.'
       }}
     </p>
+    <div v-if="tables.length" class="table-tools">
+      <div class="filters-row" role="group" aria-label="Table status">
+        <button
+          v-for="f in filters"
+          :key="f.label"
+          :aria-pressed="filter === f.label"
+          @click="filter = f.label"
+        >
+          {{ f.label }} <span>{{ f.count }}</span>
+        </button>
+      </div>
+      <div class="field search">
+        <UIcon name="i-lucide-search" /><input
+          v-model="query"
+          type="search"
+          aria-label="Search tables"
+          placeholder="Search tables"
+        />
+      </div>
+    </div>
+    <div class="empty" v-if="tables.length && !filtered.length">
+      <p>No tables match these filters.</p>
+      <button @click="resetFilters">Clear filters</button>
+    </div>
     <div class="table-grid">
       <button
-        v-for="t in tables"
+        v-for="t in filtered"
         :key="t.id"
         class="table-tile"
         :data-state="status(t)"
@@ -178,9 +243,15 @@ async function submit(action: FloorCommand['action']) {
           ><strong>{{ t.name }}</strong
           ><span class="state">{{ status(t) }}</span></span
         >
-        <span class="meta"
-          >{{ t.category }} · {{ php(t.play?.hourly ?? t.hourly) }} / hr</span
-        >
+        <span class="table-info">
+          <TableArt :playing="!!t.play" />
+          <span class="meta"
+            >{{ t.category
+            }}<strong
+              >{{ php(t.play?.hourly ?? t.hourly) }} <small>/ hr</small></strong
+            ></span
+          >
+        </span>
         <small v-if="t.reservation"
           >Reserved {{ localStamp(t.reservation.startsAt) }} –
           {{ localStamp(t.reservation.endsAt) }}</small
@@ -191,7 +262,7 @@ async function submit(action: FloorCommand['action']) {
         <small v-if="t.play?.items.length"
           >Orders · {{ php(itemTotal(t.play.items)) }}</small
         >
-        <span class="metrics"
+        <span class="table-metrics"
           ><span
             ><small>Active time</small>{{ elapsed(display(t).activeMs) }}</span
           ><span

@@ -3,42 +3,55 @@ import { useAccess } from '../stores/access'
 const access = useAccess()
 const email = ref('')
 const password = ref('')
+const visible = ref(false)
 </script>
 <template>
   <main class="login">
-    <section class="felt" aria-hidden="true">
-      <div class="line" />
-      <div class="ball eight"><span>8</span></div>
-      <div class="ball one"><span>1</span></div>
-      <div class="ball cue" />
-      <div class="caption">RackLuno &nbsp; / &nbsp; Billiards</div>
-    </section>
+    <div class="felt"><ClubArtwork /><AppLogo /></div>
     <form @submit.prevent="access.login(email.trim(), password)">
       <div>
-        <p class="kicker">Account access</p>
-        <h1>Sign in</h1>
-        <p>Use your staff or customer account.</p>
+        <h1>Welcome back</h1>
+        <p>Sign in to your RackLuno account.</p>
       </div>
-      <label
-        >Email address<input
-          v-model="email"
-          type="email"
-          autocomplete="username"
-          required
-          placeholder="you@example.com"
-      /></label>
-      <label
-        >Password<input
-          v-model="password"
-          type="password"
-          autocomplete="current-password"
-          required
-          maxlength="256"
-      /></label>
+      <div>
+        <label for="email">Email address</label>
+        <div class="field">
+          <UIcon name="i-lucide-mail" /><input
+            id="email"
+            v-model="email"
+            type="email"
+            autocomplete="username"
+            required
+            maxlength="254"
+            placeholder="you@example.com"
+          />
+        </div>
+      </div>
+      <div>
+        <label for="password">Password</label>
+        <div class="field">
+          <UIcon name="i-lucide-lock-keyhole" /><input
+            id="password"
+            v-model="password"
+            :type="visible ? 'text' : 'password'"
+            placeholder="Enter your password"
+            autocomplete="current-password"
+            required
+            maxlength="256"
+          />
+          <button
+            type="button"
+            :aria-label="visible ? 'Hide password' : 'Show password'"
+            @click="visible = !visible"
+          >
+            <UIcon :name="visible ? 'i-lucide-eye-off' : 'i-lucide-eye'" />
+          </button>
+        </div>
+      </div>
       <p v-if="access.error" role="alert">{{ access.error }}</p>
       <button class="primary" :disabled="access.busy">
-        {{ access.busy ? 'Signing in…' : 'Sign in' }}
-        <UIcon name="i-lucide-arrow-right" />
+        {{ access.busy ? 'Signing in…' : 'Sign in'
+        }}<UIcon name="i-lucide-arrow-right" />
       </button>
     </form>
   </main>

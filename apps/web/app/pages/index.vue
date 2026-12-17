@@ -5,18 +5,19 @@ const access = useAccess()
 onMounted(() => {
   if (!access.user) void access.reload()
 })
-const reporting = ref(false)
-const bookings = ref(false)
-const canReport = computed(
-  () =>
-    (access.branches.length > 0 || (reporting.value && access.busy)) &&
-    ['OWNER', 'MANAGER'].includes(access.membership?.role ?? ''),
+const view = ref<'floor' | 'bookings' | 'reports'>('floor')
+const role = computed(() => access.membership?.role)
+const customer = computed(() => role.value === 'CUSTOMER')
+const canBook = computed(() =>
+  ['OWNER', 'MANAGER', 'CASHIER'].includes(role.value ?? ''),
+)
+const canReport = computed(() =>
+  ['OWNER', 'MANAGER'].includes(role.value ?? ''),
 )
 watch(
-  () => access.membership?.businessId,
+  () => [access.membership?.businessId, role.value].join('/'),
   () => {
-    reporting.value = false
-    bookings.value = false
+    view.value = 'floor'
   },
 )
 const name = ref('')
@@ -46,24 +47,6 @@ function choice(event: Event) {
 </script>
 <template>
   <main class="home" :aria-busy="access.busy">
-    <div class="toolbar">
-      <div>
-        <p class="kicker">Branch home</p>
-        <h1>{{ access.membership?.name }}</h1>
-        <p>{{ access.user?.email }}</p>
-      </div>
-      <button
-        v-if="canReport"
-        :disabled="access.busy"
-        class="primary"
-        @click="reporting = !reporting"
-      >
-        {{ reporting ? 'Back to floor' : 'Reports' }}
-      </button>
-      <button :disabled="access.busy" @click="access.reload()">
-        <UIcon name="i-lucide-refresh-cw" /> Refresh permissions
-      </button>
-    </div>
     <p v-if="access.error" role="alert">{{ access.error }}</p>
     <p role="status">{{ access.busy ? 'Loading…' : access.notice }}</p>
     <fieldset v-if="access.user" :disabled="access.busy">
@@ -82,23 +65,14 @@ function choice(event: Event) {
           </option>
         </select>
       </label>
-      <LazyOwnerReports
-        v-if="reporting && canReport && access.membership"
-        :key="access.membership.businessId"
-        :business-id="access.membership.businessId"
-      />
-      <template v-else>
-        <section class="current">
-          <div>
-            <p class="kicker">Selected branch</p>
-            <h2>{{ access.selected?.name ?? 'No branch assigned' }}</h2>
-            <span v-if="access.membership" class="role">{{
-              access.membership.role.toLowerCase()
-            }}</span>
-          </div>
-          <label v-if="access.branches.length"
-            >Switch branch
+      <div class="workspace">
+        <section v-if="view !== 'reports'" class="branch-switch">
+          <UIcon name="i-lucide-map-pin" />
+          <h2>{{ access.selected?.name ?? 'No branch assigned' }}</h2>
+          <template v-if="access.branches.length">
+            <UIcon name="i-lucide-chevron-down" />
             <select
+              aria-label="Switch branch"
               :value="access.selected?.id"
               @change="access.select(choice($event))"
             >
@@ -106,30 +80,52 @@ function choice(event: Event) {
                 {{ b.name }}
               </option>
             </select>
-          </label>
-          <p v-else>Ask your owner for branch access.</p>
-          <button
-            v-if="
-              access.selected &&
-              ['OWNER', 'MANAGER', 'CASHIER'].includes(
-                access.membership?.role ?? '',
-              )
-            "
-            @click="bookings = !bookings"
-          >
-            {{ bookings ? 'Return to floor' : 'Bookings' }}
-          </button>
+          </template>
         </section>
+        <nav v-if="!customer && access.branches.length" aria-label="Workspace">
+          <button
+            :aria-current="view === 'floor' ? 'page' : undefined"
+            @click="view = 'floor'"
+          >
+            <UIcon name="i-lucide-layout-grid" />{{
+              view === 'reports' ? 'Back to floor' : 'Floor'
+            }}
+          </button>
+          <button
+            v-if="canBook"
+            :aria-current="view === 'bookings' ? 'page' : undefined"
+            @click="view = 'bookings'"
+          >
+            <UIcon name="i-lucide-calendar-days" />Bookings
+          </button>
+          <button
+            v-if="canReport"
+            :aria-current="view === 'reports' ? 'page' : undefined"
+            @click="view = 'reports'"
+          >
+            <UIcon name="i-lucide-chart-no-axes-combined" />Reports
+          </button>
+        </nav>
+      </div>
+      <p v-if="!access.branches.length && !access.busy">
+        Ask your owner for branch access.
+      </p>
+      <LazyOwnerReports
+        v-if="view === 'reports' && canReport && access.membership"
+        :key="access.membership.businessId"
+        :business-id="access.membership.businessId"
+      />
+      <template v-else>
         <BookingPanel
           v-if="
             access.selected &&
             access.membership &&
-            (bookings || access.membership.role === 'CUSTOMER')
+            ((view === 'bookings' && canBook) || customer)
           "
           :key="access.selected.id"
           :role="access.membership.role"
           :branch="access.selected"
-          @started="bookings = false"
+          @started="view = 'floor'"
         />
         <LiveFloor
           v-else-if="access.selected && access.membership"
@@ -138,11 +134,11 @@ function choice(event: Event) {
           :role="access.membership.role"
         />
         <div
-          v-if="!bookings && access.membership?.role === 'OWNER'"
-          class="cards"
+          v-if="view === 'floor' && access.membership?.role === 'OWNER'"
+          class="cards admin"
         >
           <form @submit.prevent="create">
-            <h2>Create a branch</h2>
+            <h2><UIcon name="i-lucide-store" />Create a branch</h2>
             <label
               >Branch name<input v-model.trim="name" required maxlength="80"
             /></label>
@@ -157,7 +153,9 @@ function choice(event: Event) {
             </button>
           </form>
           <form v-if="access.selected" @submit.prevent="assign">
-            <h2>Staff at {{ access.selected.name }}</h2>
+            <h2>
+              <UIcon name="i-lucide-users" />Staff at {{ access.selected.name }}
+            </h2>
             <template v-if="available.length">
               <label
                 >Staff member<select v-model="employee" required>

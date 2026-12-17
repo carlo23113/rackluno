@@ -79,7 +79,9 @@ function checkout() {
 </script>
 <template>
   <div class="pos-stack">
-    <strong>{{ play.status }}</strong>
+    <strong class="bill-status"
+      ><UIcon name="i-lucide-clock-3" />{{ play.status }}</strong
+    >
     <p v-if="shortage" role="alert">
       Insufficient stock for {{ shortage }}. Ask a manager to restock or void
       the affected lines.
@@ -195,7 +197,7 @@ function checkout() {
             />
           </label>
         </div>
-        <p role="status">
+        <p class="balance" role="status">
           {{
             Number.isFinite(remaining)
               ? 'Remaining ' + php(remaining)

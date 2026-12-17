@@ -4,7 +4,9 @@ async function signIn(page: Page, name: string) {
   await page.goto('/')
   await expect(page).toHaveURL(/sign-in/)
   await page.getByLabel('Email address').fill(name + '@rackluno.test')
-  await page.getByLabel('Password').fill(process.env.DEMO_PASSWORD!)
+  await page
+    .getByLabel('Password', { exact: true })
+    .fill(process.env.DEMO_PASSWORD!)
   await page.getByRole('button', { name: 'Sign in' }).click()
   await expect(
     page.getByRole('heading', { name: 'Corner Pocket' }),
@@ -416,4 +418,42 @@ test('owner enrolls a member who signs in, reserves and cancels on a tablet', as
   await expect(
     page.locator('.table-tile').filter({ hasText: tableName }),
   ).toContainText('15% off play')
+})
+
+test('mobile floor filters, keyboard reset and password visibility', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto('/')
+  await page.getByRole('button', { name: 'Show password' }).click()
+  await expect(page.getByLabel('Password', { exact: true })).toHaveAttribute(
+    'type',
+    'text',
+  )
+  await page.getByRole('button', { name: 'Hide password' }).click()
+  await expect(page.getByLabel('Password', { exact: true })).toHaveAttribute(
+    'type',
+    'password',
+  )
+  await signIn(page, 'cashier')
+  await page.getByLabel('Switch branch').selectOption({ label: 'Makati' })
+  await expect(page.getByText(/^Connected/)).toBeVisible()
+  const search = page.getByRole('searchbox', { name: 'Search tables' })
+  await search.fill('premium')
+  const tiles = page.locator('.table-tile')
+  await expect(tiles.first()).toContainText('Premium')
+  await expect(tiles.filter({ hasText: 'Standard' })).toHaveCount(0)
+  await page.getByRole('button', { name: /^Available \d/ }).click()
+  await expect(
+    page.locator('.table-tile:not([data-state="Available"])'),
+  ).toHaveCount(0)
+  await search.fill('No such table')
+  await page.getByRole('button', { name: 'Clear filters' }).press('Enter')
+  await expect(search).toHaveValue('')
+  await expect(tiles.filter({ hasText: 'Standard' }).first()).toBeVisible()
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  ).toBe(true)
 })

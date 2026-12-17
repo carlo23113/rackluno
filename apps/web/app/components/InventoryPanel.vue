@@ -173,10 +173,10 @@ async function save(cmd: InventoryCommand) {
     <fieldset v-if="data" :disabled="busy || !live">
       <div class="tenders">
         <button :aria-pressed="tab === 'stock'" @click="tab = 'stock'">
-          Stock
+          <UIcon name="i-lucide-package" /> Stock
         </button>
         <button :aria-pressed="tab === 'expenses'" @click="tab = 'expenses'">
-          Expenses
+          <UIcon name="i-lucide-receipt-text" /> Expenses
         </button>
       </div>
       <template v-if="tab === 'stock'">
@@ -195,6 +195,7 @@ async function save(cmd: InventoryCommand) {
             v-for="item in data.items"
             :key="item.id"
             class="stock-item"
+            :class="{ depleted: !item.onHand }"
             :aria-pressed="item.id === itemId"
             @click="select(item.id)"
           >

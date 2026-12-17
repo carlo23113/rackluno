@@ -166,7 +166,9 @@ function play(id: string, reservationId?: string) {
   <section class="bookings">
     <div class="floor-head">
       <h2>{{ self ? 'My bookings' : 'Bookings and memberships' }}</h2>
-      <button :disabled="busy" @click="refresh">Refresh bookings</button>
+      <button :disabled="busy" @click="refresh">
+        <UIcon name="i-lucide-refresh-cw" />Refresh bookings
+      </button>
     </div>
     <p role="status">{{ busy ? 'Working…' : notice }}</p>
     <p v-if="error" role="alert">{{ error }}</p>
@@ -281,7 +283,7 @@ function play(id: string, reservationId?: string) {
         </details>
       </div>
       <form class="box" @submit.prevent="reserve">
-        <h3>Reserve a table</h3>
+        <h3><UIcon name="i-lucide-calendar-plus" /> Reserve a table</h3>
         <p v-if="!data.tables.length">No tables at this branch yet.</p>
         <template v-else>
           <label
@@ -395,7 +397,7 @@ function play(id: string, reservationId?: string) {
   padding: var(--gap);
   background: var(--surface);
   border: 1px solid var(--edge);
-  border-radius: 1.2rem;
+  border-radius: var(--radius);
   overflow-wrap: anywhere;
 }
 details.box {

@@ -53,6 +53,12 @@ Read `DEMO_PASSWORD` in the local root `.env` privately. Seed only a disposable 
 | staff@rackluno.test | Blue Chalk | Staff, Cebu |
 | customer@rackluno.test | Corner Pocket | Own bookings at any branch, 10% off play initially |
 
+### Navigation and table search
+
+Select the branch name beside the map pin to switch branches. The navigation shows **Floor**, **Bookings** and **Reports** according to your role. Customer accounts open **My bookings**. Use the header controls to refresh permissions, switch the light or dark theme, or sign out.
+
+On the floor, select a status to filter tables, or search by name or category. Status counts cover the entire branch. Search and status filters work together. If no tables match, choose **Clear filters**. Changing a filter leaves running sessions untouched.
+
 ### Live floor
 
 For an existing Phase 1–3 development database, run `pnpm run setup`, `pnpm migrate` and `pnpm seed` before restarting both apps. The seed adds six tables and four menu items to each demo branch. Standard tables start at ₱200 per hour and premium tables at ₱300. Existing settings are preserved. New branches start empty.
