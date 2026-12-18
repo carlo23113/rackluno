@@ -153,6 +153,7 @@ async function assign() {
             <UIcon name="i-lucide-x" />
           </button>
         </div>
+        <p v-if="access.error" role="alert">{{ access.error }}</p>
         <label>Branch name<input v-model.trim="name" required maxlength="80" /></label>
         <label
           >Creation reason<input

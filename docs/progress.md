@@ -1,5 +1,11 @@
 # RackLuno progress
 
+## Branch creation dialog · 2026-12-18
+
+Moved the owner’s branch creation form into a modal on `/branches`. The directory remains visible until the owner selects **Create branch**. Escape and the close button cancel the form. Reopening clears a cancelled draft. A successful submission selects the new branch and closes the dialog. A duplicate name error appears within the dialog. No database migration was needed.
+
+Verified on a fresh disposable PostgreSQL database. `pnpm generate`, `pnpm migrate`, `pnpm seed`, `pnpm lint`, `pnpm typecheck` and `pnpm build` passed. `pnpm test` passed 25 tests, `pnpm test:integration` passed 22 tests, and `pnpm test:e2e` passed 11 Chrome journeys. The browser journey covers Escape cancellation, a cleared draft on reopening, successful creation, duplicate name feedback and the close button. `git diff --check` passed. No checks were skipped.
+
 ## Branches page · 2026-12-17
 
 Moved branch creation and staff assignments off the live floor to the owner-only [Branches page](../README.md#branches) at `/branches`. Owners can search the directory, see staff counts, inspect assignments and grant access with a reason. The selected branch is shared with other tools. Existing API authorization and audit rules remain in effect. No migration or deployment was needed. Phase 7 remains pending.
