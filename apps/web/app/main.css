@@ -81,8 +81,7 @@ nav,
 .floor-head,
 .tile-head,
 .table-info,
-.table-metrics,
-.admin h2 {
+.table-metrics {
   display: flex;
   align-items: center;
   gap: 0.65rem;
@@ -426,17 +425,6 @@ nav button:enabled:hover {
   align-items: start;
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
-.admin {
-  padding-top: 1.75rem;
-  border-top: 1px solid var(--edge);
-}
-.admin h2 {
-  font-size: 1.16rem;
-}
-.admin h2 .iconify {
-  color: var(--accent);
-}
-.admin form,
 .table-tile,
 .reports > .panel,
 .bookings .box,
@@ -1016,5 +1004,27 @@ dialog .floor-head {
   .workspace nav:has(button:nth-child(6)) {
     display: grid;
     grid-template-columns: 1fr 1.5fr 1fr;
+  }
+}
+
+@media (max-width: 1140px) {
+  .workspace nav:has(button:nth-child(7)) {
+    gap: 0.4rem;
+    justify-content: space-between;
+  }
+}
+@media (max-width: 850px) {
+  .workspace nav:has(button:nth-child(7)) .iconify {
+    display: none;
+  }
+}
+@media (max-width: 680px) {
+  .workspace nav:has(button:nth-child(7)) {
+    display: grid;
+    gap: 0.2rem;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  .workspace nav:has(button:nth-child(7)) button:nth-child(5) {
+    grid-column: span 2;
   }
 }

@@ -55,9 +55,17 @@ Read `DEMO_PASSWORD` in the local root `.env` privately. Seed only a disposable 
 
 ### Navigation and table search
 
-Select the branch name beside the map pin to switch branches. The navigation shows **Floor**, **Calendar**, **Bookings** and **Reports** according to your role. Customer accounts open **My bookings**. Use the header controls to refresh permissions, switch the light or dark theme, or sign out.
+Select the branch name beside the map pin to switch branches. The navigation shows **Floor**, **POS**, **Calendar**, **Bookings**, **Stock & expenses**, **Reports** and **Branches** according to your role. Customer accounts open **My bookings**. Use the header controls to refresh permissions, switch the light or dark theme, or sign out.
 
 On the floor, select a status to filter tables, or search by name or category. Status counts cover the entire branch. Search and status filters work together. If no tables match, choose **Clear filters**. Changing a filter leaves running sessions untouched.
+
+### Branches
+
+Owners can open [Branches](http://localhost:3000/branches) from the main navigation. Search by name and select a location to see assigned staff and their roles. The selection also applies to the floor, POS and other branch tools. The directory counts explicitly assigned staff. Owners already have access to all locations in their business.
+
+- To create a location, select **Create branch** to open the dialog, enter a **Branch name** and **Creation reason**, then submit. Escape or **Close create branch** cancels the draft. The new branch becomes the selected location. Open **Floor** to add tables.
+- To grant access, select the branch, choose an existing **Staff member**, enter the **Assignment reason** and select **Grant access**. The employee can use **Refresh permissions** to see the new location. This preserves their current role.
+- Use **Refresh branches** to reload the directory and assignments. Switching branches clears unfinished assignment details.
 
 ### Live floor
 

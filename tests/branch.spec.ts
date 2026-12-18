@@ -35,10 +35,25 @@ test('owner assigns cashier who refreshes permissions on a tablet', async ({
   })
   await signIn(cashier, 'cashier')
   await signIn(page, 'owner')
+  await expect(page.getByLabel('Branch name')).toHaveCount(0)
   const name = 'Branch ' + Date.now()
-  await page.getByLabel('Branch name').fill(name)
-  await page.getByLabel('Creation reason').fill('Expansion')
-  await page.getByRole('button', { name: 'Create branch' }).click()
+  await page.getByRole('button', { name: 'Branches', exact: true }).click()
+  await expect(page).toHaveURL(/\/branches$/)
+  await page.getByLabel('Find a branch').fill('Pasig')
+  await page.getByRole('button', { name: /Pasig .*staff/ }).click()
+  await expect(
+    page.getByRole('heading', { name: 'Staff at Pasig' }),
+  ).toBeVisible()
+  await page.getByRole('button', { name: 'Create branch', exact: true }).click()
+  const creation = page.getByRole('dialog', { name: 'Create a branch' })
+  await creation.getByLabel('Branch name').fill('Cancelled draft')
+  await page.keyboard.press('Escape')
+  await expect(creation).not.toBeVisible()
+  await page.getByRole('button', { name: 'Create branch', exact: true }).click()
+  await expect(creation.getByLabel('Branch name')).toHaveValue('')
+  await creation.getByLabel('Branch name').fill(name)
+  await creation.getByLabel('Creation reason').fill('Expansion')
+  await page.getByRole('dialog', { name: 'Create a branch' }).getByRole('button', { name: 'Create branch' }).click()
   await expect(page.getByText('Branch created.')).toBeVisible()
   await page
     .getByLabel('Staff member')
@@ -46,6 +61,19 @@ test('owner assigns cashier who refreshes permissions on a tablet', async ({
   await page.getByLabel('Assignment reason').fill('New shift')
   await page.getByRole('button', { name: 'Grant access' }).click()
   await expect(page.getByText('Branch access granted.')).toBeVisible()
+  await page.reload()
+  await expect(
+    page.getByRole('heading', { name: 'Staff at ' + name }),
+  ).toBeVisible()
+  await expect(
+    page.getByRole('listitem').filter({ hasText: 'cashier@rackluno.test' }),
+  ).toBeVisible()
+  await page.setViewportSize({ width: 390, height: 844 })
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  ).toBe(true)
   await cashier.getByRole('button', { name: 'Refresh permissions' }).tap()
   await cashier.getByLabel('Switch branch').selectOption({ label: name })
   await expect(
@@ -56,6 +84,12 @@ test('owner assigns cashier who refreshes permissions on a tablet', async ({
   await expect(
     cashier.getByRole('button', { name: 'Stock & expenses' }),
   ).toHaveCount(0)
+  await expect(
+    cashier.getByRole('button', { name: 'Branches', exact: true }),
+  ).toHaveCount(0)
+  await cashier.goto('/branches')
+  await expect(cashier).toHaveURL(/\/$/)
+  await expect(cashier.getByLabel('Branch name')).toHaveCount(0)
   await cashier.goto('/inventory')
   await expect(cashier).toHaveURL(/\/$/)
   await expect(
@@ -145,10 +179,13 @@ test('record, print and refund a split sale, then reconcile the drawer', async (
 }) => {
   test.setTimeout(60000)
   await signIn(page, 'owner')
+  await page.getByRole('button', { name: 'Branches', exact: true }).click()
+  await page.getByRole('button', { name: 'Create branch', exact: true }).click()
   await page.getByLabel('Branch name').fill('Register ' + Date.now())
   await page.getByLabel('Creation reason').fill('Register test')
-  await page.getByRole('button', { name: 'Create branch' }).click()
+  await page.getByRole('dialog', { name: 'Create a branch' }).getByRole('button', { name: 'Create branch' }).click()
   await expect(page.getByText('Branch created.')).toBeVisible()
+  await page.getByRole('button', { name: 'Floor', exact: true }).click()
   const modal = page.getByRole('dialog')
   const click = (name: string) =>
     modal.getByRole('button', { name, exact: true }).click()
@@ -319,9 +356,11 @@ test('owner compares periods and sees a branch expense in estimated profit', asy
   await page.setViewportSize({ width: 768, height: 1024 })
   await signIn(page, 'owner')
   const name = 'Reports ' + Date.now()
+  await page.getByRole('button', { name: 'Branches', exact: true }).click()
+  await page.getByRole('button', { name: 'Create branch', exact: true }).click()
   await page.getByLabel('Branch name').fill(name)
   await page.getByLabel('Creation reason').fill('New location')
-  await page.getByRole('button', { name: 'Create branch' }).click()
+  await page.getByRole('dialog', { name: 'Create a branch' }).getByRole('button', { name: 'Create branch' }).click()
   await expect(page.getByText('Branch created.')).toBeVisible()
   await page.getByRole('button', { name: 'Stock & expenses' }).click()
   const panel = page.getByRole('region', { name: 'Stock & expenses' })

@@ -1,5 +1,21 @@
 # RackLuno progress
 
+## Branches page · 2026-12-17
+
+Moved branch creation and staff assignments off the live floor to the owner-only [Branches page](../README.md#branches) at `/branches`. Owners can search the directory, see staff counts, inspect assignments and grant access with a reason. The selected branch is shared with other tools. Existing API authorization and audit rules remain in effect. No migration or deployment was needed. Phase 7 remains pending.
+
+Checked the directory in Chrome at 1360×900, 768×1024 and 390×844. Long names now wrap within each row. A separate browser check simulated an empty branch list and confirmed the first-branch form was enabled without submitting it. The ordinary creation and assignment journey used a fresh PostgreSQL database with isolated production builds on ports 3290 and 3291.
+
+| Command | Outcome |
+| --- | --- |
+| `pnpm generate`, `pnpm migrate`, `pnpm seed` | Passed against the disposable database |
+| `pnpm lint`, `pnpm typecheck`, `pnpm build`, `git diff --check` | Passed |
+| `pnpm test` | 25 passed |
+| `pnpm test:integration` | 22 passed |
+| `pnpm test:e2e` | 11 passed, including branch search, creation, access grants, selected branch after reload and cashier redirect |
+
+No skipped checks. Playwright emitted a terminal color warning.
+
 ## Stock & expenses page · 2026-12-17
 
 Moved [Stock & expenses](../README.md#stock-and-expenses) from the floor dialog into the main navigation for owners and assigned managers. Stock opens at `/inventory` and Expenses at `/inventory?tab=expenses`. The page pairs controls with branch history, stacks them on small screens and remembers the tab on reload. Switching branches resets unsaved inputs. Existing API permissions, live updates and transaction rules remain in use. No new migration or deployment. Phase 7 remains pending.
