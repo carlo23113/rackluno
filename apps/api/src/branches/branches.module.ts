@@ -10,7 +10,7 @@ import {
   Post,
   UseGuards,
 } from '@nestjs/common'
-import { assignment, createBranch } from '@rackluno/shared'
+import { assignment, createBranch, createEmployee } from '@rackluno/shared'
 import { Actor, AuthModule, SessionGuard } from '../auth/auth.module'
 import { parse } from '../validation'
 import { BranchService } from './branches.service'
@@ -38,9 +38,25 @@ class BranchController {
   ) {
     return this.service.read(actor, business, branch)
   }
+  @Get('businesses/:businessId/users')
+  users(@Actor() actor: string, @Business() business: string) {
+    return this.service.directory(actor, business)
+  }
+  @Post('businesses/:businessId/users')
+  createEmployee(
+    @Actor() actor: string,
+    @Business() business: string,
+    @Body() body: unknown,
+  ) {
+    return this.service.createEmployee(
+      actor,
+      business,
+      parse(createEmployee, body),
+    )
+  }
   @Get('businesses/:businessId/staff')
   staff(@Actor() actor: string, @Business() business: string) {
-    return this.service.staff(actor, business)
+    return this.service.directory(actor, business, true)
   }
   @Post('businesses/:businessId/branches')
   create(

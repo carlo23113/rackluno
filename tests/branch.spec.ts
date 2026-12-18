@@ -53,13 +53,18 @@ test('owner assigns cashier who refreshes permissions on a tablet', async ({
   await expect(creation.getByLabel('Branch name')).toHaveValue('')
   await creation.getByLabel('Branch name').fill(name)
   await creation.getByLabel('Creation reason').fill('Expansion')
-  await page.getByRole('dialog', { name: 'Create a branch' }).getByRole('button', { name: 'Create branch', exact: true }).click()
+  await page
+    .getByRole('dialog', { name: 'Create a branch' })
+    .getByRole('button', { name: 'Create branch', exact: true })
+    .click()
   await expect(page.getByText('Branch created.')).toBeVisible()
   await expect(creation).not.toBeVisible()
   await page.getByRole('button', { name: 'Create branch', exact: true }).click()
   await creation.getByLabel('Branch name').fill(name)
   await creation.getByLabel('Creation reason').fill('Duplicate check')
-  await creation.getByRole('button', { name: 'Create branch', exact: true }).click()
+  await creation
+    .getByRole('button', { name: 'Create branch', exact: true })
+    .click()
   await expect(creation.getByRole('alert')).toContainText(
     'A branch with that name already exists.',
   )
@@ -95,6 +100,11 @@ test('owner assigns cashier who refreshes permissions on a tablet', async ({
   ).toHaveCount(0)
   await expect(
     cashier.getByRole('button', { name: 'Branches', exact: true }),
+  ).toHaveCount(0)
+  await cashier.goto('/users')
+  await expect(cashier).toHaveURL(/\/$/)
+  await expect(
+    cashier.getByRole('button', { name: 'Users', exact: true }),
   ).toHaveCount(0)
   await cashier.goto('/branches')
   await expect(cashier).toHaveURL(/\/$/)
@@ -192,7 +202,10 @@ test('record, print and refund a split sale, then reconcile the drawer', async (
   await page.getByRole('button', { name: 'Create branch', exact: true }).click()
   await page.getByLabel('Branch name').fill('Register ' + Date.now())
   await page.getByLabel('Creation reason').fill('Register test')
-  await page.getByRole('dialog', { name: 'Create a branch' }).getByRole('button', { name: 'Create branch', exact: true }).click()
+  await page
+    .getByRole('dialog', { name: 'Create a branch' })
+    .getByRole('button', { name: 'Create branch', exact: true })
+    .click()
   await expect(page.getByText('Branch created.')).toBeVisible()
   await page.getByRole('button', { name: 'Floor', exact: true }).click()
   const modal = page.getByRole('dialog')
@@ -369,7 +382,10 @@ test('owner compares periods and sees a branch expense in estimated profit', asy
   await page.getByRole('button', { name: 'Create branch', exact: true }).click()
   await page.getByLabel('Branch name').fill(name)
   await page.getByLabel('Creation reason').fill('New location')
-  await page.getByRole('dialog', { name: 'Create a branch' }).getByRole('button', { name: 'Create branch', exact: true }).click()
+  await page
+    .getByRole('dialog', { name: 'Create a branch' })
+    .getByRole('button', { name: 'Create branch', exact: true })
+    .click()
   await expect(page.getByText('Branch created.')).toBeVisible()
   await page.getByRole('button', { name: 'Stock & expenses' }).click()
   const panel = page.getByRole('region', { name: 'Stock & expenses' })
@@ -440,16 +456,34 @@ test('owner enrolls a member who signs in, reserves and cancels on a tablet', as
   await expect(
     page.locator('.table-tile').filter({ hasText: tableName }),
   ).toBeVisible()
-  await page.getByRole('button', { name: 'Bookings', exact: true }).click()
-  await page.getByText('Create customer account', { exact: true }).click()
+  await page.getByRole('button', { name: 'Users', exact: true }).click()
+  await page.getByRole('button', { name: 'Customers', exact: true }).click()
+  await page.getByRole('button', { name: 'Create customer account' }).click()
   const login = 'guest' + Date.now()
   const email = login + '@rackluno.test'
   await page.getByLabel('Customer email').fill(email)
   await page.getByLabel('New password').fill(process.env.DEMO_PASSWORD!)
-  await page.getByLabel('Initial discount').fill('15')
+  await page.getByLabel('Initial discount').fill('10')
   await page.getByLabel('Enrollment reason').fill('Member registration')
   await page.getByRole('button', { name: 'Create account' }).click()
   await expect(page.getByText('Customer account created.')).toBeVisible()
+  const customerRow = page.getByRole('listitem').filter({ hasText: email })
+  await expect(customerRow).toContainText('10% off table play')
+  await customerRow.getByRole('button', { name: 'Change membership' }).click()
+  await modal.getByLabel('New discount').fill('15')
+  await modal.getByLabel('Change reason').fill('Member upgrade')
+  await modal.getByRole('button', { name: 'Update discount' }).click()
+  await expect(customerRow).toContainText('15% off table play')
+  await page.getByRole('button', { name: 'Bookings', exact: true }).click()
+  await page.getByRole('button', { name: 'New customer' }).click()
+  const walkIn = 'walk' + Date.now() + '@rackluno.test'
+  await modal.getByLabel('Customer email').fill(walkIn)
+  await modal.getByLabel('New password').fill(crypto.randomUUID())
+  await modal.getByLabel('Enrollment reason').fill('Walk-in')
+  await modal.getByRole('button', { name: 'Create account' }).click()
+  await expect(
+    page.locator('select option:checked').filter({ hasText: walkIn }),
+  ).toHaveCount(1)
   const guest = await browser.newPage({
     viewport: { width: 768, height: 1024 },
     hasTouch: true,
@@ -671,6 +705,47 @@ test('cashier sells from POS and sends a separate cart to a table', async ({
   await page.getByRole('button', { name: /Settle ₱/ }).click()
   await expect(receipt).toContainText('Play ·')
   await click('Close register')
+  await page.setViewportSize({ width: 390, height: 844 })
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  ).toBe(true)
+})
+
+test('owner creates a staff account and grants a second branch from Users', async ({
+  page,
+}) => {
+  await signIn(page, 'owner')
+  await page.getByRole('button', { name: 'Users', exact: true }).click()
+  await expect(page).toHaveURL(/\/users$/)
+  const email = 'team' + Date.now() + '@rackluno.test'
+  await page.getByRole('button', { name: 'Create staff account' }).click()
+  const modal = page.getByRole('dialog')
+  await modal.getByLabel('Email address').fill(email)
+  await modal.getByLabel(/Password/).fill(crypto.randomUUID())
+  await modal
+    .getByRole('combobox', { name: 'Branch', exact: true })
+    .selectOption({ label: 'Makati' })
+  await modal.getByLabel('Reason').fill('New hire')
+  await modal.getByRole('button', { name: 'Create account' }).click()
+  await expect(page.getByText('Staff account created.')).toBeVisible()
+  await page.getByLabel('Find a user').fill(email)
+  const row = page.getByRole('listitem').filter({ hasText: email })
+  await expect(row).toContainText('Makati')
+  await row.getByRole('button', { name: 'Grant access' }).click()
+  await modal
+    .getByRole('combobox', { name: 'Branch', exact: true })
+    .selectOption({ label: 'Pasig' })
+  await modal.getByLabel('Reason').fill('Cover weekend shift')
+  await modal.getByRole('button', { name: 'Grant access' }).click()
+  await expect(row).toContainText('Pasig')
+  await page.reload()
+  await page
+    .getByRole('combobox', { name: 'Role', exact: true })
+    .selectOption('STAFF')
+  await expect(row).toContainText('Makati')
+  await expect(row).toContainText('Pasig')
   await page.setViewportSize({ width: 390, height: 844 })
   expect(
     await page.evaluate(

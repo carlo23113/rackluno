@@ -5,7 +5,7 @@ const mode = useColorMode()
 const online = ref(true)
 function reconnect() {
   online.value = navigator.onLine
-  if (online.value && ['/', '/branches'].includes(location.pathname))
+  if (online.value && ['/', '/branches', '/users'].includes(location.pathname))
     void access.reload()
 }
 onMounted(() => {

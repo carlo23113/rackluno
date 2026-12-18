@@ -6,7 +6,14 @@ import {
   NotFoundException,
 } from '@nestjs/common'
 import { Prisma, type Role } from '@rackluno/database'
-import { profile, staff, branch } from '@rackluno/shared'
+import { hash, argon2id } from 'argon2'
+import {
+  directoryUser,
+  profile,
+  staff,
+  branch,
+  type CreateEmployee,
+} from '@rackluno/shared'
 import { Database } from '../db'
 import { branchScope } from './access'
 
@@ -56,20 +63,68 @@ export class BranchService {
     if (!row) throw new NotFoundException()
     return branch.parse(row)
   }
-  async staff(userId: string, businessId: string) {
+  async directory(userId: string, businessId: string, employeesOnly = false) {
     await this.membership(this.db, userId, businessId, true)
     const rows = await this.db.membership.findMany({
-      where: { businessId, role: { notIn: ['OWNER', 'CUSTOMER'] } },
+      where: {
+        businessId,
+        role: employeesOnly ? { notIn: ['OWNER', 'CUSTOMER'] } : undefined,
+      },
       include: { user: { select: { email: true } }, assignments: true },
       orderBy: { user: { email: 'asc' } },
     })
-    return staff.array().parse(
+    return (employeesOnly ? staff : directoryUser).array().parse(
       rows.map((m) => ({
         ...m,
         email: m.user.email,
         branchIds: m.assignments.map((a) => a.branchId),
       })),
     )
+  }
+  async createEmployee(
+    actorId: string,
+    businessId: string,
+    input: CreateEmployee,
+  ) {
+    await this.membership(this.db, actorId, businessId, true)
+    const { branchId, email, role, reason } = input
+    const passwordHash = await hash(input.password, { type: argon2id })
+    try {
+      return await this.db.$transaction(async (tx) => {
+        await this.membership(tx, actorId, businessId, true)
+        if (
+          !(await tx.branch.findFirst({ where: { businessId, id: branchId } }))
+        )
+          throw new NotFoundException()
+        const { id: userId } = await tx.user.create({
+          data: {
+            email,
+            passwordHash,
+            memberships: { create: { businessId, role } },
+          },
+          select: { id: true },
+        })
+        await tx.assignment.create({ data: { businessId, branchId, userId } })
+        await tx.audit.create({
+          data: {
+            businessId,
+            branchId,
+            actorId,
+            targetId: userId,
+            action: 'CREATE_' + role,
+            reason,
+          },
+        })
+        return staff.parse({ userId, email, role, branchIds: [branchId] })
+      })
+    } catch (error) {
+      if (
+        error instanceof Prisma.PrismaClientKnownRequestError &&
+        error.code === 'P2002'
+      )
+        throw new ConflictException()
+      throw error
+    }
   }
   async create(
     actorId: string,

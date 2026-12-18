@@ -127,6 +127,47 @@ it('enforces staff scope and logs owner changes atomically', async () => {
     ).role,
   ).toBe('CASHIER')
 })
+it('restricts the directory and creates only branch-scoped employee accounts', async () => {
+  const path = owner.path + '/users'
+  const input = {
+    email: crypto.randomUUID() + '@rackluno.test',
+    password: crypto.randomUUID(),
+    branchId: owner.rows[0]!.id,
+    role: 'STAFF',
+    reason,
+  }
+  for (const actor of [other, manager, cashier]) {
+    expect((await send(path, actor.token)).status).toBe(403)
+    expect((await send(path, actor.token, input)).status).toBe(403)
+  }
+  expect(
+    (await send(path, owner.token, { ...input, role: 'OWNER' })).status,
+  ).toBe(400)
+  expect(
+    (await send(path, owner.token, { ...input, branchId: other.rows[0]!.id }))
+      .status,
+  ).toBe(404)
+  const result = await send(path, owner.token, input)
+  expect(result.status).toBe(201)
+  const user = staff.parse(await result.json())
+  expect(user).toMatchObject({
+    email: input.email,
+    branchIds: [input.branchId],
+    role: 'STAFF',
+  })
+  expect((await send(path, owner.token, input)).status).toBe(409)
+  expect(
+    await db.audit.count({
+      where: { targetId: user.userId, branchId: input.branchId, reason },
+    }),
+  ).toBe(1)
+  const users = staff
+    .array()
+    .parse(await (await send(path, owner.token)).json())
+  expect(users).toContainEqual(user)
+  expect(users.some((row) => row.email === 'other@rackluno.test')).toBe(false)
+  expect(users.some((row) => row.role === 'CUSTOMER')).toBe(true)
+})
 it('allows a single rotation and revokes session on logout', async () => {
   const rotate = (cookie: string) => send('/auth/refresh', '', {}, cookie)
   const pair = await Promise.all([rotate(owner.cookie), rotate(owner.cookie)])

@@ -1013,7 +1013,7 @@ dialog .floor-head {
     justify-content: space-between;
   }
 }
-@media (max-width: 850px) {
+@media (max-width: 940px) {
   .workspace nav:has(button:nth-child(7)) .iconify {
     display: none;
   }
@@ -1024,7 +1024,9 @@ dialog .floor-head {
     gap: 0.2rem;
     grid-template-columns: repeat(4, minmax(0, 1fr));
   }
-  .workspace nav:has(button:nth-child(7)) button:nth-child(5) {
-    grid-column: span 2;
+  .workspace nav:has(button:nth-child(8)) button {
+    padding-inline: 0.12rem;
+    white-space: normal;
+    overflow-wrap: anywhere;
   }
 }

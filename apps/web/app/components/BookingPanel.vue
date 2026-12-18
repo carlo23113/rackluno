@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import CustomerDialog from './CustomerDialog.vue'
 import {
   bookingList,
   type BookingList,
@@ -25,16 +26,13 @@ const tableId = ref(''),
   customerId = ref(''),
   start = ref(''),
   end = ref('')
-const password = ref(''),
-  email = ref(''),
-  rate = ref(0),
-  reason = ref('')
-const newRate = ref(0),
-  changeReason = ref('')
-watch(customerId, () => {
-  newRate.value = member(customerId.value)?.discountPercent ?? 0
-  changeReason.value = ''
-})
+const customerDialog = ref<InstanceType<typeof CustomerDialog>>()
+async function created(email: string) {
+  notice.value = 'Customer account created.'
+  await refresh()
+  customerId.value =
+    data.value?.customers.find((c) => c.email === email)?.userId ?? ''
+}
 function beginCancel(id: string) {
   cancelId.value = id
   cancelReason.value = ''
@@ -94,7 +92,9 @@ async function refresh() {
   }
 }
 async function submit(
-  command: BookingCommand | Extract<FloorCommand, { action: 'start' }>,
+  command:
+    | Extract<BookingCommand, { action: 'reserve' | 'cancel' }>
+    | Extract<FloorCommand, { action: 'start' }>,
 ) {
   if (busy.value) return
   busy.value = true
@@ -111,31 +111,20 @@ async function submit(
     notice.value = {
       reserve: 'Table reserved.',
       cancel: 'Booking cancelled.',
-      enroll: 'Customer account created.',
-      discount: 'Membership updated.',
     }[command.action]
     if (command.action === 'reserve') start.value = end.value = ''
-    if (command.action === 'discount') changeReason.value = ''
-    if (command.action === 'enroll') {
-      email.value = ''
-      rate.value = 0
-      reason.value = ''
-    }
     cancelId.value = cancelReason.value = ''
   } catch (e) {
     const status = e instanceof ApiError ? e.status : 0
     error.value =
       status === 409
-        ? command.action === 'enroll'
-          ? 'Account unavailable.'
-          : 'Table or booking unavailable. Refresh and check the time slot.'
+        ? 'Table or booking unavailable. Refresh and check the time slot.'
         : status === 400
           ? 'Check all fields and choose a future time.'
           : 'Could not confirm the action. Refresh and check access before retrying.'
     return
   } finally {
     busy.value = false
-    password.value = ''
   }
   await refresh()
 }
@@ -174,7 +163,7 @@ function play(id: string, reservationId?: string) {
 <template>
   <section class="bookings">
     <div class="floor-head">
-      <h2>{{ self ? 'My bookings' : 'Bookings and memberships' }}</h2>
+      <h2>{{ self ? 'My bookings' : 'Bookings' }}</h2>
       <button :disabled="busy" @click="refresh">
         <UIcon name="i-lucide-refresh-cw" />Refresh bookings
       </button>
@@ -183,7 +172,12 @@ function play(id: string, reservationId?: string) {
     <p v-if="error" role="alert">{{ error }}</p>
     <fieldset v-if="data" :disabled="busy">
       <div class="box">
-        <p class="kicker">Customer account</p>
+        <div class="floor-head">
+          <p class="kicker">Customer account</p>
+          <button v-if="role === 'OWNER'" @click="customerDialog?.open()">
+            <UIcon name="i-lucide-plus" />New customer
+          </button>
+        </div>
         <label v-if="!self"
           >Customer<select v-model="customerId">
             <option value="" disabled>Choose customer</option>
@@ -197,7 +191,7 @@ function play(id: string, reservationId?: string) {
           </select></label
         >
         <p v-if="!data.customers.length">
-          No customer accounts yet. An owner can create one below.
+          No customer accounts yet. An owner can create one.
         </p>
         <strong v-if="member(customerId)"
           >Membership · {{ member(customerId)?.discountPercent }}% off table
@@ -207,89 +201,6 @@ function play(id: string, reservationId?: string) {
           Discounts apply at the start of play. Food and drinks stay at full
           price.
         </p>
-      </div>
-      <div v-if="role === 'OWNER'" class="cards">
-        <details class="box">
-          <summary>Create customer account</summary>
-          <form
-            @submit.prevent="
-              submit({
-                action: 'enroll',
-                email,
-                password,
-                discountPercent: rate,
-                reason,
-              })
-            "
-          >
-            <label
-              >Customer email<input
-                v-model.trim="email"
-                type="email"
-                autocomplete="off"
-                required
-                maxlength="254"
-            /></label>
-            <label
-              >New password (16+ characters)<input
-                v-model="password"
-                type="password"
-                autocomplete="new-password"
-                minlength="16"
-                maxlength="256"
-                required
-            /></label>
-            <label
-              >Initial discount (%)<input
-                v-model.number="rate"
-                type="number"
-                min="0"
-                max="100"
-                required
-            /></label>
-            <label
-              >Enrollment reason<input
-                v-model.trim="reason"
-                required
-                maxlength="160"
-            /></label>
-            <button class="primary">Create account</button>
-          </form>
-        </details>
-        <details class="box">
-          <summary>Change membership</summary>
-          <form
-            v-if="member(customerId)"
-            @submit.prevent="
-              submit({
-                action: 'discount',
-                customerId,
-                discountPercent: newRate,
-                reason: changeReason,
-              })
-            "
-          >
-            <p>
-              {{ member(customerId)?.email }} · All branches of this business
-            </p>
-            <label
-              >New discount (%)<input
-                v-model.number="newRate"
-                type="number"
-                min="0"
-                max="100"
-                required
-            /></label>
-            <label
-              >Change reason<input
-                v-model.trim="changeReason"
-                required
-                maxlength="160"
-            /></label>
-            <button class="primary">Update discount</button>
-          </form>
-          <p v-else>Select a customer first.</p>
-        </details>
       </div>
       <form class="box" @submit.prevent="reserve">
         <h3><UIcon name="i-lucide-calendar-plus" /> Reserve a table</h3>
@@ -414,6 +325,12 @@ function play(id: string, reservationId?: string) {
         </template>
       </article>
     </fieldset>
+    <CustomerDialog
+      v-if="role === 'OWNER'"
+      ref="customerDialog"
+      :branch="branch"
+      @created="created"
+    />
   </section>
 </template>
 <style scoped>

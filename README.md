@@ -55,7 +55,7 @@ Read `DEMO_PASSWORD` in the local root `.env` privately. Seed only a disposable 
 
 ### Navigation and table search
 
-Select the branch name beside the map pin to switch branches. The navigation shows **Floor**, **POS**, **Calendar**, **Bookings**, **Stock & expenses**, **Reports** and **Branches** according to your role. Customer accounts open **My bookings**. Use the header controls to refresh permissions, switch the light or dark theme, or sign out.
+Select the branch name beside the map pin to switch branches. The navigation shows **Floor**, **POS**, **Calendar**, **Bookings**, **Stock & expenses**, **Reports**, **Branches** and **Users** according to your role. Customer accounts open **My bookings**. Use the header controls to refresh permissions, switch the light or dark theme, or sign out.
 
 On the floor, select a status to filter tables, or search by name or category. Status counts cover the entire branch. Search and status filters work together. If no tables match, choose **Clear filters**. Changing a filter leaves running sessions untouched.
 
@@ -66,6 +66,17 @@ Owners can open [Branches](http://localhost:3000/branches) from the main navigat
 - To create a location, select **Create branch** to open the dialog, enter a **Branch name** and **Creation reason**, then submit. Escape or **Close create branch** cancels the draft. The new branch becomes the selected location. Open **Floor** to add tables.
 - To grant access, select the branch, choose an existing **Staff member**, enter the **Assignment reason** and select **Grant access**. The employee can use **Refresh permissions** to see the new location. This preserves their current role.
 - Use **Refresh branches** to reload the directory and assignments. Switching branches clears unfinished assignment details.
+
+### Users
+
+Owners can open [Users](http://localhost:3000/users) to search the current business by email and filter by role. The directory covers every branch. Selecting a branch sets the default for new assignments. Owners have access to all branches and customers use their own bookings. Use **All users** to search across roles, **Staff** for managers, cashiers and staff, and **Customers** to create accounts and manage membership discounts.
+
+1. Select **Create staff account** and enter a new email address and a password of 16–256 characters. Choose Manager, Cashier or Staff, select the initial branch and enter a reason. Select **Create account**. The employee can sign in with these credentials. RackLuno does not send an invitation.
+2. To add a branch to an employee’s existing permissions, select **Grant access** beside their email, choose an unassigned branch and enter a reason. The employee can select **Refresh permissions** to see the change.
+3. In **Customers**, select **Create customer account** or choose **Change membership** beside a customer. Enter a whole percentage from 0 to 100 and a reason. The discount applies to new table sessions across the business. Use 0% to end the benefit.
+4. Use **Refresh users** to update the directory. Role changes, revocation and password resets are outside this workflow.
+
+The owner-only endpoint at `/businesses/:businessId/users` supports GET for the directory and POST for staff creation. Customer changes use the existing branch booking commands. Creating a staff account records the membership, first branch assignment and audit entry in one transaction. Existing email addresses cannot be added to another business through this form.
 
 ### Live floor
 
@@ -154,7 +165,7 @@ The calendar reads `GET /businesses/:businessId/branches/:branchId/bookings/cale
 
 For a Phase 5 demo database, run `pnpm run setup`, `pnpm migrate`, `pnpm seed` and restart with `pnpm dev`. The migration installs PostgreSQL's `btree_gist` extension, which must be available to the migration role. Existing accounts and play sessions receive a 0% discount. The development seed adds the customer above and preserves later changes.
 
-1. As owner, select **Bookings → Create customer account**. Use a new email address, a password of at least 16 characters, a whole percentage from 0 to 100 and a reason. **Change membership** updates a selected customer's discount business-wide. Set 0% to end the benefit. Rates remain in effect until changed.
+1. As owner, select **Users → Customers → Create customer account**. During a booking, **New customer** opens the same dialog and selects the new account after saving. Use a new email address, a password of at least 16 characters, a whole percentage from 0 to 100 and a reason. **Users → Customers → Change membership** updates a selected customer's discount business-wide. Set 0% to end the benefit. Rates remain in effect until changed.
 2. Sign in with a customer account. In **My bookings**, choose a branch and table and enter a future start and end in Manila time. Select **Reserve table**. Only your own current and upcoming bookings appear. **Cancel booking** requires a reason and releases the slot before check-in.
 3. Owners and assigned managers or cashiers can reserve on a customer's behalf. Use **Refresh bookings** to see changes from other users. During a reservation, select **Check in and start play**. For a customer without a reservation, select their account and table, then **Start member walk-in**. Starting directly from the floor is anonymous and receives no discount.
 4. Stop and settle through the usual register. The receipt shows the original table fee and the discount. Reports, payments, refunds and shift totals use the discounted amount.

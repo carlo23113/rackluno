@@ -20,7 +20,19 @@ export const staff = z.object({
   role,
   branchIds: z.array(id),
 })
+export const directoryUser = staff.extend({
+  discountPercent: z.int().min(0).max(100),
+})
+export type DirectoryUser = z.infer<typeof directoryUser>
 const reason = z.string().trim().min(1).max(160)
+export const employeeRole = role.extract(['MANAGER', 'CASHIER', 'STAFF'])
+export const createEmployee = credentials.extend({
+  password: z.string().min(16).max(256),
+  role: employeeRole,
+  branchId: id,
+  reason,
+})
+export type CreateEmployee = z.infer<typeof createEmployee>
 export const createBranch = z.strictObject({
   name: z.string().trim().min(1).max(80),
   reason,

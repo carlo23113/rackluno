@@ -1,5 +1,38 @@
 # RackLuno progress
 
+## Customer management in Users · 2026-12-18
+
+The [Users directory](../README.md#users) now has All users, Staff and Customers tabs. Owners can create customers and edit business-wide membership discounts in dialogs. Bookings shows the selected discount and offers owners a New customer shortcut using the same enrollment dialog. Saving selects the new customer. The directory returns current discount percentages and writes use the existing authorized booking commands. No migration required.
+
+Verified on fresh PostgreSQL and isolated production builds. Chrome covered enrollment, changing 10% to 15%, the Bookings shortcut and automatic selection, customer sign-in, reservations and the resulting walk-in discount. Checked the directory at desktop, tablet and phone widths and the creation dialog in dark mode on a phone.
+
+| Command | Outcome |
+| --- | --- |
+| `pnpm generate`, `pnpm migrate`, `pnpm seed` | Passed on the disposable database |
+| `pnpm lint`, `pnpm typecheck`, `pnpm build`, `git diff --check` | Passed |
+| `pnpm test` | 25 passed |
+| `pnpm test:integration` | 23 passed |
+| `pnpm test:e2e` | 12 passed |
+
+No skipped checks or blockers. Phase 7 remains pending.
+
+## Users page · 2026-12-18
+
+Added the owner-only [Users directory](../README.md#users) at `/users`. Search accounts by email, filter by role and review access across the business. Owners can create a manager, cashier or staff account with an initial branch and grant additional branches. The server checks ownership and branch scope, hashes passwords with Argon2id and commits creation, assignment and audit together. At this stage, owners enrolled customers through Bookings. No schema change or deployment.
+
+Verified using a disposable PostgreSQL database and isolated production builds. Chrome checks covered the directory at 1360×900, 768×1024 and 390×844, plus the dark mode creation dialog at 390×844.
+
+| Command | Outcome |
+| --- | --- |
+| `pnpm generate`, `pnpm migrate`, `pnpm seed` | Passed on the disposable database |
+| `pnpm lint`, `pnpm typecheck`, `pnpm build`, `git diff --check` | Passed |
+| `pnpm test` | 25 passed |
+| `pnpm test:integration` | 23 passed, including owner-only access, tenant isolation, role restrictions, duplicate emails and audit creation |
+| `pnpm test:e2e` | 11 passed initially. The Users test timed out finding a dropdown. |
+| `pnpm test:e2e -g 'owner creates a staff account'` | Passed after correcting the test selector. Covered account creation, an additional branch, search, role filtering and reload. |
+
+All 12 browser journeys passed across the two runs. No skipped checks. Phase 7 remains pending.
+
 ## Branch creation dialog · 2026-12-18
 
 Moved the owner’s branch creation form into a modal on `/branches`. The directory remains visible until the owner selects **Create branch**. Escape and the close button cancel the form. Reopening clears a cancelled draft. A successful submission selects the new branch and closes the dialog. A duplicate name error appears within the dialog. No database migration was needed.
