@@ -78,6 +78,16 @@ Owners can open [Users](http://localhost:3000/users) to search the current busin
 
 The owner-only endpoint at `/businesses/:businessId/users` supports GET for the directory and POST for staff creation. Customer changes use the existing branch booking commands. Creating a staff account records the membership, first branch assignment and audit entry in one transaction. Existing email addresses cannot be added to another business through this form.
 
+### Manage tables
+
+Owners and assigned managers can open **Floor → Manage tables** or go to [Manage tables](http://localhost:3000/tables). For existing installations run `pnpm generate`, `pnpm migrate` and restart the app. Migration `202612180009_table_management` places existing tables in Main hall and sets each branch category’s default to its most common hourly rate, choosing the lower rate for ties. Existing rates are preserved. No reseed is needed.
+
+- **Categories** lets you set default hourly rates in PHP. Adding a table or switching its category fills in the default. You can override it per table. Changing a default leaves existing rates intact. Renaming a category updates its assigned tables, including archived ones. Remove a category only when unused.
+- In **Tables**, add or edit a table and enter a **Room or floor** such as “Second floor”. Use the same name to group tables. Rooms appear while they have active tables.
+- On **Floor plan**, select a room. Drag one table or enter its horizontal and vertical coordinates, set its rotation in degrees, enter a reason and choose **Save position**. Unsaved tables fill free spaces automatically. Saved positions cannot overlap in the same room. Moving rooms or archiving clears the saved coordinates. On **Floor → Floor plan**, select a table to use its live controls.
+- **Archive** removes an idle table from play and booking choices while retaining its name and history. Settle open sessions and resolve current or future bookings first. Use **Archived → Restore** to return it to service.
+- **History** shows 20 sessions per page for active and archived tables, newest first. Visit times are local to Manila. Active minutes and fees cover the entire session, including transfers. Earlier stops on transfers made before this migration cannot be recovered.
+
 ### Live floor
 
 For an existing Phase 1–3 development database, run `pnpm run setup`, `pnpm migrate` and `pnpm seed` before restarting both apps. The seed adds six tables and four menu items to each demo branch. Standard tables start at ₱200 per hour and premium tables at ₱300. Existing settings are preserved. New branches start empty.

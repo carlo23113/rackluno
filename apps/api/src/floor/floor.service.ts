@@ -6,7 +6,11 @@ import {
   ConflictException,
 } from '@nestjs/common'
 import { Prisma } from '@rackluno/database'
-import { floorSnapshot, type FloorCommand } from '@rackluno/shared'
+import {
+  tableHistory,
+  floorSnapshot,
+  type FloorCommand,
+} from '@rackluno/shared'
 import { quote, endAfter, expiredAt } from '@rackluno/billing'
 import { Database } from '../db'
 import { authorize, type Scope } from './access'
@@ -33,9 +37,10 @@ export class FloorService {
   async read(actor: string, scope: Scope) {
     return this.db.$transaction(
       async (tx) => {
-        await authorize(tx, actor, scope)
+        const role = await authorize(tx, actor, scope)
+        const manage = role === 'MANAGER' || role === 'OWNER'
         const rows = await tx.floorTable.findMany({
-          where: scope,
+          where: { ...scope, archived: false },
           include: {
             ...include,
             reservations: {
@@ -50,6 +55,18 @@ export class FloorService {
         const now = new Date()
         return floorSnapshot.parse({
           serverTime: now.getTime(),
+          categories: manage
+            ? await tx.tableCategory.findMany({
+                where: scope,
+                orderBy: { name: 'asc' },
+              })
+            : [],
+          archived: manage
+            ? await tx.floorTable.findMany({
+                where: { ...scope, archived: true },
+                orderBy: { name: 'asc' },
+              })
+            : [],
           tables: rows.map((row) => {
             const play = row.sessions[0]
             const next = row.reservations[0]
@@ -90,6 +107,73 @@ export class FloorService {
     )
   }
 
+  async history(actor: string, scope: Scope, tableId: string, page: number) {
+    return this.db.$transaction(
+      async (tx) => {
+        const role = await authorize(tx, actor, scope)
+        if (role !== 'OWNER' && role !== 'MANAGER')
+          throw new ForbiddenException()
+        if (
+          !(await tx.floorTable.findFirst({ where: { ...scope, id: tableId } }))
+        )
+          throw new NotFoundException()
+        const rows = await tx.playSession.findMany({
+          where: {
+            ...scope,
+            OR: [{ tableId }, { visits: { some: { ...scope, tableId } } }],
+          },
+          include: {
+            pauses: { orderBy: { startedAt: 'asc' } },
+            visits: {
+              where: { ...scope, tableId },
+              orderBy: { enteredAt: 'asc' },
+            },
+          },
+          orderBy: [{ startedAt: 'desc' }, { id: 'desc' }],
+          skip: (page - 1) * 20,
+          take: 21,
+        })
+        const now = new Date()
+        return tableHistory.parse({
+          more: rows.length > 20,
+          sessions: rows.slice(0, 20).map((play) => {
+            const end = play.stoppedAt ?? expiredAt(play, now)
+            const visits: ReturnType<
+              typeof tableHistory.parse
+            >['sessions'][number]['visits'] = play.visits.map((v) => ({
+              enteredAt: v.enteredAt.toISOString(),
+              leftAt: v.leftAt.toISOString(),
+              transferred: true,
+            }))
+            if (play.tableId === tableId)
+              visits.push({
+                enteredAt: (play.transferredAt ?? play.startedAt).toISOString(),
+                leftAt: end?.toISOString() ?? null,
+                transferred: false,
+              })
+            const { activeMs, fee } = quote(play, now)
+            return {
+              id: play.id,
+              startedAt: play.startedAt.toISOString(),
+              hourly: play.hourly,
+              activeMs,
+              fee: play.finalFee === null ? fee : Number(play.finalFee),
+              visits,
+              status: play.settledAt
+                ? 'Settled'
+                : end
+                  ? 'Awaiting settlement'
+                  : play.pauses.some((p) => !p.endedAt)
+                    ? 'Paused'
+                    : 'Playing',
+            }
+          }),
+        })
+      },
+      { isolationLevel: 'RepeatableRead' },
+    )
+  }
+
   async execute(actorId: string, scope: Scope, cmd: FloorCommand) {
     try {
       await this.db.$transaction(async (tx) => {
@@ -97,7 +181,14 @@ export class FloorService {
         if (
           role === 'STAFF' ||
           (role === 'CASHIER' &&
-            (cmd.action === 'add' || cmd.action === 'configure'))
+            ![
+              'start',
+              'pause',
+              'resume',
+              'stop',
+              'extend',
+              'transfer',
+            ].includes(cmd.action))
         )
           throw new ForbiddenException()
         // Serialize short operator actions per branch, including both ends of a transfer.
@@ -129,11 +220,63 @@ export class FloorService {
     scope: Scope,
     cmd: FloorCommand,
   ) {
+    if (cmd.action === 'category' || cmd.action === 'removeCategory') {
+      const existing = cmd.action === 'category' ? cmd.existing : cmd
+      if (!existing && cmd.action === 'category') {
+        return (
+          await tx.tableCategory.create({
+            data: { ...scope, name: cmd.name, hourly: cmd.hourly },
+          })
+        ).id
+      }
+      if (!existing) throw new ConflictException()
+      const row = await tx.tableCategory.findFirst({
+        where: { ...scope, id: existing.id },
+      })
+      if (!row) throw new NotFoundException()
+      if (row.version !== existing.version) throw new ConflictException()
+      const assigned = { ...scope, category: row.name }
+      if (cmd.action === 'removeCategory') {
+        if (await tx.floorTable.count({ where: assigned }))
+          throw new ConflictException()
+        await tx.tableCategory.delete({ where: { ...scope, id: row.id } })
+      } else {
+        await tx.tableCategory.update({
+          where: { ...scope, id: row.id },
+          data: {
+            name: cmd.name,
+            hourly: cmd.hourly,
+            version: { increment: 1 },
+          },
+        })
+        if (row.name !== cmd.name)
+          await tx.floorTable.updateMany({
+            where: assigned,
+            data: { category: cmd.name, version: { increment: 1 } },
+          })
+      }
+      return row.id
+    }
     if (cmd.action === 'add') {
-      const { name, category, hourly } = cmd
+      const { name, category, room } = cmd
+      let preset = await tx.tableCategory.findFirst({
+        where: { ...scope, name: category },
+      })
+      if (!preset) {
+        if (!cmd.hourly) throw new ConflictException()
+        preset = await tx.tableCategory.create({
+          data: { ...scope, name: category, hourly: cmd.hourly },
+        })
+      }
       return (
         await tx.floorTable.create({
-          data: { ...scope, name, category, hourly },
+          data: {
+            ...scope,
+            name,
+            category,
+            room,
+            hourly: cmd.hourly ?? preset.hourly,
+          },
         })
       ).id
     }
@@ -147,6 +290,70 @@ export class FloorService {
     const where = { ...scope, id: table.id }
     const version = { increment: 1 }
     const now = new Date()
+    if (cmd.action === 'archive') {
+      if (
+        table.archived === cmd.archived ||
+        play ||
+        (await tx.reservation.findFirst({
+          where: {
+            ...scope,
+            tableId: table.id,
+            cancelledAt: null,
+            endsAt: { gt: now },
+          },
+        }))
+      )
+        throw new ConflictException()
+      await tx.floorTable.update({
+        where,
+        data: { archived: cmd.archived, posX: null, posY: null, version },
+      })
+      return table.id
+    }
+    if (table.archived) throw new ConflictException()
+    if (cmd.action === 'edit') {
+      const { name, category, room, hourly } = cmd
+      if (
+        category !== table.category &&
+        !(await tx.tableCategory.findFirst({
+          where: { ...scope, name: category },
+        }))
+      )
+        throw new ConflictException()
+      await tx.floorTable.update({
+        where,
+        data: {
+          name,
+          category,
+          hourly,
+          room,
+          version,
+          ...(room !== table.room ? { posX: null, posY: null } : {}),
+        },
+      })
+      return table.id
+    }
+    if (cmd.action === 'position') {
+      const { posX, posY, rotation } = cmd
+      if (
+        await tx.floorTable.findFirst({
+          where: {
+            ...scope,
+            room: table.room,
+            archived: false,
+            id: { not: table.id },
+            posX: { gt: posX - 140, lt: posX + 140 },
+            posY: { gt: posY - 140, lt: posY + 140 },
+          },
+        })
+      )
+        throw new ConflictException()
+      await tx.floorTable.update({
+        where,
+        data: { posX, posY, rotation, version },
+      })
+      return table.id
+    }
     if (cmd.action === 'configure') {
       if (
         cmd.maintenance &&
@@ -253,6 +460,7 @@ export class FloorService {
       })
       if (!to) throw new NotFoundException()
       if (
+        to.archived ||
         to.maintenance ||
         (play.reservation && (await held(to.id))) ||
         to.sessions.length ||
@@ -263,6 +471,15 @@ export class FloorService {
       await tx.floorTable.update({
         where: { ...scope, id: to.id },
         data: { version },
+      })
+      await tx.tableVisit.create({
+        data: {
+          ...scope,
+          tableId: table.id,
+          sessionId: play.id,
+          enteredAt: play.transferredAt ?? play.startedAt,
+          leftAt: now,
+        },
       })
       await tx.playSession.update({
         where: sessionWhere,

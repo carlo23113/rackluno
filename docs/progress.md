@@ -1,5 +1,23 @@
 # RackLuno progress
 
+## Table management and room layouts · 2026-12-18
+
+[Manage tables](../README.md#manage-tables) gives owners and assigned managers branch-specific categories, default pricing, table edits, archive and restore, session history and room layouts. Operators can switch between the live grid and a room plan. Positions and rotation save one table at a time with a reason and version check.
+
+Migration `202612180009_table_management` preserves table rates, backfills category defaults and records visits on subsequent transfers. Visits before a session’s last recorded table cannot be reconstructed for old transfers. Rooms are grouped by name and appear when they contain an active table.
+
+PostgreSQL integration coverage includes pricing, stale and overlapping placements, archive guards, restoration, transferred visits and denied access with another business’s table ID. Chrome checks covered the table list and plan at desktop and phone widths, the history dialog and the dark phone edit form. The branch setup journey reuses its owner login to stay within the sign-in limit while testing category defaults, dragging, rotation, reload and live controls.
+
+| Command | Outcome |
+| --- | --- |
+| `pnpm generate`, `pnpm migrate`, `pnpm seed` | Passed on fresh disposable PostgreSQL |
+| `pnpm lint`, `pnpm typecheck`, `pnpm build`, `git diff --check` | Passed |
+| `pnpm test` | 25 passed |
+| `pnpm test:integration` | 24 passed |
+| `pnpm test:e2e` | 12 passed in Chrome |
+
+The live floor refreshes after each write and skips redundant notifications during the request. The POS test waits for session changes to finish before switching pages. No skipped checks. Phase 7 remains pending.
+
 ## Customer management in Users · 2026-12-18
 
 The [Users directory](../README.md#users) now has All users, Staff and Customers tabs. Owners can create customers and edit business-wide membership discounts in dialogs. Bookings shows the selected discount and offers owners a New customer shortcut using the same enrollment dialog. Saving selects the new customer. The directory returns current discount percentages and writes use the existing authorized booking commands. No migration required.

@@ -51,14 +51,15 @@ model Membership {
 }
 
 model Branch {
+  categories  TableCategory[]
   expenses    Expense[]
   menu        MenuItem[]
   shifts      Shift[]
   tables      FloorTable[]
-  id          String       @id @default(uuid())
+  id          String          @id @default(uuid())
   businessId  String
   name        String
-  business    Business     @relation(fields: [businessId], references: [id])
+  business    Business        @relation(fields: [businessId], references: [id])
   assignments Assignment[]
   history     Audit[]
 
@@ -102,7 +103,40 @@ model AuthSession {
   @@index([userId])
 }
 
+model TableCategory {
+  id         String @id @default(uuid())
+  businessId String
+  branchId   String
+  name       String
+  hourly     Int
+  version    Int    @default(0)
+  branch     Branch @relation(fields: [businessId, branchId], references: [businessId, id])
+
+  @@unique([businessId, branchId, name])
+}
+
+model TableVisit {
+  id         String      @id @default(uuid())
+  businessId String
+  branchId   String
+  tableId    String
+  sessionId  String
+  enteredAt  DateTime    @db.Timestamptz(3)
+  leftAt     DateTime    @db.Timestamptz(3)
+  table      FloorTable  @relation(fields: [businessId, branchId, tableId], references: [businessId, branchId, id])
+  session    PlaySession @relation(fields: [businessId, branchId, sessionId], references: [businessId, branchId, id])
+
+  @@index([businessId, branchId, tableId, enteredAt])
+  @@index([businessId, branchId, sessionId])
+}
+
 model FloorTable {
+  visits       TableVisit[]
+  archived     Boolean       @default(false)
+  room         String        @default("Main hall")
+  posX         Int?
+  posY         Int?
+  rotation     Int           @default(0)
   reservations Reservation[]
   id           String        @id @default(uuid())
   businessId   String
@@ -120,6 +154,7 @@ model FloorTable {
 }
 
 model PlaySession {
+  visits          TableVisit[]
   plannedEnd      DateTime?    @db.Timestamptz(3)
   transferredAt   DateTime?    @db.Timestamptz(3)
   customerId      String?

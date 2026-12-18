@@ -50,6 +50,16 @@ async function seed() {
       )
     }
     for (const { id: branchId } of branches) {
+      for (const [name, hourly] of [
+        ['Standard', 20000],
+        ['Premium', 30000],
+      ] as const) {
+        await db.tableCategory.upsert({
+          where: { businessId_branchId_name: { businessId, branchId, name } },
+          create: { businessId, branchId, name, hourly },
+          update: {},
+        })
+      }
       for (let number = 1; number <= 6; number++) {
         const name = 'Table ' + String(number).padStart(2, '0')
         const premium = number > 4

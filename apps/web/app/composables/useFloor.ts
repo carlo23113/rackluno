@@ -4,6 +4,8 @@ import {
   type FloorCommand,
   type FloorTable,
   type Branch,
+  type TableCategory,
+  type ArchivedTable,
 } from '@rackluno/shared'
 import { feeAt, memberFee } from '@rackluno/billing'
 import { useAccess, ApiError } from '../stores/access'
@@ -13,6 +15,8 @@ export function useFloor(branch: Branch) {
   const path =
     '/businesses/' + branch.businessId + '/branches/' + branch.id + '/floor'
   const tables = ref<FloorTable[]>([])
+  const categories = ref<TableCategory[]>([])
+  const archived = ref<ArchivedTable[]>([])
   const live = ref(false)
   const loaded = ref(false)
   const error = ref('')
@@ -47,6 +51,8 @@ export function useFloor(branch: Branch) {
       anchor = (received + before) / 2
       tick.value = received
       tables.value = snapshot.tables
+      archived.value = snapshot.archived
+      categories.value = snapshot.categories
       loaded.value = true
       live.value = socket.connected
       error.value = ''
@@ -55,6 +61,8 @@ export function useFloor(branch: Branch) {
       live.value = false
       if (e instanceof ApiError && [403, 404].includes(e.status)) {
         tables.value = []
+        categories.value = []
+        archived.value = []
         error.value = 'Branch access unavailable. Refresh permissions.'
       } else error.value = 'Could not load the floor.'
     }
@@ -83,7 +91,12 @@ export function useFloor(branch: Branch) {
     denied = false
     void sync()
   })
-  socket.on('changed', sync)
+  // A pending write always fetches a fresh snapshot once the server replies.
+  // Keep listening during that fetch so later changes can supersede it.
+  let writing = false
+  socket.on('changed', () => {
+    if (!writing) void sync()
+  })
   socket.on('disconnect', (reason) => {
     live.value = false
     if (reason === 'io server disconnect') void retry()
@@ -145,11 +158,10 @@ export function useFloor(branch: Branch) {
     if (!live.value || saving.value) return false
     saving.value = true
     try {
+      writing = true
       await access.floorRequest(path, command)
-      await sync()
       return true
     } catch (e) {
-      await sync()
       if (e instanceof ApiError && e.status === 409)
         throw new Error(
           command.action === 'add'
@@ -160,8 +172,22 @@ export function useFloor(branch: Branch) {
         'Action could not be confirmed. Review the floor before retrying.',
       )
     } finally {
+      writing = false
+      if (!disposed) await sync()
       saving.value = false
     }
   }
-  return { now, tables, display, loaded, live, error, saving, execute, retry }
+  return {
+    now,
+    categories,
+    archived,
+    tables,
+    display,
+    loaded,
+    live,
+    error,
+    saving,
+    execute,
+    retry,
+  }
 }

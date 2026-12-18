@@ -15,8 +15,20 @@ const props = defineProps<{
   branch: Branch
   role: Profile['memberships'][number]['role']
 }>()
-const { now, tables, display, loaded, live, error, saving, execute, retry } =
-  useFloor(props.branch)
+const router = useRouter()
+const plan = ref(false)
+const {
+  now,
+  categories,
+  tables,
+  display,
+  loaded,
+  live,
+  error,
+  saving,
+  execute,
+  retry,
+} = useFloor(props.branch)
 const manage = computed(() => ['OWNER', 'MANAGER'].includes(props.role))
 const dialog = ref<HTMLDialogElement>()
 const selected = ref<FloorTable>()
@@ -137,7 +149,11 @@ function open(t?: FloorTable) {
   mode.value = t ? 'play' : 'add'
   name.value = reason.value = destination.value = message.value = ''
   category.value = 'Standard'
-  rate.value = ((t?.hourly ?? 20000) / 100).toFixed(2)
+  rate.value = (
+    (t?.hourly ??
+      categories.value.find((c) => c.name === 'Standard')?.hourly ??
+      20000) / 100
+  ).toFixed(2)
   maintenance.value = t?.maintenance ?? false
   dialog.value?.showModal()
 }
@@ -146,7 +162,16 @@ function choose(next: 'extend' | 'transfer' | 'stop' | 'configure') {
   minutes.value = next === 'extend' ? 30 : 0
   reason.value = message.value = ''
 }
-async function submit(action: FloorCommand['action']) {
+function applyDefault() {
+  const preset = categories.value.find((c) => c.name === category.value)
+  if (preset) rate.value = (preset.hourly / 100).toFixed(2)
+}
+async function submit(
+  action: Exclude<
+    FloorCommand['action'],
+    'edit' | 'archive' | 'position' | 'category' | 'removeCategory'
+  >,
+) {
   const table = selected.value
   const hourly = Math.round(Number(rate.value) * 100)
   const why =
@@ -215,6 +240,15 @@ async function submit(action: FloorCommand['action']) {
         </p>
       </div>
       <div class="commands">
+        <button v-if="tables.length" @click="plan = !plan">
+          <UIcon name="i-lucide-map" />{{ plan ? 'Table grid' : 'Floor plan' }}
+        </button>
+        <button
+          v-if="manage"
+          @click="router.push({ path: '/tables', force: true })"
+        >
+          <UIcon name="i-lucide-settings" />Manage tables
+        </button>
         <button v-if="manage" :disabled="!live" @click="open()">
           <UIcon name="i-lucide-plus" /> Add table
         </button>
@@ -262,7 +296,16 @@ async function submit(action: FloorCommand['action']) {
       <p>No tables match these filters.</p>
       <button @click="resetFilters">Clear filters</button>
     </div>
-    <div class="table-grid">
+    <FloorPlan
+      v-if="plan && tables.length"
+      :now="now"
+      :tables="tables"
+      :visible="filtered"
+      :live="live"
+      :staff="role === 'STAFF'"
+      @select="open"
+    />
+    <div v-else class="table-grid">
       <button
         v-for="t in filtered"
         :key="t.id"
@@ -357,8 +400,16 @@ async function submit(action: FloorCommand['action']) {
               >Table name<input v-model.trim="name" required maxlength="60"
             /></label>
             <label
-              >Category<input v-model.trim="category" required maxlength="40"
+              >Category<input
+                v-model.trim="category"
+                @change="applyDefault"
+                list="category-options"
+                required
+                maxlength="40"
             /></label>
+            <datalist id="category-options">
+              <option v-for="c in categories" :key="c.id" :value="c.name" />
+            </datalist>
           </template>
           <template v-if="mode === 'configure' || mode === 'add'">
             <label

@@ -43,7 +43,7 @@ export class BookingsService {
       async (tx) => {
         const operator = (await access(tx, actor, scope)) !== 'CUSTOMER'
         const tables = await tx.floorTable.findMany({
-          where: scope,
+          where: { ...scope, archived: false },
           orderBy: { name: 'asc' },
           select: {
             id: true,
@@ -123,7 +123,7 @@ export class BookingsService {
           orderBy: { user: { email: 'asc' } },
         })
         const tables = await tx.floorTable.findMany({
-          where: scope,
+          where: { ...scope, archived: false },
           orderBy: { name: 'asc' },
           select: {
             id: true,
@@ -273,7 +273,7 @@ export class BookingsService {
       where: { businessId, userId: customerId, role: 'CUSTOMER' },
     })
     const table = await tx.floorTable.findFirst({
-      where: { ...scope, id: cmd.tableId },
+      where: { ...scope, id: cmd.tableId, archived: false },
     })
     if (!customer || !table) throw new NotFoundException()
     const target = { ...scope, tableId: table.id }

@@ -51,9 +51,71 @@ const details = {
   category: z.string().trim().min(1).max(40),
   hourly,
 }
+const room = z.string().trim().min(1).max(60)
+const placement = {
+  posX: z.int().min(0).max(1060),
+  posY: z.int().min(0).max(100000),
+  rotation: z.int().min(0).max(359),
+}
+export const categorySchema = z.object({
+  id,
+  name: details.category,
+  hourly,
+  version,
+})
+export type TableCategory = z.infer<typeof categorySchema>
+export const archivedTable = z.object({ id, ...details, room, version })
+export type ArchivedTable = z.infer<typeof archivedTable>
+export const historyPage = z.coerce
+  .number()
+  .int()
+  .min(1)
+  .max(1000000)
+  .default(1)
+export const tableHistory = z.object({
+  more: z.boolean(),
+  sessions: z.array(
+    z.object({
+      id,
+      startedAt: z.iso.datetime(),
+      hourly,
+      fee: z.int().nonnegative(),
+      activeMs: z.int().nonnegative(),
+      status: z.enum(['Playing', 'Paused', 'Awaiting settlement', 'Settled']),
+      visits: z.array(
+        z.object({
+          enteredAt: z.iso.datetime(),
+          leftAt: z.iso.datetime().nullable(),
+          transferred: z.boolean(),
+        }),
+      ),
+    }),
+  ),
+})
 const minutes = z.int().min(1).max(1440)
 export const floorCommand = z.discriminatedUnion('action', [
-  z.strictObject({ action: z.literal('add'), ...details, reason }),
+  z.strictObject({
+    action: z.literal('add'),
+    ...details,
+    hourly: hourly.optional(),
+    room: room.optional(),
+    reason,
+  }),
+  z.strictObject({ action: z.literal('edit'), ...target, ...details, room }),
+  z.strictObject({
+    action: z.literal('archive'),
+    ...target,
+    archived: z.boolean(),
+  }),
+  z.strictObject({ action: z.literal('position'), ...target, ...placement }),
+  z.strictObject({
+    action: z.literal('category'),
+    name: details.category,
+    hourly,
+    existing: z.strictObject({ id, version }).optional(),
+    reason,
+  }),
+  z.strictObject({ action: z.literal('removeCategory'), id, version, reason }),
   z.strictObject({
     action: z.literal('configure'),
     ...target,
@@ -87,6 +149,10 @@ export const floorCommand = z.discriminatedUnion('action', [
   }),
 ])
 export const floorTable = z.object({
+  room,
+  posX: placement.posX.nullable(),
+  posY: placement.posY.nullable(),
+  rotation: placement.rotation,
   id,
   ...details,
   version,
@@ -112,6 +178,8 @@ export const floorTable = z.object({
 export const floorSnapshot = z.object({
   serverTime: z.int(),
   tables: floorTable.array(),
+  categories: categorySchema.array(),
+  archived: archivedTable.array(),
 })
 export const subscription = z.strictObject({
   businessId: id,

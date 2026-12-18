@@ -1,7 +1,7 @@
 <script setup lang="ts">
 defineOptions({ name: 'BranchHome' })
 definePageMeta({
-  alias: ['/pos', '/inventory', '/branches', '/users'],
+  alias: ['/pos', '/inventory', '/branches', '/users', '/tables'],
   key: 'branch-home',
 })
 import { useAccess } from '../stores/access'
@@ -13,7 +13,7 @@ const route = useRoute()
 const router = useRouter()
 // Vue Router treats the paths of this shared workspace as the same route.
 function showWorkspace(
-  path: '/' | '/pos' | '/inventory' | '/branches' | '/users',
+  path: '/' | '/pos' | '/inventory' | '/branches' | '/users' | '/tables',
   replace = false,
 ) {
   void router.push({ path, force: true, replace })
@@ -27,8 +27,11 @@ const canBook = computed(() =>
   ['OWNER', 'MANAGER', 'CASHIER'].includes(role.value ?? ''),
 )
 const manage = computed(() => ['OWNER', 'MANAGER'].includes(role.value ?? ''))
-const view = computed<Tab | 'pos' | 'inventory' | 'branches' | 'users'>({
+const view = computed<
+  Tab | 'pos' | 'inventory' | 'branches' | 'users' | 'tables'
+>({
   get() {
+    if (route.path === '/tables' && manage.value) return 'tables'
     if (route.path === '/users' && owner.value) return 'users'
     if (route.path === '/branches' && owner.value) return 'branches'
     if (route.path === '/inventory' && manage.value) return 'inventory'
@@ -36,7 +39,8 @@ const view = computed<Tab | 'pos' | 'inventory' | 'branches' | 'users'>({
     return tab.value
   },
   set(next) {
-    if (next === 'users') showWorkspace('/users')
+    if (next === 'tables') showWorkspace('/tables')
+    else if (next === 'users') showWorkspace('/users')
     else if (next === 'branches') showWorkspace('/branches')
     else if (next === 'pos') showWorkspace('/pos')
     else if (next === 'inventory') showWorkspace('/inventory')
@@ -66,7 +70,7 @@ watchEffect(() => {
   }
   if (
     (['/users', '/branches'].includes(route.path) && !owner.value) ||
-    (route.path === '/inventory' && !manage.value) ||
+    (['/inventory', '/tables'].includes(route.path) && !manage.value) ||
     (route.path === '/pos' && !canBook.value)
   )
     showWorkspace('/', true)
@@ -183,8 +187,13 @@ function choice(event: Event) {
       <p v-if="!owner && !access.branches.length && !access.busy">
         Ask your owner for branch access.
       </p>
+      <LazyManageTables
+        v-if="view === 'tables' && manage && access.selected"
+        :key="access.selected.id"
+        :branch="access.selected"
+      />
       <LazyUsersPage
-        v-if="view === 'users' && owner && access.membership"
+        v-else-if="view === 'users' && owner && access.membership"
         :key="access.membership.businessId"
         :business-id="access.membership.businessId"
       />

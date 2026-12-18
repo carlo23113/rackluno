@@ -8,9 +8,10 @@ import {
   Param,
   ParseUUIDPipe,
   Post,
+  Query,
   UseGuards,
 } from '@nestjs/common'
-import { floorCommand } from '@rackluno/shared'
+import { historyPage, floorCommand } from '@rackluno/shared'
 import { Actor, AuthModule, SessionGuard } from '../auth/auth.module'
 import { parse } from '../validation'
 import { FloorService } from './floor.service'
@@ -27,6 +28,21 @@ class FloorController {
     @Param('branchId', ParseUUIDPipe) branchId: string,
   ) {
     return this.floor.read(actor, { businessId, branchId })
+  }
+  @Get(':tableId/history')
+  history(
+    @Actor() actor: string,
+    @Param('businessId', ParseUUIDPipe) businessId: string,
+    @Param('branchId', ParseUUIDPipe) branchId: string,
+    @Param('tableId', ParseUUIDPipe) tableId: string,
+    @Query('page') page?: string,
+  ) {
+    return this.floor.history(
+      actor,
+      { businessId, branchId },
+      tableId,
+      parse(historyPage, page),
+    )
   }
   @Post()
   @HttpCode(204)

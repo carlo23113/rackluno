@@ -6,6 +6,7 @@ import {
   posResult,
   register,
   floorSnapshot,
+  tableHistory,
   type Branch,
   type FloorTable,
 } from '@rackluno/shared'
@@ -310,6 +311,9 @@ it('protects customer accounts, overlapping slots and cancellation across branch
       ])
     ).sort(),
   ).toEqual([204, 409])
+  expect(
+    await act({ ...command(await find(t.id), 'archive'), archived: true }),
+  ).toBe(409)
   const held = (await schedule(customer)).reservations.find(
     (r) => r.tableId === t.id,
   )!
@@ -617,4 +621,89 @@ it('settles an expired paused walk-in at its deadline once, even after downtime'
   expect(
     (await post({ action: 'close', shiftId, counted: 15000 })).status,
   ).toBe(200)
+})
+
+it('scopes presets, placements, transfers and archived history to the branch', async () => {
+  const category = crypto.randomUUID(),
+    name = 'Plan ' + category,
+    room = 'Level 2'
+  const snapshot = async () =>
+    floorSnapshot.parse(await (await send(path(local), owner.token)).json())
+  expect(await act({ action: 'category', name: category, hourly: 35000 })).toBe(
+    204,
+  )
+  expect(await act({ action: 'add', name, category, room })).toBe(204)
+  const a = (await read()).find((t) => t.name === name)!
+  expect(a.hourly).toBe(35000)
+  const preset = (await snapshot()).categories.find((c) => c.name === category)!
+  const existing = { id: preset.id, version: preset.version }
+  expect(await act({ action: 'removeCategory', ...existing })).toBe(409)
+  expect(
+    await act({
+      action: 'category',
+      existing,
+      name: 'VIP' + category,
+      hourly: 40000,
+    }),
+  ).toBe(204)
+  expect(await find(a.id)).toMatchObject({
+    hourly: 35000,
+    category: 'VIP' + category,
+  })
+  const b = await add()
+  expect(
+    await act({
+      ...command(b, 'edit'),
+      name: 'New ' + category,
+      category: 'VIP' + category,
+      room,
+      hourly: 40000,
+    }),
+  ).toBe(204)
+  const place = (t: FloorTable) => ({
+    ...command(t, 'position'),
+    posX: 20,
+    posY: 50,
+    rotation: 90,
+  })
+  expect(await act(place(a))).toBe(409)
+  const position = place(await find(a.id))
+  expect(await act(position, cashier)).toBe(403)
+  expect(await act(position)).toBe(204)
+  expect(await act(place(await find(b.id)))).toBe(409)
+  expect(await act(command(await find(a.id), 'start'))).toBe(204)
+  const playing = await find(a.id)
+  expect(
+    await act({
+      action: 'archive',
+      tableId: a.id,
+      version: playing.version,
+      archived: true,
+    }),
+  ).toBe(409)
+  expect(await act(transfer(playing, await find(b.id)))).toBe(204)
+  expect(
+    await act({ ...command(await find(a.id), 'archive'), archived: true }),
+  ).toBe(204)
+  expect(await find(a.id)).toBeUndefined()
+  expect((await schedule(owner)).tables.some((t) => t.id === a.id)).toBe(false)
+  const history = (id: string, user = owner) =>
+    send(path(local) + '/' + id + '/history', user.token)
+  expect((await history((await read(foreign, other))[0]!.id)).status).toBe(404)
+  expect((await history(a.id, cashier)).status).toBe(403)
+  const result = tableHistory.parse(await (await history(a.id)).json())
+  expect(result.sessions[0]).toMatchObject({
+    id: playing.play!.id,
+    visits: [{ transferred: true }],
+  })
+  const archived = (await snapshot()).archived.find((t) => t.id === a.id)!
+  expect(
+    await act({
+      action: 'archive',
+      tableId: a.id,
+      version: archived.version,
+      archived: false,
+    }),
+  ).toBe(204)
+  expect((await find(a.id)).posX).toBeNull()
 })

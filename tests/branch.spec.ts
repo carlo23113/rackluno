@@ -114,7 +114,12 @@ test('owner assigns cashier who refreshes permissions on a tablet', async ({
   await expect(
     cashier.getByRole('heading', { name: 'Live floor' }),
   ).toBeVisible()
+  await cashier.goto('/tables')
+  await expect(cashier).toHaveURL(/\/$/)
   await cashier.close()
+  await page.setViewportSize({ width: 1280, height: 900 })
+  await test.step('Save the new branch layout and open live controls', () =>
+    arrangeRoom(page, name))
 })
 
 test('live floor syncs, recovers missed changes and keeps a paused transfer on refresh', async ({
@@ -660,9 +665,12 @@ test('cashier sells from POS and sends a separate cart to a table', async ({
   const click = (name: string) =>
     page.getByRole('button', { name, exact: true }).click()
   const tile = page.locator('.table-tile[data-state="Available"]').first()
-  const name = await tile.locator('.tile-head strong').innerText()
+  await expect(page.getByRole('heading', { name: 'Makati' })).toBeVisible()
+  await expect(page.getByText(/^Connected/)).toBeVisible()
   await tile.click()
+  const name = await page.locator('#floor-title').innerText()
   await click('Start play')
+  await expect(page.getByRole('dialog')).toBeHidden()
   await click('POS')
   await expect(page).toHaveURL(/\/pos$/)
   await page.reload()
@@ -697,6 +705,7 @@ test('cashier sells from POS and sends a separate cart to a table', async ({
   await click('Stop play')
   await receipt.getByLabel('Reason', { exact: true }).fill('Finished')
   await click('Confirm stop')
+  await expect(receipt).toBeHidden()
   await click('POS')
   await page
     .getByLabel('Sale for')
@@ -753,3 +762,51 @@ test('owner creates a staff account and grants a second branch from Users', asyn
     ),
   ).toBe(true)
 })
+
+async function arrangeRoom(page: Page, branch: string) {
+  const click = (name: string) =>
+    page.getByRole('button', { name, exact: true }).click()
+  const modal = page.getByRole('dialog')
+  const save = async () => {
+    await modal.getByLabel('Reason').fill('Open upper deck')
+    await click('Save changes')
+    await expect(modal).toBeHidden()
+  }
+  await click('Floor')
+  await click('Manage tables')
+  await expect(page).toHaveURL(/\/tables$/)
+  await click('Categories')
+  await click('Add category')
+  await modal.getByLabel('Category name').fill('Tournament')
+  await modal.getByLabel('Default hourly rate').fill('350')
+  await save()
+  await click('Tables')
+  await click('Add table')
+  await modal.getByLabel('Table name').fill('Tournament one')
+  await modal.getByLabel('Room or floor').fill('Upper deck')
+  await expect(modal.getByLabel('Hourly rate')).toHaveValue('350.00')
+  await save()
+  await click('Floor plan')
+  const piece = page.locator('.piece').filter({ hasText: 'Tournament one' })
+  await expect(piece).toBeVisible()
+  const box = (await piece.boundingBox())!
+  await page.mouse.move(box.x + 70, box.y + 70)
+  await page.mouse.down()
+  await page.mouse.move(box.x + 220, box.y + 150, { steps: 5 })
+  await page.mouse.up()
+  await expect(page.getByLabel('Horizontal')).toHaveValue('155')
+  await click('Rotate 90°')
+  await page.getByLabel('Layout reason').fill('Match room')
+  await click('Save position')
+  await expect(page.getByText('Position saved.')).toBeVisible()
+  await page.reload()
+  await page.getByLabel('Switch branch').selectOption({ label: branch })
+  await click('Floor plan')
+  await piece.click()
+  await expect(page.getByLabel('Vertical')).toHaveValue('85')
+  await expect(page.getByLabel('Rotation')).toHaveValue('90')
+  await click('Back to floor')
+  await click('Floor plan')
+  await piece.click()
+  await expect(modal).toBeVisible()
+}
