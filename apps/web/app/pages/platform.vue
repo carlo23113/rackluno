@@ -14,7 +14,72 @@ import { php, localStamp } from '../utils/pos'
 
 defineOptions({ name: 'PlatformPortal' })
 const access = useAccess()
-const showPlans = ref(false)
+const route = useRoute()
+const loaded = ref(false)
+const view = computed(() =>
+  route.query.view === 'plans'
+    ? 'plans'
+    : route.query.view === 'invoices'
+      ? 'invoices'
+      : 'tenants',
+)
+const pageTitle = computed(
+  () =>
+    ({
+      tenants: 'Tenant overview',
+      plans: 'Subscription plans',
+      invoices: 'Invoices',
+    })[view.value],
+)
+const subtitle = computed(
+  () =>
+    ({
+      tenants: 'Manage businesses, subscriptions and billing.',
+      plans: 'Compare pricing, limits and features across your catalog.',
+      invoices:
+        'Select an invoice to review billing and payments for that tenant.',
+    })[view.value],
+)
+useHead({ title: () => pageTitle.value + ' · RackLuno' })
+const catalog = ref<{ open: () => void }>()
+const tenantTitle = ref<HTMLHeadingElement>()
+const initials = (name: string) =>
+  name
+    .trim()
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((word) => word.charAt(0))
+    .join('')
+    .toUpperCase()
+const plural = (n: number, unit: string, many = unit + 's') =>
+  n + ' ' + (n === 1 ? unit : many)
+const formatDate = (date: string) =>
+  new Date(date + 'T00:00:00Z').toLocaleDateString('en-PH', {
+    timeZone: 'UTC',
+    dateStyle: 'medium',
+  })
+function clearSearch() {
+  query.value = filter.value = ''
+}
+async function showTenant(tenant: Tenant, invoiceId?: string) {
+  const fromInvoice = view.value === 'invoices'
+  selected.value = tenant.id
+  if (fromInvoice) {
+    clearSearch()
+    await navigateTo('/platform')
+  }
+  await nextTick()
+  if (invoiceId) {
+    const entry = document.getElementById('invoice-' + invoiceId)
+    if (entry) {
+      entry.focus({ preventScroll: true })
+      entry.scrollIntoView({ block: 'center' })
+      return
+    }
+  }
+  if (fromInvoice || window.matchMedia('(max-width: 820px)').matches)
+    tenantTitle.value?.focus()
+}
 const plans = ref<CatalogPlan[]>([])
 const rows = ref<Tenant[]>([])
 const busy = ref(false)
@@ -53,6 +118,15 @@ const today = () =>
   new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Manila' }).format(
     new Date(),
   )
+const branchCount = computed(() =>
+  rows.value.reduce((n, t) => n + t.branches, 0),
+)
+const overdue = computed(() => open.value.filter((i) => i.due < today()).length)
+const billState = (bill: Tenant['invoices'][number]) =>
+  bill.status === 'OPEN' && bill.due < today() ? 'OVERDUE' : bill.status
+watch(view, () => {
+  notice.value = ''
+})
 const canIssue = computed(() => {
   const t = current.value
   return (
@@ -76,8 +150,10 @@ async function refresh() {
     ])
     plans.value = catalogPlan.array().parse(catalog)
     rows.value = tenants.parse(businesses)
+    loaded.value = true
   } catch (e) {
     if (e instanceof ApiError && e.status === 403) {
+      loaded.value = false
       rows.value = []
       plans.value = []
     }
@@ -91,6 +167,7 @@ watch(
   (user) => {
     if (user?.platformOwner) void refresh()
     else {
+      loaded.value = false
       rows.value = []
       if (user) void navigateTo('/', { replace: true })
     }
@@ -203,406 +280,436 @@ async function save() {
 }
 </script>
 <template>
-  <main class="platform">
-    <p v-if="access.error || error" role="alert">{{ access.error || error }}</p>
-    <p v-if="busy || access.busy" role="status">Loading…</p>
-    <template v-if="access.user?.platformOwner">
-      <div class="floor-head">
-        <div>
-          <span class="eyebrow">Platform owner</span>
-          <h2>Tenants &amp; subscriptions</h2>
-        </div>
-        <div class="actions">
-          <button :aria-pressed="!showPlans" @click="showPlans = false">
-            Tenants</button
-          ><button :aria-pressed="showPlans" @click="showPlans = true">
-            Plans
-          </button>
-          <button
-            v-if="!showPlans"
-            class="primary"
-            :disabled="busy"
-            @click="edit('CREATE')"
-          >
-            Create tenant
-          </button>
-        </div>
+  <main class="home" :aria-busy="access.busy || busy">
+    <PlatformNav v-if="access.user?.platformOwner" />
+    <div class="platform">
+      <div v-if="access.error || error" role="alert" class="spread feedback">
+        {{ access.error || error }}
+        <button :disabled="busy || access.busy" @click="access.reload()">
+          Retry
+        </button>
       </div>
-      <div class="totals">
-        <article>
-          Tenants<strong>{{ rows.length }}</strong>
-        </article>
-        <article>
-          Active plans<strong>{{ active.length }}</strong>
-        </article>
-        <article>
-          Monthly recurring revenue<strong>{{ php(monthly) }}</strong>
-        </article>
-        <article>
-          Outstanding · {{ open.length }} invoices<strong>{{
-            php(open.reduce((sum, i) => sum + i.amount, 0))
-          }}</strong>
-        </article>
-      </div>
-      <p v-if="notice" role="status">{{ notice }}</p>
-      <PlanCatalog
-        v-if="showPlans"
-        :plans="plans"
-        :busy="busy"
-        @saved="planSaved"
-      />
-      <div v-else class="tenant-layout">
-        <article>
-          <div class="floor-head">
-            <h3>Businesses</h3>
-            <button :disabled="busy" @click="refresh">Refresh</button>
+      <p v-if="!loaded && (busy || access.busy)" role="status">
+        Loading platform…
+      </p>
+      <template v-if="access.user?.platformOwner && loaded">
+        <div class="spread heading">
+          <div>
+            <h2>{{ pageTitle }}</h2>
+            <p>{{ subtitle }}</p>
           </div>
-          <label
-            >Find tenant<input
-              type="search"
-              v-model="query"
-              placeholder="Name, owner or plan"
-          /></label>
-          <label
-            >Subscription status<select v-model="filter">
-              <option value="">All statuses</option>
-              <option v-for="s in ['UNASSIGNED', ...states.options]" :key="s">
-                {{ s }}
-              </option>
-            </select></label
-          >
-          <div class="directory">
+          <div class="tools" v-if="view !== 'invoices'">
             <button
-              v-for="t in visible"
-              :key="t.id"
-              :aria-pressed="current?.id === t.id"
-              @click="selected = t.id"
+              v-if="view === 'tenants'"
+              class="primary"
+              :disabled="busy"
+              @click="edit('CREATE')"
             >
-              {{ t.name
-              }}<small
-                >{{ t.plan ?? 'No plan' }} · {{ t.subscriptionStatus }}</small
-              ><small>{{ t.owners.join(', ') }}</small>
+              <UIcon name="i-lucide-plus" />Create tenant
             </button>
-            <p v-if="!busy && !visible.length">No matching tenants.</p>
+            <button
+              v-if="view === 'plans'"
+              class="primary"
+              :disabled="busy"
+              @click="catalog?.open()"
+            >
+              <UIcon name="i-lucide-plus" />Create plan
+            </button>
           </div>
-        </article>
-        <div v-if="current" class="detail">
-          <article>
-            <div class="floor-head">
-              <h2>{{ current.name }}</h2>
-              <b>{{ current.subscriptionStatus }}</b>
-            </div>
-            <p>
-              {{ current.owners.join(', ') }} · {{ current.branches }}
-              {{ current.branches === 1 ? 'branch' : 'branches' }} ·
-              {{ current.members }}
-              {{ current.members === 1 ? 'account' : 'accounts' }}
-            </p>
-            <h3>
-              {{ current.plan ?? 'No plan assigned' }}
-              <template v-if="current.amount != null"
-                >· {{ php(current.amount) }} /
-                {{ current.cycle === 'YEARLY' ? 'year' : 'month' }}</template
-              >
-            </h3>
-            <p v-if="current.nextBill">
-              {{
-                current.subscriptionStatus === 'TRIAL'
-                  ? 'Trial ends'
-                  : 'Billing date'
-              }}
-              · {{ current.nextBill }}
-            </p>
-            <div class="actions">
-              <button :disabled="busy" @click="edit('SUBSCRIBE')">
-                Edit subscription
-              </button>
-              <button
-                v-if="canIssue"
-                :disabled="busy"
-                class="primary"
-                @click="edit('ISSUE')"
-              >
-                Issue invoice
-              </button>
-            </div>
-            <p>
-              Billing status does not block workspace access. Recording payment
-              advances the current active billing date by one billing cycle.
-            </p>
-          </article>
-          <article>
-            <h3>Invoices</h3>
-            <p v-if="!current.invoices.length">No invoices issued yet.</p>
-            <div class="entry" v-for="bill in current.invoices" :key="bill.id">
-              <div class="floor-head">
-                <strong
-                  >{{ php(bill.amount) }} · {{ bill.plan }} ·
-                  {{ bill.cycle }}</strong
-                ><b>{{
-                  bill.status === 'OPEN' && bill.due < today()
-                    ? 'OVERDUE'
-                    : bill.status
-                }}</b>
+        </div>
+        <div v-if="notice" class="feedback" role="status">
+          <UIcon name="i-lucide-circle-check" />{{ notice
+          }}<button class="icon-btn" aria-label="Dismiss" @click="notice = ''">
+            <UIcon name="i-lucide-x" />
+          </button>
+        </div>
+        <PlanCatalog
+          v-if="view === 'plans'"
+          ref="catalog"
+          :plans="plans"
+          :busy="busy"
+          :tenants="rows"
+          @saved="planSaved"
+        />
+        <template v-else>
+          <div v-if="view === 'tenants'" class="totals">
+            <article class="surface revenue">
+              <div>
+                <UIcon name="i-lucide-wallet" />Monthly recurring revenue
               </div>
-              <p>
-                Due {{ bill.due }}
-                <template v-if="bill.paidAt"
-                  >· Paid {{ localStamp(bill.paidAt) }}</template
+              <strong>{{ php(monthly) }}</strong>
+              <small>Active subscriptions</small>
+            </article>
+            <article class="surface">
+              <div><UIcon name="i-lucide-building-2" />Total tenants</div>
+              <strong>{{ rows.length }}</strong
+              ><small>{{ plural(branchCount, 'branch', 'branches') }}</small>
+            </article>
+            <article class="surface">
+              <div>
+                <UIcon name="i-lucide-circle-check" />Active subscriptions
+              </div>
+              <strong>{{ active.length }}</strong>
+              <small
+                >{{
+                  rows.filter((t) => t.subscriptionStatus === 'TRIAL').length
+                }}
+                on trial</small
+              >
+            </article>
+            <article class="surface">
+              <div><UIcon name="i-lucide-receipt-text" />Outstanding</div>
+              <strong>{{
+                php(open.reduce((sum, i) => sum + i.amount, 0))
+              }}</strong>
+              <small
+                >{{ plural(open.length, 'unpaid invoice') }} ·
+                <span :class="{ late: overdue }"
+                  >{{ overdue }} overdue</span
+                ></small
+              >
+            </article>
+          </div>
+          <PlatformInvoices
+            v-if="view === 'invoices'"
+            :rows="rows"
+            :today="today()"
+            @select="showTenant"
+          />
+          <div v-else class="tenant-layout">
+            <section class="surface directory">
+              <h2>
+                Tenant directory <span class="count">{{ visible.length }}</span>
+              </h2>
+              <label class="lookup"
+                ><span class="sr-only">Find tenant</span
+                ><UIcon name="i-lucide-search" />
+                <input
+                  type="search"
+                  v-model="query"
+                  placeholder="Search name, owner or plan"
+              /></label>
+              <label>
+                <span class="sr-only">Subscription status</span>
+                <select v-model="filter">
+                  <option value="">All statuses</option>
+                  <option
+                    v-for="s in ['UNASSIGNED', ...states.options]"
+                    :value="s"
+                    :key="s"
+                  >
+                    {{ s[0] }}{{ s.slice(1).toLowerCase() }}
+                  </option>
+                </select>
+              </label>
+              <div class="list">
+                <button
+                  v-for="t in visible"
+                  :key="t.id"
+                  :aria-pressed="current?.id === t.id"
+                  @click="showTenant(t)"
                 >
-              </p>
-              <small>{{ bill.id }}</small>
-              <div class="actions" v-if="bill.status === 'OPEN'">
-                <button :disabled="busy" @click="edit('PAY', bill)">
-                  Record payment</button
-                ><button :disabled="busy" @click="edit('VOID', bill)">
-                  Void invoice
+                  <span class="monogram" aria-hidden="true">{{
+                    initials(t.name)
+                  }}</span>
+                  <span class="row-copy"
+                    ><strong>{{ t.name }}</strong
+                    ><small
+                      >{{ t.plan ?? 'No plan' }} ·
+                      {{ plural(t.branches, 'branch', 'branches') }}</small
+                    ></span
+                  >
+                  <UIcon name="i-lucide-chevron-right" />
                 </button>
               </div>
+              <button v-if="query || filter" @click="clearSearch">
+                Clear filters
+              </button>
+            </section>
+            <div v-if="current" class="detail">
+              <section class="surface account">
+                <div class="identity-line">
+                  <span class="monogram" aria-hidden="true">{{
+                    initials(current.name)
+                  }}</span>
+                  <div>
+                    <div class="name-line">
+                      <h2 ref="tenantTitle" tabindex="-1">
+                        {{ current.name }}
+                      </h2>
+                      <span
+                        class="badge"
+                        :data-state="current.subscriptionStatus"
+                        >{{ current.subscriptionStatus }}</span
+                      >
+                    </div>
+                    <p>{{ current.owners.join(', ') }}</p>
+                  </div>
+                </div>
+                <div class="usage">
+                  <span
+                    ><UIcon name="i-lucide-store" />{{
+                      plural(current.branches, 'branch', 'branches')
+                    }}</span
+                  ><span
+                    ><UIcon name="i-lucide-users" />{{
+                      plural(current.members, 'account')
+                    }}</span
+                  >
+                </div>
+                <div class="subscription">
+                  <div>
+                    <small>Subscription</small
+                    ><strong>{{ current.plan ?? 'No plan assigned' }}</strong>
+                  </div>
+                  <div>
+                    <small>Billing cycle</small
+                    ><strong>{{
+                      current.amount == null
+                        ? '—'
+                        : php(current.amount) +
+                          (current.cycle === 'YEARLY' ? ' / year' : ' / month')
+                    }}</strong>
+                  </div>
+                  <div>
+                    <small>{{
+                      current.subscriptionStatus === 'TRIAL'
+                        ? 'Trial ends'
+                        : 'Billing date'
+                    }}</small
+                    ><strong>{{
+                      current.nextBill ? formatDate(current.nextBill) : '—'
+                    }}</strong>
+                  </div>
+                  <button
+                    :class="{ primary: !current.plan }"
+                    :disabled="busy"
+                    @click="edit('SUBSCRIBE')"
+                  >
+                    <UIcon name="i-lucide-pencil" />Edit subscription
+                  </button>
+                </div>
+              </section>
+              <section class="surface records">
+                <div class="spread">
+                  <h2>
+                    <UIcon name="i-lucide-receipt-text" />Invoices
+                    <span class="count">{{ current.invoices.length }}</span>
+                  </h2>
+                  <button
+                    v-if="canIssue"
+                    :disabled="busy"
+                    class="primary"
+                    @click="edit('ISSUE')"
+                  >
+                    <UIcon name="i-lucide-plus" />Issue invoice
+                  </button>
+                </div>
+                <div v-if="!current.invoices.length" class="blank">
+                  <UIcon name="i-lucide-file-text" />
+                  <strong>No invoices yet</strong>
+                  <p>
+                    {{
+                      canIssue
+                        ? 'Issue the first invoice for this subscription.'
+                        : 'Invoices will appear here once issued.'
+                    }}
+                  </p>
+                </div>
+                <div
+                  class="entry"
+                  :id="'invoice-' + bill.id"
+                  tabindex="-1"
+                  v-for="bill in current.invoices"
+                  :key="bill.id"
+                >
+                  <div class="spread">
+                    <strong
+                      >{{ php(bill.amount) }} · {{ bill.plan }} ·
+                      {{ bill.cycle }}</strong
+                    >
+                    <span class="badge" :data-state="billState(bill)">{{
+                      billState(bill)
+                    }}</span>
+                  </div>
+                  <p>
+                    Due {{ formatDate(bill.due) }}
+                    <template v-if="bill.paidAt"
+                      >· Paid {{ localStamp(bill.paidAt) }}</template
+                    >
+                  </p>
+                  <small>{{ bill.id }}</small>
+                  <div class="tools" v-if="bill.status === 'OPEN'">
+                    <button :disabled="busy" @click="edit('PAY', bill)">
+                      Record payment
+                    </button>
+                    <button
+                      class="danger"
+                      :disabled="busy"
+                      @click="edit('VOID', bill)"
+                    >
+                      Void invoice
+                    </button>
+                  </div>
+                </div>
+              </section>
+              <section class="surface records">
+                <h2><UIcon name="i-lucide-history" />Recent activity</h2>
+                <p v-if="!current.history.length" class="quiet">
+                  No platform changes recorded for this tenant.
+                </p>
+                <div
+                  class="entry history"
+                  v-for="event in current.history"
+                  :key="event.id"
+                >
+                  <strong>{{ event.action }}</strong>
+                  <p>{{ event.reason }}</p>
+                  <small>{{ event.actor }} · {{ localStamp(event.at) }}</small>
+                </div>
+              </section>
             </div>
-          </article>
-          <article>
-            <h3>Recent activity</h3>
-            <p v-if="!current.history.length">No platform changes yet.</p>
-            <div class="entry" v-for="event in current.history" :key="event.id">
-              <strong>{{ event.action }}</strong>
-              <p>{{ event.reason }}</p>
-              <small>{{ event.actor }} · {{ localStamp(event.at) }}</small>
-            </div>
-          </article>
-        </div>
-      </div>
-      <dialog
-        ref="dialog"
-        aria-labelledby="platform-title"
-        @cancel="busy && $event.preventDefault()"
-        @close="password = ''"
-      >
-        <form @submit.prevent="save">
-          <div class="floor-head">
-            <h2 id="platform-title">{{ titles[action] }}</h2>
-            <button type="button" :disabled="busy" @click="dialog?.close()">
-              Close
-            </button>
-          </div>
-          <fieldset :disabled="busy">
-            <strong v-if="target">{{ target.name }}</strong>
-            <template v-if="action === 'CREATE'">
-              <label
-                >Business name<input
-                  v-model.trim="name"
-                  required
-                  maxlength="80"
-              /></label>
-              <label
-                >New owner email<input
-                  v-model.trim="email"
-                  type="email"
-                  required
-                  maxlength="254"
-              /></label>
-              <label
-                >Owner password<input
-                  type="password"
-                  v-model="password"
-                  required
-                  minlength="16"
-                  maxlength="256"
-                  autocomplete="new-password"
-              /></label>
+            <div v-else class="surface blank">
+              <UIcon name="i-lucide-building-2" /><strong>{{
+                rows.length ? 'No matching tenants' : 'No tenants yet'
+              }}</strong>
               <p>
-                Share credentials securely. The owner creates the first branch
-                after signing in.
-              </p>
-            </template>
-            <template v-else-if="action === 'SUBSCRIBE'">
-              <label
-                >Subscription plan<select required v-model="planId">
-                  <option disabled value="">Choose a plan</option>
-                  <option v-for="p in plans" :value="p.id" :key="p.id">
-                    {{ p.name }}
-                  </option>
-                </select></label
-              >
-              <label
-                >Billing cycle<select v-model="cycle">
-                  <option value="MONTHLY">Monthly</option>
-                  <option value="YEARLY">Yearly</option>
-                </select></label
-              >
-              <p v-if="chosen">
-                <strong>{{
-                  php(
-                    cycle === 'MONTHLY'
-                      ? chosen.monthlyPrice
-                      : yearlyTotal(chosen),
-                  )
-                }}</strong>
                 {{
-                  cycle === 'MONTHLY'
-                    ? 'per month'
-                    : 'per year · ' + chosen.discount + '% off'
+                  rows.length
+                    ? 'Try another name or clear your filters.'
+                    : 'Create a tenant to start managing subscriptions.'
                 }}
-                · {{ chosen.tableLimit ?? 'Unlimited' }} tables ·
-                {{ chosen.branchLimit ?? 'Unlimited' }} branches
               </p>
-              <p v-if="target?.plan && !target.planId">
-                Select a catalog plan to replace the existing custom price.
-              </p>
+            </div>
+          </div>
+        </template>
+        <dialog
+          ref="dialog"
+          aria-labelledby="platform-title"
+          @cancel="busy && $event.preventDefault()"
+          @close="password = ''"
+        >
+          <form @submit.prevent="save">
+            <div class="floor-head">
+              <h2 id="platform-title">
+                {{
+                  action === 'SUBSCRIBE' ? 'Edit subscription' : titles[action]
+                }}
+              </h2>
+              <button type="button" :disabled="busy" @click="dialog?.close()">
+                Close
+              </button>
+            </div>
+            <fieldset :disabled="busy">
+              <strong class="summary" v-if="target">{{ target.name }}</strong>
+              <template v-if="action === 'CREATE'">
+                <label
+                  >Business name<input
+                    v-model.trim="name"
+                    required
+                    maxlength="80"
+                /></label>
+                <label
+                  >New owner email<input
+                    v-model.trim="email"
+                    type="email"
+                    required
+                    maxlength="254"
+                /></label>
+                <label
+                  >Owner password<input
+                    type="password"
+                    v-model="password"
+                    required
+                    minlength="16"
+                    maxlength="256"
+                    autocomplete="new-password"
+                /></label>
+                <p>
+                  Use at least 16 characters. Share credentials securely. The
+                  owner creates the first branch after signing in.
+                </p>
+              </template>
+              <template v-else-if="action === 'SUBSCRIBE'">
+                <label
+                  >Subscription plan<select required v-model="planId">
+                    <option disabled value="">Choose a plan</option>
+                    <option v-for="p in plans" :value="p.id" :key="p.id">
+                      {{ p.name }}
+                    </option>
+                  </select></label
+                >
+                <label
+                  >Billing cycle<select v-model="cycle">
+                    <option value="MONTHLY">Monthly</option>
+                    <option value="YEARLY">Yearly</option>
+                  </select></label
+                >
+                <p class="summary" v-if="chosen">
+                  <strong>{{
+                    php(
+                      cycle === 'MONTHLY'
+                        ? chosen.monthlyPrice
+                        : yearlyTotal(chosen),
+                    )
+                  }}</strong>
+                  {{
+                    cycle === 'MONTHLY'
+                      ? 'per month'
+                      : 'per year · ' + chosen.discount + '% off'
+                  }}
+                  · {{ chosen.tableLimit ?? 'Unlimited' }} tables ·
+                  {{ chosen.branchLimit ?? 'Unlimited' }} branches
+                </p>
+                <p v-if="target?.plan && !target.planId">
+                  Select a catalog plan to replace the existing custom price.
+                </p>
+                <label
+                  >Plan status<select v-model="state">
+                    <option v-for="s in states.options" :key="s">
+                      {{ s }}
+                    </option>
+                  </select></label
+                >
+                <label
+                  >{{ state === 'TRIAL' ? 'Trial ends' : 'Billing date'
+                  }}<input type="date" required v-model="due"
+                /></label>
+                <p>Changes apply to future invoices only.</p>
+              </template>
+              <template v-else>
+                <strong
+                  >{{ php(invoice?.amount ?? target?.amount ?? 0) }} · Due
+                  {{ invoice?.due ?? target?.nextBill }}</strong
+                >
+                <p v-if="action === 'PAY'">
+                  Confirm full payment received outside RackLuno. This marks the
+                  invoice paid without charging the customer.
+                </p>
+                <p v-else-if="action === 'VOID'">
+                  Voiding this invoice is permanent.
+                </p>
+                <p v-else>
+                  This creates an internal invoice. No email or payment request
+                  will be sent.
+                </p>
+              </template>
               <label
-                >Plan status<select v-model="state">
-                  <option v-for="s in states.options" :key="s">{{ s }}</option>
-                </select></label
-              >
-              <label
-                >{{ state === 'TRIAL' ? 'Trial ends' : 'Billing date'
-                }}<input type="date" required v-model="due"
+                >Reason<input
+                  v-model.trim="reason"
+                  maxlength="160"
+                  required
+                  placeholder="Do not include payment details"
               /></label>
-              <p>Changes apply to future invoices only.</p>
-            </template>
-            <template v-else>
-              <strong
-                >{{ php(invoice?.amount ?? target?.amount ?? 0) }} · Due
-                {{ invoice?.due ?? target?.nextBill }}</strong
-              >
-              <p v-if="action === 'PAY'">
-                Confirm full payment received outside RackLuno. This marks the
-                invoice paid without charging the customer.
-              </p>
-              <p v-else-if="action === 'VOID'">
-                Voiding this invoice is permanent.
-              </p>
-              <p v-else>
-                This creates an internal invoice. No email or payment request
-                will be sent.
-              </p>
-            </template>
-            <label
-              >Reason<input
-                v-model.trim="reason"
-                maxlength="160"
-                required
-                placeholder="Do not include payment details"
-            /></label>
-            <p v-if="formError" role="alert">{{ formError }}</p>
-            <button class="primary">{{ titles[action] }}</button>
-          </fieldset>
-        </form>
-      </dialog>
-    </template>
+              <p v-if="formError" role="alert">{{ formError }}</p>
+              <button :class="action === 'VOID' ? 'danger' : 'primary'">
+                {{ busy ? 'Saving…' : titles[action] }}
+              </button>
+            </fieldset>
+          </form>
+        </dialog>
+      </template>
+    </div>
   </main>
 </template>
-<style scoped>
-.platform,
-.detail,
-article,
-.entry {
-  display: grid;
-  gap: var(--tile-gap);
-  align-content: start;
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-.platform {
-  max-width: 86rem;
-  margin: auto;
-  padding: var(--gutter);
-}
-.totals,
-.tenant-layout {
-  display: grid;
-  gap: var(--tile-gap);
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-}
-.tenant-layout {
-  grid-template-columns: minmax(17rem, 1fr) minmax(0, 2fr);
-  align-items: start;
-}
-article,
-dialog {
-  background: var(--surface);
-  color: var(--ink);
-  border: 1px solid var(--edge);
-  border-radius: var(--radius);
-  box-shadow: var(--shadow);
-}
-article {
-  padding: var(--pad);
-}
-.totals article,
-p,
-small {
-  font-size: 0.87rem;
-  color: var(--muted);
-}
-.totals strong {
-  color: var(--ink);
-  font-size: 1.5rem;
-}
-.totals article:first-child {
-  background: var(--rail);
-  color: var(--rail-text);
-}
-.totals article:first-child strong {
-  color: var(--rail-active);
-}
-.directory {
-  max-height: 55vh;
-  overflow: auto;
-  display: grid;
-  gap: 0.5rem;
-  padding: 0.3rem;
-}
-.directory button {
-  text-align: left;
-  display: grid;
-  gap: 0.25rem;
-}
-.actions button[aria-pressed='true'] {
-  background: var(--tint);
-  color: var(--accent);
-  border-color: var(--accent);
-}
-.directory button[aria-pressed='true'] {
-  box-shadow: inset 4px 0 var(--accent);
-}
-.directory button[aria-pressed='true'],
-b {
-  background: var(--tint);
-  border-color: var(--accent);
-  color: var(--accent);
-}
-b {
-  padding: 0.35rem 0.6rem;
-  border-radius: 0.5rem;
-  font-size: 0.75rem;
-}
-.entry {
-  border-top: 1px solid var(--edge);
-  padding-top: 1rem;
-  gap: 0.4rem;
-}
-dialog {
-  width: min(94vw, 32rem);
-  max-height: 92dvh;
-  margin: auto;
-  overflow: auto;
-}
-dialog::backdrop {
-  background: #061e238c;
-}
-[role='alert'] {
-  color: var(--red);
-}
-@media (max-width: 800px) {
-  .tenant-layout {
-    grid-template-columns: 1fr;
-  }
-  .totals {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-  .directory {
-    max-height: 15rem;
-  }
-}
-</style>
+<style src="../platform.css"></style>

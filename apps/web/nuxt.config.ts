@@ -23,6 +23,21 @@ export default defineNuxtConfig({
   },
   devtools: { enabled: false },
   modules: ['@nuxt/ui', '@pinia/nuxt'],
+  icon: {
+    clientBundle: {
+      icons: [
+        'lucide:refresh-cw',
+        'lucide:log-out',
+        'lucide:building-2',
+        'lucide:layers',
+        'lucide:receipt-text',
+        'lucide:moon',
+        'lucide:sun',
+        'lucide:search',
+        'lucide:plus',
+      ],
+    },
+  },
   css: ['~/main.css'],
   runtimeConfig: { public: { api: 'http://localhost:3001' } },
   fonts: { provider: 'none' },

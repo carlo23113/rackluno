@@ -60,6 +60,14 @@ Open [Platform](http://localhost:3000/platform) with the dedicated development a
 
 Platform access uses a separate server-checked user flag. Tenant administrators cannot grant it through Users. A platform account has no implicit branch membership or access to tenant POS, staff management or customer bookings. The portal shows business names, owner emails, branch and account counts, subscriptions, invoices and recent platform changes.
 
+The platform uses the same left sidebar as the client workspace. Below 1100px, Tenants, Plans and Invoices move to a horizontal navigation row. Select **Refresh permissions** in the header to reload the portal.
+
+- **[Tenants](http://localhost:3000/platform)** shows monthly recurring revenue, tenant and branch counts, active subscriptions, trials, unpaid balances and overdue invoice counts. Search by business, owner email or plan, then filter by subscription status. Selecting a business shows its subscription, invoices and recent activity.
+- **[Plans](http://localhost:3000/platform?view=plans)** compares monthly and discounted yearly prices, assigned tenant counts, limits and enabled features. Select **Edit plan** on a card or use **Create plan**.
+- **[Invoices](http://localhost:3000/platform?view=invoices)** lists invoices across businesses by due date. Search by business, owner email, plan or invoice ID. Filter by Open, Overdue, Paid or Void. Open excludes overdue invoices in this filter. Select a row to jump to that invoice in the tenant’s billing history. Open invoices past their due date in Manila are labeled overdue.
+
+#### Tenant billing workflow
+
 1. Search existing tenants or select **Create tenant**. Provide a business name, unused owner email, password of 16–256 characters and reason. Share credentials securely. The new business owner creates their first branch after signing in.
 2. Select **Tenants → Edit subscription** and choose a plan, monthly or yearly billing, status and billing date or trial end. Active, trial, paused and cancelled states track billing only. The assigned plan controls features. Monthly recurring revenue includes one twelfth of each active discounted yearly price. Outstanding is the total of open invoices, including overdue amounts.
 3. Select **Issue invoice** for a paid active plan. The invoice retains the agreed amount and plan even after edits. Each business can have only one non-void invoice per due date. Void an incorrect open invoice before replacing it.

@@ -1,5 +1,15 @@
 # RackLuno progress
 
+## Platform portal redesign · 2026-12-22
+
+The platform uses the client workspace header and navigation styles. Tenants, Plans and Invoices share the fixed left sidebar at 1100px and above, and the horizontal navigation row below that width. The dashboard and plan cards respond to the space left beside the sidebar. Chrome checks confirmed the change at 1100px and 1099px, with no horizontal overflow at 390, 840, 1024, 1099, 1100 and 1360px. The platform browser test checks the navigation direction and current page on desktop and mobile.
+
+The platform navigation links to Tenants, Plans and Invoices. The tenant overview brings revenue, account counts and unpaid balances together with a searchable directory and subscription details. Plan cards compare capacity, enabled features, assigned tenant counts and discounted prices. The new invoice directory filters all businesses by status, owner, plan or ID. Selecting an invoice opens its tenant and moves keyboard focus to the invoice. Open and overdue filters are mutually exclusive. These changes reuse the existing API and billing rules.
+
+Checked the overview, plan editor and invoice directory in Chrome at phone, tablet and desktop widths with light and dark themes. An intercepted browser response supplied a past-due invoice for the overdue filter check without changing stored data. The isolated local preview uses port 3290. The original database on port 5434 remains offline. The portal still loads the complete directory and invoice history in memory.
+
+On isolated PostgreSQL, `pnpm generate`, `pnpm migrate`, `pnpm seed`, `pnpm lint`, `pnpm typecheck`, `pnpm test` (35), `pnpm build`, `pnpm test:integration` (28), `PLAYWRIGHT_CHANNEL=chrome pnpm test:e2e` (13) and `git diff --check` passed. No applicable checks skipped. The browser journey includes filtering a paid invoice on mobile, opening it, checking focus and reloading the tenant.
+
 ## Editable subscription plans · 2026-12-22
 
 Migration `202612210014_plans` adds Starter, Professional and Enterprise. In **Platform → Plans**, create or edit a plan, configure the six features, caps, independent monthly and yearly prices and whole-percent yearly discount. Use **Tenants → Edit subscription** to assign the plan and billing cycle. Default annual list prices equal twelve monthly payments with zero discount. Enterprise has unlimited branches and tables. Unassigned and legacy tenants keep prior access until assigned. Lower limits prevent additions and restores while preserving existing resources.

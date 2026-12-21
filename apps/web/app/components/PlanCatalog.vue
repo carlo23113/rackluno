@@ -6,10 +6,22 @@ import {
   yearlyTotal,
   type Feature,
   type CatalogPlan,
+  type Tenant,
 } from '@rackluno/shared'
 import { useAccess, ApiError } from '../stores/access'
 import { php, centavos } from '../utils/pos'
-defineProps<{ plans: CatalogPlan[]; busy: boolean }>()
+const props = defineProps<{
+  plans: CatalogPlan[]
+  busy: boolean
+  tenants: Tenant[]
+}>()
+defineExpose({ open })
+const assigned = computed(() => {
+  const counts = new Map<string, number>()
+  for (const t of props.tenants)
+    if (t.planId) counts.set(t.planId, (counts.get(t.planId) ?? 0) + 1)
+  return counts
+})
 const emit = defineEmits<{ saved: [] }>()
 const access = useAccess()
 const dialog = ref<HTMLDialogElement>()
@@ -75,39 +87,56 @@ async function submit() {
 </script>
 <template>
   <section>
-    <div class="floor-head">
-      <h3>Subscription plans</h3>
-      <button class="primary" :disabled="busy" @click="open()">
-        Create plan
-      </button>
+    <div v-if="!plans.length" class="surface blank">
+      <UIcon name="i-lucide-layers" /><strong>No plans yet</strong>
+      <p>Create a plan to start assigning subscriptions.</p>
     </div>
     <div class="plans">
-      <article v-for="p in plans" :key="p.id">
-        <h3>{{ p.name }}</h3>
-        <div>
+      <article class="surface" v-for="p in plans" :key="p.id">
+        <div class="title">
+          <span class="mark"><UIcon name="i-lucide-layers" /></span>
+          <div>
+            <h2>{{ p.name }}</h2>
+            <small
+              >{{ assigned.get(p.id) ?? 0 }}
+              {{ assigned.get(p.id) === 1 ? 'tenant' : 'tenants' }}</small
+            >
+          </div>
+        </div>
+        <div class="price">
           <strong>{{ php(p.monthlyPrice) }}</strong> / month
         </div>
-        <div>
+        <div class="annual">
           {{ php(yearlyTotal(p)) }} / year
           <b v-if="p.discount">{{ p.discount }}% off</b>
         </div>
-        <p>
-          {{ p.tableLimit ?? 'Unlimited' }}
-          {{ p.tableLimit === 1 ? 'table' : 'tables' }} ·
-          {{ p.branchLimit ?? 'Unlimited' }}
-          {{ p.branchLimit === 1 ? 'branch' : 'branches' }}
-        </p>
+        <div class="limits">
+          <div>
+            <small>Tables</small
+            ><strong>{{ p.tableLimit ?? 'Unlimited' }}</strong>
+          </div>
+          <div>
+            <small>Branches</small
+            ><strong>{{ p.branchLimit ?? 'Unlimited' }}</strong>
+          </div>
+        </div>
         <ul>
           <li
             v-for="key in feature.options"
             :key="key"
             :class="{ included: p.features.includes(key) }"
           >
-            <span>{{ p.features.includes(key) ? '✓' : '—' }}</span
-            ><span class="sr-only">{{
+            <UIcon
+              :name="
+                p.features.includes(key)
+                  ? 'i-lucide-circle-check'
+                  : 'i-lucide-minus'
+              "
+            />
+            <span class="sr-only">{{
               p.features.includes(key) ? 'Included' : 'Excluded'
-            }}</span
-            >{{ featureNames[key] }}
+            }}</span>
+            {{ featureNames[key] }}
           </li>
         </ul>
         <button
@@ -115,7 +144,7 @@ async function submit() {
           :aria-label="'Edit ' + p.name"
           @click="open(p)"
         >
-          Edit plan
+          <UIcon name="i-lucide-pencil" />Edit plan
         </button>
       </article>
     </div>
@@ -206,56 +235,106 @@ async function submit() {
 </template>
 <style scoped>
 .plans,
-.pair,
-article {
+.pair {
   display: grid;
   gap: var(--tile-gap);
 }
 .plans {
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
-  margin-top: var(--gap);
-}
-article,
-dialog {
-  background: var(--surface);
-  border-radius: var(--radius);
-  border: 1px solid var(--edge);
-  color: var(--ink);
-  box-shadow: var(--shadow);
+  grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 article {
+  display: flex;
+  flex-direction: column;
   padding: var(--pad);
-  overflow-wrap: anywhere;
+  --tone: var(--accent);
 }
-strong {
-  font-size: 1.4rem;
+article:nth-child(3n + 2) {
+  --tone: var(--blue);
 }
-p,
-li {
+article:nth-child(3n) {
+  --tone: var(--amber);
+}
+.title {
+  display: flex;
+  align-items: center;
+  gap: 0.85rem;
+  margin-bottom: 1.25rem;
+}
+.title h2 {
+  font-size: 1.3rem;
+}
+.mark {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 3rem;
+  height: 3rem;
+  border-radius: 0.85rem;
+  background: color-mix(in srgb, var(--tone) 11%, var(--surface));
+  color: var(--tone);
+}
+.mark .iconify {
+  width: 1.45rem;
+  height: 1.45rem;
+}
+.price,
+.annual {
   color: var(--muted);
   font-size: 0.9rem;
 }
-li {
-  padding: 0.35rem 0;
-  border-top: 1px solid var(--edge);
+.price {
+  margin-top: auto;
 }
-li span:first-child {
-  display: inline-block;
-  width: 1.6rem;
+.price strong {
+  font-size: clamp(1.65rem, 2.3vw, 2.1rem);
+  letter-spacing: -0.045em;
+  color: var(--ink);
 }
-.included,
-b {
+.annual b {
+  background: var(--tint);
   color: var(--accent);
-  font-weight: 650;
+  border-radius: 2rem;
+  padding: 0.25rem 0.5rem;
+  font-size: 0.76rem;
 }
-dialog {
-  width: min(94vw, 37rem);
-  margin: auto;
-  max-height: 92dvh;
-  overflow: auto;
+.limits {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  padding: 1rem 0;
+  background: var(--soft);
+  border-radius: 0.75rem;
+  margin: 1.25rem 0 0.75rem;
 }
-dialog::backdrop {
-  background: #061e238c;
+.limits div {
+  padding-inline: 1rem;
+  display: grid;
+  gap: 0.15rem;
+}
+.limits div + div {
+  border-left: 1px solid var(--edge);
+}
+ul {
+  margin-bottom: 1rem;
+}
+li {
+  display: flex;
+  gap: 0.65rem;
+  align-items: center;
+  color: var(--muted);
+  padding: 0.45rem 0;
+  font-size: 0.92rem;
+}
+li.included {
+  color: var(--ink);
+}
+.included .iconify {
+  color: var(--accent);
+}
+article button {
+  color: var(--accent);
+}
+.platform dialog {
+  width: min(94vw, 38rem);
 }
 .pair {
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -264,21 +343,48 @@ dialog::backdrop {
 output {
   display: grid;
   background: var(--tint);
-  padding: 0.5rem;
+  color: var(--accent);
+  padding: 0.6rem;
   border-radius: 0.65rem;
-  overflow-wrap: anywhere;
+  font-size: 0.8rem;
+}
+output strong {
+  font-size: 1.13rem;
+}
+legend {
+  font-weight: 650;
+  margin-bottom: 0.7rem;
 }
 .check {
   flex-direction: row;
   align-items: center;
+  padding: 0.6rem 0.75rem;
   min-height: 44px;
+  border-radius: 0.65rem;
+  border: 1px solid var(--edge);
+  cursor: pointer;
+}
+.check:has(:checked) {
+  background: var(--tint);
+  border-color: transparent;
+  color: var(--accent);
 }
 .check input {
-  width: 1.2rem;
-  height: 1.2rem;
+  width: 1.15rem;
+  height: 1.15rem;
   min-height: 0;
   accent-color: var(--accent);
   flex: none;
+}
+@container portal (max-width: 850px) {
+  .plans {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@container portal (max-width: 600px) {
+  .plans {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 @media (max-width: 480px) {
   .pair {

@@ -906,6 +906,11 @@ test('platform owner onboards a tenant and records a subscription payment', asyn
   }
   expect(response.status()).toBe(200)
   await expect(page).toHaveURL(/platform$/)
+  const navigation = page.getByRole('navigation', { name: 'Platform' })
+  await expect(navigation).toHaveCSS('flex-direction', 'column')
+  await expect(
+    navigation.getByRole('button', { name: 'Tenants' }),
+  ).toHaveAttribute('aria-current', 'page')
   const dialog = page.getByRole('dialog')
   const click = (name: string) =>
     page.getByRole('button', { name, exact: true }).click()
@@ -948,6 +953,25 @@ test('platform owner onboards a tenant and records a subscription payment', asyn
   await click('Record payment')
   await confirm('Record payment')
   await expect(page.getByText('PAID', { exact: true })).toBeVisible()
+  await click('Invoices')
+  await page.getByLabel('Find invoice').fill(name)
+  await page.getByLabel('Invoice status').selectOption('PAID')
+  await page.setViewportSize({ width: 390, height: 844 })
+  await expect(navigation).toHaveCSS('flex-direction', 'row')
+  await expect(
+    navigation.getByRole('button', { name: 'Invoices' }),
+  ).toHaveAttribute('aria-current', 'page')
+  await expect(page.getByText('PAID', { exact: true })).toBeVisible()
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  ).toBe(true)
+  await page.getByRole('button').filter({ hasText: name }).click()
+  await expect(page.getByRole('heading', { name })).toBeVisible()
+  await expect(
+    page.locator('[id^="invoice-"]').filter({ hasText: 'PAID' }),
+  ).toBeFocused()
   await page.reload()
   await page.getByLabel('Find tenant').fill(name)
   await expect(page.getByText('PAID', { exact: true })).toBeVisible()
