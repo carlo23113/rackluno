@@ -9,17 +9,23 @@ import { Prisma, type Role } from '@rackluno/database'
 import { hash, argon2id } from 'argon2'
 import {
   directoryUser,
+  effectivePermissions,
+  type UpdateAccess,
   profile,
   staff,
   branch,
   type CreateEmployee,
 } from '@rackluno/shared'
+import { FloorEvents } from '../floor/floor.events'
 import { Database } from '../db'
 import { branchScope } from './access'
 
 @Injectable()
 export class BranchService {
-  constructor(@Inject(Database) private db: Database) {}
+  constructor(
+    @Inject(Database) private db: Database,
+    @Inject(FloorEvents) private events: FloorEvents,
+  ) {}
   async me(id: string) {
     const user = await this.db.user.findUniqueOrThrow({
       where: { id },
@@ -29,6 +35,7 @@ export class BranchService {
       email: user.email,
       memberships: user.memberships.map((m) => ({
         ...m,
+        permissions: effectivePermissions(m),
         name: m.business.name,
       })),
     })
@@ -76,6 +83,7 @@ export class BranchService {
     return (employeesOnly ? staff : directoryUser).array().parse(
       rows.map((m) => ({
         ...m,
+        permissions: effectivePermissions(m),
         email: m.user.email,
         branchIds: m.assignments.map((a) => a.branchId),
       })),
@@ -157,6 +165,84 @@ export class BranchService {
       throw error
     }
   }
+  async updateAccess(actorId: string, businessId: string, input: UpdateAccess) {
+    const { userId, role, permissions, version, branchIds, reason } = input
+    const affected = await this.db.$transaction(async (tx) => {
+      await this.membership(tx, actorId, businessId, true)
+      await tx.$queryRaw`SELECT "userId" FROM "Membership" WHERE "businessId"=${businessId} AND "userId"=${userId} FOR UPDATE`
+      const where = { businessId_userId: { businessId, userId } }
+      const target = await tx.membership.findUnique({
+        where,
+        include: { assignments: true },
+      })
+      if (!target || target.role === 'OWNER' || target.role === 'CUSTOMER')
+        throw new NotFoundException()
+      if (target.accessVersion !== version) throw new ConflictException()
+      if (
+        (await tx.branch.count({
+          where: { businessId, id: { in: branchIds } },
+        })) !== branchIds.length
+      )
+        throw new NotFoundException()
+      const allowed = permissions.includes('OPERATIONS') ? branchIds : []
+      if (
+        await tx.shift.findFirst({
+          where: {
+            businessId,
+            userId,
+            closedAt: null,
+            branchId: { notIn: allowed },
+          },
+        })
+      )
+        throw new ConflictException('Close affected shifts first')
+      const previous = target.assignments.map((a) => a.branchId)
+      await tx.membership.update({
+        where,
+        data: {
+          role,
+          permissions,
+          customPermissions: true,
+          accessVersion: { increment: 1 },
+        },
+      })
+      await tx.assignment.deleteMany({
+        where: { businessId, userId, branchId: { notIn: branchIds } },
+      })
+      await tx.assignment.createMany({
+        data: branchIds.map((branchId) => ({ businessId, userId, branchId })),
+        skipDuplicates: true,
+      })
+      const affected = [...new Set([...previous, ...branchIds])]
+      await tx.audit.create({
+        data: {
+          actorId,
+          businessId,
+          targetId: userId,
+          action: 'ACCESS_' + role,
+          reason,
+        },
+      })
+      for (const branchId of affected) {
+        if (previous.includes(branchId) === branchIds.includes(branchId))
+          continue
+        await tx.audit.create({
+          data: {
+            actorId,
+            businessId,
+            branchId,
+            targetId: userId,
+            action: branchIds.includes(branchId) ? 'ASSIGN' : 'REVOKE',
+            reason,
+          },
+        })
+      }
+      return affected
+    })
+    await Promise.all(
+      affected.map((branchId) => this.events.changed({ businessId, branchId })),
+    )
+  }
   async assign(
     actorId: string,
     businessId: string,
@@ -165,6 +251,7 @@ export class BranchService {
   ) {
     await this.db.$transaction(async (tx) => {
       await this.membership(tx, actorId, businessId, true)
+      await tx.$queryRaw`SELECT "userId" FROM "Membership" WHERE "businessId"=${businessId} AND "userId"=${userId} FOR UPDATE`
       const target = await tx.membership.findFirst({
         where: { businessId, userId, role: { notIn: ['OWNER', 'CUSTOMER'] } },
       })
@@ -177,6 +264,11 @@ export class BranchService {
         data: [{ businessId, userId, branchId }],
         skipDuplicates: true,
       })
+      if (count)
+        await tx.membership.update({
+          where: { businessId_userId: { businessId, userId } },
+          data: { accessVersion: { increment: 1 } },
+        })
       if (count)
         await tx.audit.create({
           data: {

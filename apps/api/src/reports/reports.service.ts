@@ -1,3 +1,4 @@
+import { effectivePermissions } from '@rackluno/shared'
 import {
   BadRequestException,
   ForbiddenException,
@@ -19,7 +20,7 @@ export class ReportsService {
         const member = await tx.membership.findUnique({
           where: { businessId_userId: { businessId, userId } },
         })
-        if (member?.role !== 'OWNER' && member?.role !== 'MANAGER')
+        if (!member || !effectivePermissions(member).includes('REPORTS'))
           throw new ForbiddenException()
         const branches = await tx.branch.findMany({
           where: {

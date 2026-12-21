@@ -1,5 +1,13 @@
 # RackLuno progress
 
+## Employee roles and permissions · 2026-12-21
+
+Owners can edit employee roles, individual permissions and assigned branches in **Users → Roles & permissions**. Manager, Cashier and Staff are presets. Permissions apply across the employee’s assigned branches. New named roles and different permissions per branch are outside this editor. Employees use **Refresh permissions** to refresh their navigation. The API checks current access on subsequent requests.
+
+Migration `202612210012_employee_access` preserves existing role defaults. Access edits require a reason and write audit records. Stale edits and removal of branch or checkout access during an affected open shift are rejected. Tested cross-business denial, concurrent updates, permission changes and revocation on an existing login, and saving role, report and branch changes through Users.
+
+Passed on disposable PostgreSQL with `pnpm generate`, `pnpm migrate`, `pnpm seed`, `pnpm lint`, `pnpm typecheck`, `pnpm test` (30), `pnpm build`, `pnpm test:integration` (27), `PLAYWRIGHT_CHANNEL=chrome pnpm test:e2e` (12) and `git diff --check`. A separate reseed check preserved the demo employee’s revoked branch. Checked the dialog at 390×844 and 1360×900 in Chrome. No applicable checks skipped.
+
 ## Workspace design · 2026-12-21
 
 On disposable PostgreSQL, `pnpm generate`, `pnpm migrate` and `pnpm seed` passed. Verification passed with `pnpm lint`, `pnpm typecheck`, `pnpm build`, `pnpm test` (30), `pnpm test:integration` (26), `PLAYWRIGHT_CHANNEL=chrome pnpm test:e2e` (12) and `git diff --check`. No checks skipped.

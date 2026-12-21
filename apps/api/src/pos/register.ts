@@ -1,6 +1,12 @@
 import { NotFoundException } from '@nestjs/common'
-import { type Prisma, type Role } from '@rackluno/database'
-import { receipt, register, tender, pricingSnapshot } from '@rackluno/shared'
+import { type Prisma } from '@rackluno/database'
+import {
+  receipt,
+  register,
+  tender,
+  pricingSnapshot,
+  type Permission,
+} from '@rackluno/shared'
 import { quote, breakdown } from '@rackluno/billing'
 import type { Scope } from '../floor/access'
 
@@ -96,17 +102,20 @@ export async function readRegister(
   tx: Tx,
   scope: Scope,
   userId: string,
-  role: Role,
+  permissions: Permission[],
 ) {
   const menu = await tx.menuItem.findMany({
     where: scope,
     orderBy: { name: 'asc' },
   })
-  if (role === 'STAFF')
+  if (!permissions.includes('OPERATIONS'))
     return register.parse({ menu, shift: null, receipts: [] })
   const shift = await currentShift(tx, scope, userId)
   const rows = await tx.receipt.findMany({
-    where: { ...scope, shift: role === 'CASHIER' ? { userId } : undefined },
+    where: {
+      ...scope,
+      shift: !permissions.includes('REGISTER_ADMIN') ? { userId } : undefined,
+    },
     take: 30,
     orderBy: { issuedAt: 'desc' },
     select: {

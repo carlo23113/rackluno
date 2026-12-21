@@ -20,8 +20,8 @@ type Tx = Prisma.TransactionClient
 const limit = 20
 const actor = { select: { user: { select: { email: true } } } }
 async function check(tx: Tx, scope: Scope, userId: string) {
-  const role = await authorize(tx, userId, scope)
-  if (role !== 'OWNER' && role !== 'MANAGER') throw new ForbiddenException()
+  const permissions = await authorize(tx, userId, scope)
+  if (!permissions.includes('INVENTORY')) throw new ForbiddenException()
 }
 
 @Injectable()
@@ -56,24 +56,20 @@ export class InventoryService {
           items,
           moreStock: rows.length > limit,
           moreExpenses: expenses.length > limit,
-          movements: rows
-            .slice(0, limit)
-            .map((r) => ({
-              ...r,
-              actor: r.actor.user.email,
-              name: r.item.name,
-              at: r.at.toISOString(),
-            })),
-          expenses: expenses
-            .slice(0, limit)
-            .map((e) => ({
-              ...e,
-              actor: e.actor.user.email,
-              approver: e.approver?.user.email ?? null,
-              amount: Number(e.amount),
-              spentOn: e.spentOn.toISOString().slice(0, 10),
-              voidedAt: e.voidedAt?.toISOString() ?? null,
-            })),
+          movements: rows.slice(0, limit).map((r) => ({
+            ...r,
+            actor: r.actor.user.email,
+            name: r.item.name,
+            at: r.at.toISOString(),
+          })),
+          expenses: expenses.slice(0, limit).map((e) => ({
+            ...e,
+            actor: e.actor.user.email,
+            approver: e.approver?.user.email ?? null,
+            amount: Number(e.amount),
+            spentOn: e.spentOn.toISOString().slice(0, 10),
+            voidedAt: e.voidedAt?.toISOString() ?? null,
+          })),
         })
       },
       { isolationLevel: 'RepeatableRead' },

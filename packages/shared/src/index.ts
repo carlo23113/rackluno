@@ -11,10 +11,45 @@ export const credentials = z.strictObject({
 })
 export const session = z.object({ accessToken: z.string() })
 export const role = z.enum(['OWNER', 'MANAGER', 'CASHIER', 'STAFF', 'CUSTOMER'])
+export const permission = z.enum([
+  'OPERATIONS',
+  'TABLES',
+  'REGISTER_ADMIN',
+  'INVENTORY',
+  'REPORTS',
+])
+export type Permission = z.infer<typeof permission>
+export const permissionLabels: Record<Permission, string> = {
+  OPERATIONS: 'Run sessions, bookings, checkout and shifts',
+  TABLES: 'Manage tables, rates, categories and layouts',
+  REGISTER_ADMIN: 'Manage menu, voids, refunds and branch receipts',
+  INVENTORY: 'Manage stock and expenses',
+  REPORTS: 'View business reports for assigned branches',
+}
+export function rolePermissions(job: z.infer<typeof role>): Permission[] {
+  if (job === 'OWNER' || job === 'MANAGER') return [...permission.options]
+  return job === 'CASHIER' ? ['OPERATIONS'] : []
+}
+const permissions = z.array(permission).max(permission.options.length)
+export function effectivePermissions(member: {
+  role: z.infer<typeof role>
+  customPermissions: boolean
+  permissions: string[]
+}) {
+  if (
+    member.role === 'OWNER' ||
+    member.role === 'CUSTOMER' ||
+    !member.customPermissions
+  )
+    return rolePermissions(member.role)
+  return permissions.parse(member.permissions)
+}
 export const branch = z.object({ id, name: z.string(), businessId: id })
 export const profile = z.object({
   email: z.email(),
-  memberships: z.array(z.object({ businessId: id, name: z.string(), role })),
+  memberships: z.array(
+    z.object({ businessId: id, name: z.string(), role, permissions }),
+  ),
 })
 export const staff = z.object({
   userId: id,
@@ -23,11 +58,33 @@ export const staff = z.object({
   branchIds: z.array(id),
 })
 export const directoryUser = staff.extend({
+  permissions,
+  accessVersion: z.int().nonnegative(),
   discountPercent: z.int().min(0).max(100),
 })
 export type DirectoryUser = z.infer<typeof directoryUser>
 const reason = z.string().trim().min(1).max(160)
 export const employeeRole = role.extract(['MANAGER', 'CASHIER', 'STAFF'])
+export const updateAccess = z
+  .strictObject({
+    userId: id,
+    role: employeeRole,
+    version: z.int().nonnegative(),
+    permissions,
+    branchIds: z.array(id),
+    reason,
+  })
+  .refine(
+    (v) =>
+      new Set(v.branchIds).size === v.branchIds.length &&
+      new Set(v.permissions).size === v.permissions.length,
+  )
+  .refine(
+    (v) =>
+      v.permissions.includes('OPERATIONS') ||
+      !v.permissions.some((p) => p === 'TABLES' || p === 'REGISTER_ADMIN'),
+  )
+export type UpdateAccess = z.infer<typeof updateAccess>
 export const createEmployee = credentials.extend({
   password: z.string().min(16).max(256),
   role: employeeRole,

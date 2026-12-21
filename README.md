@@ -55,7 +55,7 @@ Read `DEMO_PASSWORD` in the local root `.env` privately. Seed only a disposable 
 
 ### Navigation and table search
 
-On desktop, use the left sidebar. On smaller screens, swipe the navigation row sideways or use Tab to reach more pages. Select the branch name beside the map pin to switch branches. The navigation shows **Floor**, **POS**, **Calendar**, **Bookings**, **Stock & expenses**, **Reports**, **Branches**, **Users** and **Billing rules** according to your role. Customer accounts open **My bookings**. Use the header controls to refresh permissions, switch the light or dark theme, or sign out.
+On desktop, use the left sidebar. On smaller screens, swipe the navigation row sideways or use Tab to reach more pages. Select the branch name beside the map pin to switch branches. The navigation shows **Floor**, **POS**, **Calendar**, **Bookings**, **Stock & expenses**, **Reports**, **Branches**, **Users** and **Billing rules** according to your permissions. Customer accounts open **My bookings**. Use the header controls to refresh permissions, switch the light or dark theme, or sign out.
 
 On the floor, select a status to filter tables, or search by name or category. Status counts cover the entire branch. Table cards show the status in text and color. Idle tables show their room, and occupied tables show active time and the current or final fee. Search and status filters work together. If no tables match, choose **Clear filters**. Changing a filter leaves running sessions untouched.
 
@@ -74,7 +74,25 @@ Owners can open [Users](http://localhost:3000/users) to search the current busin
 1. Select **Create staff account** and enter a new email address and a password of 16–256 characters. Choose Manager, Cashier or Staff, select the initial branch and enter a reason. Select **Create account**. The employee can sign in with these credentials. RackLuno does not send an invitation.
 2. To add a branch to an employee’s existing permissions, select **Grant access** beside their email, choose an unassigned branch and enter a reason. The employee can select **Refresh permissions** to see the change.
 3. In **Customers**, select **Create customer account** or choose **Change membership** beside a customer. Enter a whole percentage from 0 to 100 and a reason. The discount applies to new table sessions across the business. Use 0% to end the benefit.
-4. Use **Refresh users** to update the directory. Role changes, revocation and password resets are outside this workflow.
+4. Use **Refresh users** to update the directory. Password resets remain outside this workflow.
+
+### Roles and permissions
+
+Owners can open **Users → Roles & permissions** beside an employee. Select Manager, Cashier or Staff to load that role’s defaults. Adjust permissions, check the branches the employee may access, enter a reason and select **Save access**. Use **Restore role defaults** to clear individual adjustments before saving. Owner and customer accounts are excluded.
+
+All employees can view the floor and add table orders at assigned branches. The same permissions apply at every assigned branch.
+
+| Permission | Granted by default to |
+| --- | --- |
+| Sessions, bookings, checkout and shifts | Manager, Cashier |
+| Tables, rates, categories and layouts | Manager |
+| Menu, voids, refunds and branch receipts | Manager |
+| Stock and expenses | Manager |
+| Reports for assigned branches | Manager |
+
+Table and register administration require session and checkout access. Close affected shifts before removing that permission or unassigning a branch. Clearing all branches removes branch access while retaining the account. If another owner saved changes first, refresh the directory and review their changes before retrying.
+
+The server checks saved access on subsequent requests. Employees can select **Refresh permissions** to update their menus and branch list without signing out. For an existing installation run `pnpm generate` and `pnpm migrate`, then restart the API and web app. Existing memberships start with their role defaults.
 
 The owner-only endpoint at `/businesses/:businessId/users` supports GET for the directory and POST for staff creation. Customer changes use the existing branch booking commands. Creating a staff account records the membership, first branch assignment and audit entry in one transaction. Existing email addresses cannot be added to another business through this form.
 
@@ -138,7 +156,7 @@ Select **POS** next to **Floor** or visit [the local POS](http://localhost:3000/
 1. Sign in as the Makati cashier. Select **Register**, enter the opening cash in pesos and select **Open shift**. A cashier, manager or owner can have one open shift per branch.
 2. Start play. Choose **Orders & bill** to add food and drinks, including two iced teas at ₱35 each. A transfer preserves the order and original prices. Staff can select occupied tables and add items while play is running or paused.
 3. Stop play and open **Checkout**. Check the table time, rate, items and amount due. Enter the exact amounts collected across cash, GCash, Maya and card. For a ₱250 play fee plus the two drinks, enter ₱200 cash and ₱120 GCash.
-4. Settle and select **Print receipt**. If a response is lost, look in **Register** before collecting money again. The register shows the last 30 accessible receipts and supports lookup by receipt number. Cashiers can reprint their own receipts. Managers and owners can access branch receipts.
+4. Settle and select **Print receipt**. If a response is lost, look in **Register** before collecting money again. The register shows the last 30 accessible receipts and supports lookup by receipt number. Operators can reprint their own receipts. Owners and employees with register administration can access branch receipts.
 5. In **Register**, check sales, refunds and net amounts per method. Enter the counted cash and select **Close shift**. Variance equals counted cash minus opening cash and net cash sales.
 
 All tenders are manually recorded. Verify electronic payments separately. The app neither processes payments nor contacts a gateway. It never needs card numbers or wallet credentials.
@@ -247,11 +265,11 @@ Create packages when first used. Introduce Redis, BullMQ and apps/worker only fo
 
 A business is a tenant. A business owns branches. Users gain access through memberships and branch assignments.
 
-| Role | Scope |
+| Role | Default scope |
 | --- | --- |
 | Super Admin | Platform administration with audited access |
 | Business Owner | All branches of their business |
-| Branch Manager | Operations and reports at assigned branches |
+| Branch Manager | All five employee permissions at assigned branches |
 | Cashier | Table sessions, orders, checkout, own shift and branch bookings |
 | Staff | Orders and table assistance, no settlement |
 | Customer | Own reservations and membership |

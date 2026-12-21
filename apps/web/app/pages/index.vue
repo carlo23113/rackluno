@@ -40,10 +40,11 @@ const tab = ref<Tab>('floor')
 const role = computed(() => access.membership?.role)
 const owner = computed(() => role.value === 'OWNER')
 const customer = computed(() => role.value === 'CUSTOMER')
-const canBook = computed(() =>
-  ['OWNER', 'MANAGER', 'CASHIER'].includes(role.value ?? ''),
-)
-const manage = computed(() => ['OWNER', 'MANAGER'].includes(role.value ?? ''))
+const permissions = computed(() => access.membership?.permissions ?? [])
+const canBook = computed(() => permissions.value.includes('OPERATIONS'))
+const manage = computed(() => permissions.value.includes('TABLES'))
+const inventory = computed(() => permissions.value.includes('INVENTORY'))
+const reports = computed(() => permissions.value.includes('REPORTS'))
 const view = computed<
   Tab | 'pos' | 'inventory' | 'branches' | 'users' | 'tables' | 'billing'
 >({
@@ -52,7 +53,7 @@ const view = computed<
     if (route.path === '/tables' && manage.value) return 'tables'
     if (route.path === '/users' && owner.value) return 'users'
     if (route.path === '/branches' && owner.value) return 'branches'
-    if (route.path === '/inventory' && manage.value) return 'inventory'
+    if (route.path === '/inventory' && inventory.value) return 'inventory'
     if (route.path === '/pos' && canBook.value) return 'pos'
     return tab.value
   },
@@ -70,7 +71,10 @@ const view = computed<
   },
 })
 watch(
-  () => [access.membership?.businessId, role.value].join('/'),
+  () =>
+    [access.membership?.businessId, role.value, permissions.value.join()].join(
+      '/',
+    ),
   () => {
     tab.value = 'floor'
   },
@@ -92,7 +96,8 @@ watchEffect(() => {
   if (
     (['/users', '/branches', '/billing'].includes(route.path) &&
       !owner.value) ||
-    (['/inventory', '/tables'].includes(route.path) && !manage.value) ||
+    (route.path === '/tables' && !manage.value) ||
+    (route.path === '/inventory' && !inventory.value) ||
     (route.path === '/pos' && !canBook.value)
   )
     showWorkspace('/', true)
@@ -139,7 +144,7 @@ function choice(event: Event) {
           </template>
         </section>
         <nav
-          v-if="owner || (access.branches.length && (canBook || customer))"
+          v-if="owner || access.branches.length"
           ref="navigation"
           aria-label="Workspace"
         >
@@ -163,12 +168,14 @@ function choice(event: Event) {
               <UIcon name="i-lucide-shopping-bag" />POS
             </button>
             <button
+              v-if="canBook || customer"
               :aria-current="view === 'calendar' ? 'page' : undefined"
               @click="view = 'calendar'"
             >
               <UIcon name="i-lucide-calendar-days" />Calendar
             </button>
             <button
+              v-if="canBook || customer"
               :aria-current="
                 view === 'bookings' || (customer && view === 'floor')
                   ? 'page'
@@ -179,14 +186,14 @@ function choice(event: Event) {
               <UIcon name="i-lucide-book-open" />Bookings
             </button>
             <button
-              v-if="manage"
+              v-if="inventory"
               :aria-current="view === 'inventory' ? 'page' : undefined"
               @click="view = 'inventory'"
             >
               <UIcon name="i-lucide-package" />Stock &amp; expenses
             </button>
             <button
-              v-if="manage"
+              v-if="reports"
               :aria-current="view === 'reports' ? 'page' : undefined"
               @click="view = 'reports'"
             >
@@ -240,7 +247,7 @@ function choice(event: Event) {
         :key="access.membership?.businessId"
       />
       <LazyOwnerReports
-        v-else-if="view === 'reports' && manage && access.membership"
+        v-else-if="view === 'reports' && reports && access.membership"
         :key="access.membership.businessId"
         :business-id="access.membership.businessId"
       />
@@ -249,10 +256,10 @@ function choice(event: Event) {
           v-if="view === 'pos' && canBook && access.selected"
           :branch="access.selected"
           :key="access.selected.id"
-          :manage="manage"
+          :manage="permissions.includes('REGISTER_ADMIN')"
         />
         <LazyInventoryPanel
-          v-else-if="view === 'inventory' && manage && access.selected"
+          v-else-if="view === 'inventory' && inventory && access.selected"
           :key="access.selected.id"
           :branch="access.selected"
         />
@@ -279,7 +286,7 @@ function choice(event: Event) {
           v-else-if="access.selected && access.membership"
           :key="access.selected.id"
           :branch="access.selected"
-          :role="access.membership.role"
+          :permissions="permissions"
         />
       </template>
     </fieldset>

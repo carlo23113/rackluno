@@ -920,3 +920,49 @@ it('lets owners configure a business before its first branch and audits the busi
   ).toBe(204)
   expect((await read(branch))[0]?.pricing.minimum).toBe(500)
 })
+
+it('enforces custom employee permissions and revocation on an existing login', async () => {
+  const url = other.path + '/users'
+  const employee = (await (await send(url, other.token)).json()).find(
+    (row: { role: string }) => row.role === 'STAFF',
+  )
+  const update = (
+    version: number,
+    permissions: string[],
+    branchIds = [foreign.id],
+  ) =>
+    send(url + '/access', other.token, {
+      userId: employee.userId,
+      version,
+      role: 'STAFF',
+      permissions,
+      branchIds,
+      reason,
+    })
+  const table = (await read(foreign, other))[0]!
+  const configure = {
+    action: 'configure',
+    tableId: table.id,
+    version: table.version,
+    hourly: table.hourly,
+    maintenance: false,
+  }
+  expect(await act(configure, staff, foreign)).toBe(403)
+  const version = employee.accessVersion
+  expect((await update(version, ['OPERATIONS', 'TABLES'])).status).toBe(204)
+  expect(await act(configure, staff, foreign)).toBe(204)
+  const pos = path(foreign).replace('/floor', '/pos')
+  expect(
+    (await send(pos, staff.token, { action: 'open', opening: 0 })).status,
+  ).toBe(200)
+  expect((await update(version + 1, [], [])).status).toBe(409)
+  const shiftId = register.parse(await (await send(pos, staff.token)).json())
+    .shift!.id
+  expect(
+    (await send(pos, staff.token, { action: 'close', shiftId, counted: 0 }))
+      .status,
+  ).toBe(200)
+  expect((await update(version + 1, [], [])).status).toBe(204)
+  expect((await send(path(foreign), staff.token)).status).toBe(403)
+  expect((await update(version + 2, [])).status).toBe(204)
+})

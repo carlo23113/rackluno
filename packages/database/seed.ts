@@ -86,7 +86,7 @@ async function seed() {
         },
         update: {},
       })
-      await db.membership.upsert({
+      const membership = await db.membership.upsert({
         where: { businessId_userId: { businessId, userId } },
         create: {
           businessId,
@@ -96,7 +96,11 @@ async function seed() {
         },
         update: {},
       })
-      if (role !== 'OWNER' && role !== 'CUSTOMER') {
+      if (
+        !membership.customPermissions &&
+        role !== 'OWNER' &&
+        role !== 'CUSTOMER'
+      ) {
         for (const branch of branches.slice(0, role === 'MANAGER' ? 2 : 1)) {
           const data = { businessId, userId, branchId: branch.id }
           await db.assignment.upsert({

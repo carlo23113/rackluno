@@ -39,8 +39,8 @@ export class FloorService {
   async read(actor: string, scope: Scope) {
     return this.db.$transaction(
       async (tx) => {
-        const role = await authorize(tx, actor, scope)
-        const manage = role === 'MANAGER' || role === 'OWNER'
+        const permissions = await authorize(tx, actor, scope)
+        const manage = permissions.includes('TABLES')
         const business = await tx.business.findUniqueOrThrow({
           where: { id: scope.businessId },
         })
@@ -123,9 +123,8 @@ export class FloorService {
   async history(actor: string, scope: Scope, tableId: string, page: number) {
     return this.db.$transaction(
       async (tx) => {
-        const role = await authorize(tx, actor, scope)
-        if (role !== 'OWNER' && role !== 'MANAGER')
-          throw new ForbiddenException()
+        const permissions = await authorize(tx, actor, scope)
+        if (!permissions.includes('TABLES')) throw new ForbiddenException()
         if (
           !(await tx.floorTable.findFirst({ where: { ...scope, id: tableId } }))
         )
@@ -190,19 +189,16 @@ export class FloorService {
   async execute(actorId: string, scope: Scope, cmd: FloorCommand) {
     try {
       await this.db.$transaction(async (tx) => {
-        const role = await authorize(tx, actorId, scope)
-        if (
-          role === 'STAFF' ||
-          (role === 'CASHIER' &&
-            ![
-              'start',
-              'pause',
-              'resume',
-              'stop',
-              'extend',
-              'transfer',
-            ].includes(cmd.action))
-        )
+        const permissions = await authorize(tx, actorId, scope)
+        const sessionAction = [
+          'start',
+          'pause',
+          'resume',
+          'stop',
+          'transfer',
+          'extend',
+        ].includes(cmd.action)
+        if (!permissions.includes(sessionAction ? 'OPERATIONS' : 'TABLES'))
           throw new ForbiddenException()
         // Serialize short operator actions per branch, including both ends of a transfer.
         await tx.$queryRaw`SELECT id FROM "Branch" WHERE id=${scope.branchId} AND "businessId"=${scope.businessId} FOR UPDATE`

@@ -20,6 +20,12 @@ const search = ref('')
 const filter = ref('')
 const notice = ref('')
 const dialog = ref<HTMLDialogElement>()
+const editing = ref<DirectoryUser>()
+function savedAccess() {
+  editing.value = undefined
+  notice.value = 'Access saved. Ask the employee to refresh permissions.'
+  void load()
+}
 const target = ref<DirectoryUser>()
 const email = ref('')
 const password = ref('')
@@ -222,6 +228,12 @@ async function save() {
           <span class="badge">{{ labels[user.role] }}</span>
           <div class="action">
             <button
+              v-if="employeeRole.safeParse(user.role).success"
+              @click="editing = user"
+            >
+              Roles &amp; permissions
+            </button>
+            <button
               v-if="user.role === 'CUSTOMER'"
               :disabled="!access.selected"
               @click="customerDialog?.open(user)"
@@ -241,6 +253,13 @@ async function save() {
         </li>
       </ul>
     </div>
+    <EmployeeAccess
+      v-if="editing"
+      :user="editing"
+      :business-id="businessId"
+      @close="editing = undefined"
+      @saved="savedAccess"
+    />
     <dialog
       ref="dialog"
       aria-labelledby="user-title"
@@ -363,6 +382,8 @@ li:last-child {
   justify-self: start;
 }
 .action {
+  display: grid;
+  gap: 0.5rem;
   justify-self: end;
 }
 dialog {

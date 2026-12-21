@@ -1,3 +1,4 @@
+import { effectivePermissions } from '@rackluno/shared'
 import { pricingRules } from '@rackluno/shared'
 import {
   BadRequestException,
@@ -22,7 +23,8 @@ async function access(tx: Tx, userId: string, { businessId, branchId }: Scope) {
   })
   if (
     !member ||
-    member.role === 'STAFF' ||
+    (member.role !== 'CUSTOMER' &&
+      !effectivePermissions(member).includes('OPERATIONS')) ||
     !(await tx.branch.findFirst({
       where: { id: branchId, ...branchScope(businessId, userId, member.role) },
     }))

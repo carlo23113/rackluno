@@ -33,20 +33,23 @@ model Business {
 }
 
 model Membership {
-  discountPercent Int             @default(0)
-  reservations    Reservation[]
-  plays           PlaySession[]
-  stockEntries    StockMovement[]
-  expenses        Expense[]       @relation("ExpenseAuthor")
-  voidedExpenses  Expense[]       @relation("ExpenseVoid")
-  shifts          Shift[]
-  businessId      String
-  userId          String
-  role            Role
-  business        Business        @relation(fields: [businessId], references: [id])
-  user            User            @relation(fields: [userId], references: [id])
-  assignments     Assignment[]
-  actions         Audit[]
+  customPermissions Boolean         @default(false)
+  permissions       String[]        @default([])
+  accessVersion     Int             @default(0)
+  discountPercent   Int             @default(0)
+  reservations      Reservation[]
+  plays             PlaySession[]
+  stockEntries      StockMovement[]
+  expenses          Expense[]       @relation("ExpenseAuthor")
+  voidedExpenses    Expense[]       @relation("ExpenseVoid")
+  shifts            Shift[]
+  businessId        String
+  userId            String
+  role              Role
+  business          Business        @relation(fields: [businessId], references: [id])
+  user              User            @relation(fields: [userId], references: [id])
+  assignments       Assignment[]
+  actions           Audit[]
 
   @@id([businessId, userId])
   @@index([userId])

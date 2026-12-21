@@ -757,6 +757,23 @@ test('owner creates a staff account and grants a second branch from Users', asyn
     .selectOption('STAFF')
   await expect(row).toContainText('Makati')
   await expect(row).toContainText('Pasig')
+  await row.getByRole('button', { name: 'Roles & permissions' }).click()
+  await modal
+    .getByRole('combobox', { name: 'Employee role' })
+    .selectOption('CASHIER')
+  await modal.getByLabel('View business reports').check()
+  await modal.getByLabel('Pasig', { exact: true }).uncheck()
+  await modal.getByLabel('Reason').fill('New duties')
+  await modal.getByRole('button', { name: 'Save access' }).click()
+  await expect(modal).toBeHidden()
+  await page
+    .getByRole('combobox', { name: 'Role', exact: true })
+    .selectOption('CASHIER')
+  await expect(row).toContainText('Cashier')
+  await expect(row).not.toContainText('Pasig')
+  await row.getByRole('button', { name: 'Roles & permissions' }).click()
+  await expect(modal.getByLabel('View business reports')).toBeChecked()
+  await page.keyboard.press('Escape')
   await page.setViewportSize({ width: 390, height: 844 })
   expect(
     await page.evaluate(

@@ -167,6 +167,30 @@ it('restricts the directory and creates only branch-scoped employee accounts', a
   expect(users).toContainEqual(user)
   expect(users.some((row) => row.email === 'other@rackluno.test')).toBe(false)
   expect(users.some((row) => row.role === 'CUSTOMER')).toBe(true)
+  const edit = (fields: object, actor = owner) =>
+    send(path + '/access', actor.token, {
+      userId: user.userId,
+      version: 0,
+      role: 'CASHIER',
+      permissions: ['OPERATIONS'],
+      branchIds: [input.branchId],
+      reason,
+      ...fields,
+    })
+  for (const actor of [other, manager, cashier])
+    expect((await edit({}, actor)).status).toBe(403)
+  expect((await edit({ role: 'OWNER' })).status).toBe(400)
+  expect(
+    (await edit({ userId: users.find((u) => u.role === 'OWNER')!.userId }))
+      .status,
+  ).toBe(404)
+  expect((await edit({ branchIds: [other.rows[0]!.id] })).status).toBe(404)
+  expect((await edit({ permissions: ['REGISTER_ADMIN'] })).status).toBe(400)
+  expect(
+    (await Promise.all([edit({}), edit({})])).map((r) => r.status).sort(),
+  ).toEqual([204, 409])
+  expect((await edit({ version: 1, branchIds: [] })).status).toBe(204)
+  expect(await db.assignment.count({ where: { userId: user.userId } })).toBe(0)
 })
 it('allows a single rotation and revokes session on logout', async () => {
   const rotate = (cookie: string) => send('/auth/refresh', '', {}, cookie)

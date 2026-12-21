@@ -10,7 +10,13 @@ import {
   Post,
   UseGuards,
 } from '@nestjs/common'
-import { assignment, createBranch, createEmployee } from '@rackluno/shared'
+import { FloorModule } from '../floor/floor.module'
+import {
+  updateAccess,
+  assignment,
+  createBranch,
+  createEmployee,
+} from '@rackluno/shared'
 import { Actor, AuthModule, SessionGuard } from '../auth/auth.module'
 import { parse } from '../validation'
 import { BranchService } from './branches.service'
@@ -54,6 +60,15 @@ class BranchController {
       parse(createEmployee, body),
     )
   }
+  @Post('businesses/:businessId/users/access')
+  @HttpCode(204)
+  updateAccess(
+    @Actor() actor: string,
+    @Business() business: string,
+    @Body() body: unknown,
+  ) {
+    return this.service.updateAccess(actor, business, parse(updateAccess, body))
+  }
   @Get('businesses/:businessId/staff')
   staff(@Actor() actor: string, @Business() business: string) {
     return this.service.directory(actor, business, true)
@@ -78,7 +93,7 @@ class BranchController {
   }
 }
 @Module({
-  imports: [AuthModule],
+  imports: [AuthModule, FloorModule],
   controllers: [BranchController],
   providers: [BranchService],
 })

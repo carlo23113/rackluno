@@ -1,0 +1,4 @@
+ALTER TABLE "Membership"
+ ADD COLUMN "customPermissions" BOOLEAN NOT NULL DEFAULT false,
+ ADD COLUMN "permissions" TEXT[] NOT NULL DEFAULT ARRAY[]::TEXT[],
+ ADD COLUMN "accessVersion" INTEGER NOT NULL DEFAULT 0;

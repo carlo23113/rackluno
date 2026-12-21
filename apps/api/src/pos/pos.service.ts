@@ -36,13 +36,13 @@ export class PosService {
   receipt(actor: string, scope: Scope, id: string) {
     return this.db.$transaction(
       async (tx) => {
-        const role = await authorize(tx, actor, scope)
-        if (role === 'STAFF') throw new ForbiddenException()
+        const permissions = await authorize(tx, actor, scope)
+        if (!permissions.includes('OPERATIONS')) throw new ForbiddenException()
         return readReceipt(
           tx,
           scope,
           id,
-          role === 'CASHIER' ? actor : undefined,
+          !permissions.includes('REGISTER_ADMIN') ? actor : undefined,
         )
       },
       { isolationLevel: 'RepeatableRead' },
@@ -52,13 +52,12 @@ export class PosService {
   async execute(actorId: string, scope: Scope, cmd: PosCommand) {
     try {
       const result = await this.db.$transaction(async (tx) => {
-        const role = await authorize(tx, actorId, scope)
-        if (role === 'STAFF' && cmd.action !== 'order')
+        const permissions = await authorize(tx, actorId, scope)
+        if (!permissions.includes('OPERATIONS') && cmd.action !== 'order')
           throw new ForbiddenException()
         if (
           ['void', 'refund', 'menu'].includes(cmd.action) &&
-          role !== 'OWNER' &&
-          role !== 'MANAGER'
+          !permissions.includes('REGISTER_ADMIN')
         )
           throw new ForbiddenException()
         // Use the same lock as floor changes so stop, transfer and checkout cannot race.

@@ -3,7 +3,7 @@ import {
   type Branch,
   type FloorTable,
   type FloorCommand,
-  type Profile,
+  type Permission,
 } from '@rackluno/shared'
 import { itemTotal } from '@rackluno/billing'
 const registerPanel = ref<{ open: (id?: string) => void }>()
@@ -13,7 +13,7 @@ function bill(id: string) {
 }
 const props = defineProps<{
   branch: Branch
-  role: Profile['memberships'][number]['role']
+  permissions: Permission[]
 }>()
 const router = useRouter()
 const plan = ref(false)
@@ -29,7 +29,8 @@ const {
   execute,
   retry,
 } = useFloor(props.branch)
-const manage = computed(() => ['OWNER', 'MANAGER'].includes(props.role))
+const manage = computed(() => props.permissions.includes('TABLES'))
+const orderOnly = computed(() => !props.permissions.includes('OPERATIONS'))
 const dialog = ref<HTMLDialogElement>()
 const selected = ref<FloorTable>()
 const minutes = ref(0)
@@ -137,7 +138,7 @@ function resetFilters() {
   filter.value = 'All'
 }
 function open(t?: FloorTable) {
-  if (t?.play && props.role === 'STAFF') {
+  if (t?.play && orderOnly.value) {
     bill(t.play.id)
     return
   }
@@ -253,7 +254,7 @@ async function submit(
           <UIcon name="i-lucide-plus" /> Add table
         </button>
         <button
-          v-if="role !== 'STAFF'"
+          v-if="!orderOnly"
           class="primary"
           :disabled="!live"
           @click="registerPanel?.open()"
@@ -302,7 +303,7 @@ async function submit(
       :tables="tables"
       :visible="filtered"
       :live="live"
-      :staff="role === 'STAFF'"
+      :staff="orderOnly"
       @select="open"
     />
     <div v-else class="table-grid">
@@ -311,7 +312,7 @@ async function submit(
         :key="t.id"
         class="table-tile"
         :data-state="status(t)"
-        :disabled="!live || (role === 'STAFF' && !t.play)"
+        :disabled="!live || (orderOnly && !t.play)"
         @click="open(t)"
       >
         <span class="tile-head"
@@ -370,7 +371,7 @@ async function submit(
         >
         <span v-else class="table-location"
           ><UIcon name="i-lucide-map-pin" />{{ t.room
-          }}<UIcon v-if="role !== 'STAFF'" name="i-lucide-arrow-up-right"
+          }}<UIcon v-if="!orderOnly" name="i-lucide-arrow-up-right"
         /></span>
       </button>
     </div>
@@ -379,8 +380,8 @@ async function submit(
       :branch="branch"
       :tables="tables"
       :live="live"
-      :manage="manage"
-      :staff="role === 'STAFF'"
+      :manage="permissions.includes('REGISTER_ADMIN')"
+      :staff="orderOnly"
       :display="display"
       @refresh="retry"
     />
