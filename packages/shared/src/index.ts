@@ -1,3 +1,5 @@
+import { pricingRules, pricingSnapshot } from './pricing'
+export * from './pricing'
 import { orderLine } from './pos'
 export * from './pos'
 import { z } from 'zod'
@@ -125,6 +127,7 @@ export const floorCommand = z.discriminatedUnion('action', [
   z.strictObject({
     action: z.literal('start'),
     ...target,
+    packageName: z.string().trim().min(1).max(60).optional(),
     reservationId: id.optional(),
     minutes: minutes.optional(),
     customerId: id.optional(),
@@ -149,6 +152,7 @@ export const floorCommand = z.discriminatedUnion('action', [
   }),
 ])
 export const floorTable = z.object({
+  pricing: pricingRules,
   room,
   posX: placement.posX.nullable(),
   posY: placement.posY.nullable(),
@@ -163,6 +167,14 @@ export const floorTable = z.object({
   play: z
     .object({
       id,
+      pricing: pricingSnapshot,
+      overtime: z.boolean(),
+      pauses: z.array(
+        z.object({
+          startedAt: z.iso.datetime(),
+          endedAt: z.iso.datetime().nullable(),
+        }),
+      ),
       hourly,
       status: z.enum(['Playing', 'Paused', 'Awaiting settlement']),
       items: orderLine.array(),

@@ -46,6 +46,8 @@ it('counts whole seconds after combining intervals and rounds half up once', () 
 })
 it('rejects invalid rates and reversed time', () => {
   expect(() => feeAt(-1, 1000)).toThrow()
+  expect(() => quote({ ...timeline, hourly: -1 }, at(5400))).toThrow()
+  expect(() => quote({ ...timeline, hourly: 100.5 }, at(5400))).toThrow()
   expect(() => quote(timeline, at(2000))).toThrow()
 })
 
@@ -107,4 +109,114 @@ it('caps a 3:12 PM start at 4:12 PM without rounding to the calendar grid', () =
     ).fee,
   ).toBe(30000)
   expect(() => endAfter(startedAt, 0)).toThrow()
+})
+
+it('rounds active minutes and hours up after grace and applies the minimum before discount', () => {
+  const play = {
+    startedAt: at(0),
+    stoppedAt: null,
+    pauses: [],
+    hourly: 6000,
+    discountPercent: 10,
+  }
+  expect(
+    quote(
+      {
+        ...play,
+        pricing: { rounding: 'MINUTE', minimum: 1000, graceMinutes: 2 },
+      },
+      at(120),
+    ).fee,
+  ).toBe(900)
+  expect(
+    quote(
+      { ...play, pricing: { rounding: 'MINUTE', graceMinutes: 2 } },
+      at(180.001),
+    ).fee,
+  ).toBe(180)
+  expect(quote({ ...play, pricing: { rounding: 'HOUR' } }, at(3600)).fee).toBe(
+    5400,
+  )
+  expect(
+    quote({ ...play, pricing: { rounding: 'HOUR' } }, at(3600.001)).fee,
+  ).toBe(10800)
+})
+
+it('charges a fixed package, deducts overtime grace and pauses, and discounts the whole charge', async () => {
+  const { startPricing, breakdown } = await import('@rackluno/billing')
+  const price = startPricing(
+    {
+      overtime: true,
+      graceMinutes: 5,
+      overtimeHourly: 12000,
+      packages: [{ name: 'Hour', minutes: 60, price: 9000 }],
+    },
+    20000,
+    at(0),
+    undefined,
+    'Hour',
+  )
+  const play = {
+    ...price,
+    startedAt: at(0),
+    stoppedAt: null,
+    pauses: [],
+    discountPercent: 10,
+  }
+  expect(quote(play, at(60)).fee).toBe(8100)
+  expect(quote(play, at(3900)).fee).toBe(8100)
+  expect(quote(play, at(4200)).fee).toBe(9000)
+  const paused = {
+    ...play,
+    pauses: [{ startedAt: at(3900), endedAt: at(4050) }],
+  }
+  expect(breakdown(paused, at(4200))).toMatchObject({
+    fee: 8550,
+    discount: 950,
+    overtimeMs: 150000,
+  })
+  expect(quote({ ...play, stoppedAt: at(4200) }, at(9000)).fee).toBe(9000)
+})
+
+it('selects Manila happy hour at start with half-open boundaries and preserves package prices', async () => {
+  const { startPricing } = await import('@rackluno/billing')
+  const rules = {
+    happyHour: { days: [4], startMinute: 480, endMinute: 540, hourly: 10000 },
+    packages: [{ name: 'Hour', minutes: 60, price: 7000 }],
+  }
+  const early = startPricing(rules, 20000, at(0), 60)
+  expect(early.hourly).toBe(10000)
+  expect(startPricing(rules, 20000, at(3600), 60).hourly).toBe(20000)
+  expect(
+    quote({ ...early, startedAt: at(0), stoppedAt: null, pauses: [] }, at(3600))
+      .fee,
+  ).toBe(10000)
+  const pack = startPricing(rules, 20000, at(0), undefined, 'Hour')
+  expect(
+    quote({ ...pack, startedAt: at(0), stoppedAt: null, pauses: [] }, at(3600))
+      .fee,
+  ).toBe(7000)
+  expect(() =>
+    startPricing(rules, 20000, at(0), undefined, 'Missing'),
+  ).toThrow()
+})
+
+it('charges explicitly extended package time and keeps legacy sessions unchanged', async () => {
+  const { startPricing } = await import('@rackluno/billing')
+  const initial = startPricing(
+    { packages: [{ name: 'Hour', minutes: 60, price: 10000 }] },
+    20000,
+    at(0),
+    undefined,
+    'Hour',
+  )
+  const play = {
+    ...initial,
+    plannedEnd: at(5400),
+    startedAt: at(0),
+    stoppedAt: null,
+    pauses: [],
+  }
+  expect(quote(play, at(6000)).fee).toBe(20000)
+  expect(quote({ ...timeline, pricing: {} }, at(5400)).fee).toBe(25000)
 })

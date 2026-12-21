@@ -1,7 +1,7 @@
 <script setup lang="ts">
 defineOptions({ name: 'BranchHome' })
 definePageMeta({
-  alias: ['/pos', '/inventory', '/branches', '/users', '/tables'],
+  alias: ['/pos', '/inventory', '/branches', '/users', '/tables', '/billing'],
   key: 'branch-home',
 })
 import { useAccess } from '../stores/access'
@@ -13,7 +13,14 @@ const route = useRoute()
 const router = useRouter()
 // Vue Router treats the paths of this shared workspace as the same route.
 function showWorkspace(
-  path: '/' | '/pos' | '/inventory' | '/branches' | '/users' | '/tables',
+  path:
+    | '/'
+    | '/pos'
+    | '/inventory'
+    | '/branches'
+    | '/users'
+    | '/tables'
+    | '/billing',
   replace = false,
 ) {
   void router.push({ path, force: true, replace })
@@ -28,9 +35,10 @@ const canBook = computed(() =>
 )
 const manage = computed(() => ['OWNER', 'MANAGER'].includes(role.value ?? ''))
 const view = computed<
-  Tab | 'pos' | 'inventory' | 'branches' | 'users' | 'tables'
+  Tab | 'pos' | 'inventory' | 'branches' | 'users' | 'tables' | 'billing'
 >({
   get() {
+    if (route.path === '/billing' && owner.value) return 'billing'
     if (route.path === '/tables' && manage.value) return 'tables'
     if (route.path === '/users' && owner.value) return 'users'
     if (route.path === '/branches' && owner.value) return 'branches'
@@ -39,7 +47,8 @@ const view = computed<
     return tab.value
   },
   set(next) {
-    if (next === 'tables') showWorkspace('/tables')
+    if (next === 'billing') showWorkspace('/billing')
+    else if (next === 'tables') showWorkspace('/tables')
     else if (next === 'users') showWorkspace('/users')
     else if (next === 'branches') showWorkspace('/branches')
     else if (next === 'pos') showWorkspace('/pos')
@@ -63,13 +72,14 @@ watchEffect(() => {
     !access.busy &&
     !access.error &&
     !access.branches.length &&
-    route.path !== '/branches'
+    !['/branches', '/billing'].includes(route.path)
   ) {
     showWorkspace('/branches', true)
     return
   }
   if (
-    (['/users', '/branches'].includes(route.path) && !owner.value) ||
+    (['/users', '/branches', '/billing'].includes(route.path) &&
+      !owner.value) ||
     (['/inventory', '/tables'].includes(route.path) && !manage.value) ||
     (route.path === '/pos' && !canBook.value)
   )
@@ -182,13 +192,25 @@ function choice(event: Event) {
           >
             <UIcon name="i-lucide-users" />Users
           </button>
+          <button
+            v-if="owner"
+            :aria-current="view === 'billing' ? 'page' : undefined"
+            @click="view = 'billing'"
+          >
+            <UIcon name="i-lucide-settings" />Billing rules
+          </button>
         </nav>
       </div>
       <p v-if="!owner && !access.branches.length && !access.busy">
         Ask your owner for branch access.
       </p>
+      <LazyBillingSettings
+        v-if="view === 'billing' && owner && access.membership"
+        :key="access.membership.businessId"
+        :business-id="access.membership.businessId"
+      />
       <LazyManageTables
-        v-if="view === 'tables' && manage && access.selected"
+        v-else-if="view === 'tables' && manage && access.selected"
         :key="access.selected.id"
         :branch="access.selected"
       />

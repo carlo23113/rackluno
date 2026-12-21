@@ -7,11 +7,13 @@ import {
 } from '@nestjs/common'
 import { Prisma } from '@rackluno/database'
 import {
+  pricingRules,
+  pricingSnapshot,
   tableHistory,
   floorSnapshot,
   type FloorCommand,
 } from '@rackluno/shared'
-import { quote, endAfter, expiredAt } from '@rackluno/billing'
+import { quote, endAfter, expiredAt, startPricing } from '@rackluno/billing'
 import { Database } from '../db'
 import { authorize, type Scope } from './access'
 import { FloorEvents } from './floor.events'
@@ -39,6 +41,10 @@ export class FloorService {
       async (tx) => {
         const role = await authorize(tx, actor, scope)
         const manage = role === 'MANAGER' || role === 'OWNER'
+        const business = await tx.business.findUniqueOrThrow({
+          where: { id: scope.businessId },
+        })
+        const pricing = pricingRules.parse(business.pricing)
         const rows = await tx.floorTable.findMany({
           where: { ...scope, archived: false },
           include: {
@@ -76,7 +82,7 @@ export class FloorService {
                   endsAt: next.endsAt.toISOString(),
                 }
               : null
-            if (!play) return { ...row, reservation, play: null }
+            if (!play) return { ...row, pricing, reservation, play: null }
             const status =
               play.stoppedAt || expiredAt(play, now)
                 ? 'Awaiting settlement'
@@ -86,8 +92,15 @@ export class FloorService {
             const { activeMs, fee } = quote(play, now)
             return {
               ...row,
+              pricing,
               reservation,
               play: {
+                pricing: play.pricing,
+                overtime: play.overtime,
+                pauses: play.pauses.map((p) => ({
+                  startedAt: p.startedAt.toISOString(),
+                  endedAt: p.endedAt?.toISOString() ?? null,
+                })),
                 discountPercent: play.discountPercent,
                 id: play.id,
                 startedAt: play.startedAt.toISOString(),
@@ -193,6 +206,7 @@ export class FloorService {
           throw new ForbiddenException()
         // Serialize short operator actions per branch, including both ends of a transfer.
         await tx.$queryRaw`SELECT id FROM "Branch" WHERE id=${scope.branchId} AND "businessId"=${scope.businessId} FOR UPDATE`
+        await tx.$queryRaw`SELECT id FROM "Business" WHERE id=${scope.businessId} FOR SHARE`
         const targetId = await this.apply(tx, scope, cmd)
         await tx.audit.create({
           data: {
@@ -405,11 +419,29 @@ export class FloorService {
       if (
         booking?.id !== cmd.reservationId ||
         booking?.sessionId ||
-        (booking && (cmd.customerId || cmd.minutes))
+        (booking && (cmd.customerId || cmd.minutes || cmd.packageName))
       )
         throw new ConflictException()
-      const plannedEnd = cmd.minutes ? endAfter(now, cmd.minutes) : null
-      if (!booking) await requireWindow(table.id, plannedEnd)
+      if (cmd.packageName && cmd.minutes)
+        throw new ConflictException('Choose a package or a duration')
+      const business = await tx.business.findUniqueOrThrow({
+        where: { id: scope.businessId },
+      })
+      const rules = pricingRules.parse(business.pricing)
+      if (
+        cmd.packageName &&
+        !rules.packages.some((p) => p.name === cmd.packageName)
+      )
+        throw new ConflictException('Package unavailable')
+      const price = startPricing(
+        rules,
+        table.hourly,
+        now,
+        cmd.minutes,
+        cmd.packageName,
+      )
+      if (!booking)
+        await requireWindow(table.id, price.overtime ? null : price.plannedEnd)
       const customerId = booking?.customerId ?? cmd.customerId
       const customer = customerId
         ? await tx.membership.findFirst({
@@ -426,8 +458,7 @@ export class FloorService {
           ...scope,
           tableId: table.id,
           startedAt: now,
-          plannedEnd,
-          hourly: table.hourly,
+          ...price,
           customerId,
           discountPercent: customer?.discountPercent ?? 0,
         },
@@ -450,9 +481,22 @@ export class FloorService {
     const sessionWhere = { ...scope, id: play.id }
     if (cmd.action === 'extend') {
       if (play.reservation) throw new ConflictException()
-      const plannedEnd = endAfter(play.plannedEnd ?? now, cmd.minutes)
-      await requireWindow(table.id, plannedEnd)
-      await tx.playSession.update({ where: sessionWhere, data: { plannedEnd } })
+      const plannedEnd = endAfter(
+        new Date(Math.max(play.plannedEnd?.getTime() ?? 0, now.getTime())),
+        cmd.minutes,
+      )
+      await requireWindow(table.id, play.overtime ? null : plannedEnd)
+      const pricing = pricingSnapshot.parse(play.pricing)
+      await tx.playSession.update({
+        where: sessionWhere,
+        data: {
+          plannedEnd,
+          pricing: {
+            ...pricing,
+            includedEnd: pricing.includedEnd ?? plannedEnd.toISOString(),
+          },
+        },
+      })
     } else if (cmd.action === 'transfer') {
       const to = await tx.floorTable.findFirst({
         where: { ...scope, id: cmd.destinationId },
@@ -467,7 +511,8 @@ export class FloorService {
         to.version !== cmd.destinationVersion
       )
         throw new ConflictException()
-      if (!play.reservation) await requireWindow(to.id, play.plannedEnd)
+      if (!play.reservation)
+        await requireWindow(to.id, play.overtime ? null : play.plannedEnd)
       await tx.floorTable.update({
         where: { ...scope, id: to.id },
         data: { version },

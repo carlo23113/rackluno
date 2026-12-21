@@ -33,20 +33,16 @@ const manage = computed(() => ['OWNER', 'MANAGER'].includes(props.role))
 const dialog = ref<HTMLDialogElement>()
 const selected = ref<FloorTable>()
 const minutes = ref(0)
+const packageName = ref('')
 const current = computed(() =>
   tables.value.find((t) => t.id === selected.value?.id),
 )
 const nextBooking = computed(() => current.value?.reservation?.startsAt)
 const extendFrom = computed(() =>
   current.value?.play?.plannedEnd
-    ? Date.parse(current.value.play.plannedEnd)
+    ? Math.max(now.value, Date.parse(current.value.play.plannedEnd))
     : now.value,
 )
-const estimateBase = computed(() => {
-  const t = current.value
-  if (!t?.play) return 0
-  return display(t).activeMs + Math.max(0, extendFrom.value - now.value)
-})
 function remaining(t: FloorTable) {
   return Math.max(0, Date.parse(t.play!.plannedEnd!) - now.value)
 }
@@ -79,7 +75,8 @@ const transferConflict = computed(() => {
   return (
     play?.walkIn &&
     booking &&
-    (!play.plannedEnd ||
+    (play.overtime ||
+      !play.plannedEnd ||
       Date.parse(play.plannedEnd) > Date.parse(booking.startsAt))
   )
 })
@@ -146,6 +143,7 @@ function open(t?: FloorTable) {
   }
   selected.value = t
   minutes.value = 0
+  packageName.value = ''
   mode.value = t ? 'play' : 'add'
   name.value = reason.value = destination.value = message.value = ''
   category.value = 'Standard'
@@ -203,7 +201,9 @@ async function submit(
       cmd = {
         ...details,
         action,
-        minutes: minutes.value === 0 ? undefined : minutes.value,
+        minutes:
+          packageName.value || minutes.value === 0 ? undefined : minutes.value,
+        packageName: packageName.value || undefined,
       }
     else {
       if (!table.play) return
@@ -332,7 +332,13 @@ async function submit(
           class="deadline"
           :class="{ urgent: remaining(t) <= 300000 }"
         >
-          <span>Ends {{ playTime(Date.parse(t.play.plannedEnd)) }}</span>
+          <span
+            >{{ t.play.overtime ? 'Included until' : 'Ends' }}
+            {{ playTime(Date.parse(t.play.plannedEnd)) }}</span
+          >
+          <span v-if="t.play.overtime && now >= Date.parse(t.play.plannedEnd)"
+            >Overtime · Stop play when finished</span
+          >
           <strong
             >{{ elapsed(Math.ceil(remaining(t) / 1000) * 1000) }} left</strong
           >
@@ -385,6 +391,13 @@ async function submit(
         <p v-if="selected">
           {{ status(selected) }} ·
           {{ php(selected.play?.hourly ?? selected.hourly) }} / hr
+        </p>
+        <p v-if="selected?.play?.overtime">
+          Continues into overtime until stopped. Grace
+          {{ selected.play.pricing.graceMinutes }} min, then
+          {{
+            php(selected.play.pricing.overtimeHourly || selected.play.hourly)
+          }}/hr.
         </p>
         <p v-if="message" role="alert">{{ message }}</p>
         <p v-if="stale || !live" role="alert">
@@ -450,7 +463,8 @@ async function submit(
             :next="nextBooking"
             :hourly="selected.play.hourly"
             :discount="selected.play.discountPercent"
-            :active-ms="estimateBase"
+            :play="selected.play"
+            :clock="now"
           />
           <p v-if="mode === 'stop'">
             Stopping freezes the final fee and keeps this table unavailable
@@ -506,12 +520,15 @@ async function submit(
                 v-model="minutes"
                 :from="now"
                 :hourly="selected.hourly"
+                v-model:package-name="packageName"
+                :rules="selected.pricing"
                 :next="nextBooking"
               />
               <button
                 type="button"
                 class="primary"
                 :disabled="
+                  (selected.pricing.overtime && !!nextBooking) ||
                   (minutes !== 0 && !validDuration(minutes)) ||
                   conflictsWithBooking(now, minutes, nextBooking)
                 "

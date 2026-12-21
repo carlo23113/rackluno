@@ -97,6 +97,7 @@ export class ReportsService {
             startedAt: true,
             stoppedAt: true,
             plannedEnd: true,
+            overtime: true,
             pauses: {
               orderBy: { startedAt: 'asc' },
               select: { startedAt: true, endedAt: true },

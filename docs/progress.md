@@ -1,5 +1,50 @@
 # RackLuno progress
 
+## Business-wide billing settings · 2026-12-21
+
+Owners now use **Billing rules** in the main navigation at `/billing`. A single policy covers every current and future branch and table in their business. Table hourly rates supply the base rate. Active sessions and receipts use their saved pricing.
+
+The API exposes owner-only GET and POST at `/businesses/:businessId/pricing`. A version check rejects concurrent stale saves. Writes lock the business, update table versions, record a business-scoped audit entry and notify authorized floor subscribers after commit. Session commands share the business lock while taking their pricing snapshot. Cashiers and branch managers receive the effective policy through their authorized operating views.
+
+Migration `202612180011_global_billing` adopts the most common policy among active tables, with JSON text as a deterministic tie-breaker. It preserves original table values for reference and permits business audit entries without a branch. The migration was checked against differing policies, tied counts and an empty business using temporary PostgreSQL tables. It also applied successfully to the local development database.
+
+Browser visual checks covered the global summary and editing form at desktop and phone sizes. Integration coverage includes denied access using another business’s real ID, cashier denial, concurrent saves, inherited settings in another branch and a newly created table, unchanged session snapshots, and configuration before the first branch.
+
+| Command | Outcome |
+| --- | --- |
+| `pnpm generate`, `pnpm migrate`, `pnpm seed` | Passed on fresh disposable PostgreSQL |
+| `pnpm lint`, `pnpm typecheck`, `pnpm build` | Passed |
+| `pnpm test` | 30 passed |
+| `pnpm test:integration` | 26 passed |
+| `pnpm test:e2e` | 12 passed in Chrome |
+| `git diff --check`, `git diff --cached --check` | Passed |
+
+No skipped checks or remaining blockers. The earlier per-table configuration workflow below is superseded by this business-wide settings page.
+
+
+
+## Automated billing · 2026-12-18
+
+Owners and assigned managers can configure second proration, minute or hour rounding, minimum fees, grace periods, fixed-price packages, happy hour and automatic overtime from **Manage tables → Billing rules**. Floor and member walk-in forms offer package selection. Session snapshots preserve pricing through edits, pauses and transfers. The shared billing calculation supplies live estimates, stop totals, checkout and receipt discounts.
+
+The [billing walkthrough](../README.md#automated-billing) documents precedence and examples. Happy hour selects the rate at start using one same-day Manila window on selected weekdays. Packages retain their full fee when stopped early. Metered play receives free active minutes at the start, and timed play receives a wall-clock grace window after its included deadline. Minimums precede the membership discount, which covers all table charges. An overtime rate of zero retains the saved session rate.
+
+Migration `202612180010_automated_billing` adds JSON settings and snapshots plus the overtime flag. Existing records receive empty settings interpreted as the previous billing behavior. The migration was tested on fresh PostgreSQL and applied to the local development database. Overtime sessions remain occupied in the calendar and reports and require a manual stop before checkout.
+
+Tests cover rounding and grace boundaries, happy hour start/end, fixed packages, paused overtime, unchanged legacy calculations, policy isolation with another tenant’s real table ID, cashier denial, pricing snapshots, transfers, split settlement and retry idempotency. Chrome visual checks covered the billing form on desktop, phone and tablet in light and dark themes.
+
+| Command | Outcome |
+| --- | --- |
+| `pnpm generate`, `pnpm migrate`, `pnpm seed` | Passed on fresh disposable PostgreSQL |
+| `pnpm lint`, `pnpm typecheck`, `pnpm build` | Passed |
+| `pnpm test` | 30 passed |
+| `pnpm test:integration` | 25 passed |
+| `pnpm test:e2e` | 12 passed in Chrome |
+| `git diff --check` | Passed |
+
+No skipped checks or remaining blockers.
+
+
 ## Table management and room layouts · 2026-12-18
 
 [Manage tables](../README.md#manage-tables) gives owners and assigned managers branch-specific categories, default pricing, table edits, archive and restore, session history and room layouts. Operators can switch between the live grid and a room plan. Positions and rotation save one table at a time with a reason and version check.

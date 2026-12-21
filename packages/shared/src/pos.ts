@@ -1,3 +1,4 @@
+import { pricingSnapshot } from './pricing'
 import { z } from 'zod'
 
 const id = z.uuid()
@@ -65,6 +66,8 @@ export const receipt = z.object({
   fee: cents,
   discountPercent: cents,
   discount: cents,
+  pricing: pricingSnapshot.nullable(),
+  overtimeMs: cents,
   total: cents,
   hourly: cents,
   activeMs: cents,

@@ -7,7 +7,7 @@ import {
   type TableCategory,
   type ArchivedTable,
 } from '@rackluno/shared'
-import { feeAt, memberFee } from '@rackluno/billing'
+import { quote } from '@rackluno/billing'
 import { useAccess, ApiError } from '../stores/access'
 
 export function useFloor(branch: Branch) {
@@ -71,17 +71,21 @@ export function useFloor(branch: Branch) {
     const play = table.play
     if (!play) return { activeMs: 0, fee: 0 }
     if (play.status !== 'Playing') return play
-    const limit = play.plannedEnd
-      ? Date.parse(play.plannedEnd) - serverTime
-      : Infinity
-    const activeMs =
-      play.activeMs +
-      Math.max(0, Math.floor(Math.min(limit, tick.value - anchor)))
-    return {
-      activeMs,
-      fee: memberFee(feeAt(play.hourly, activeMs), play.discountPercent),
-    }
+    return quote(
+      {
+        ...play,
+        startedAt: new Date(play.startedAt),
+        stoppedAt: null,
+        plannedEnd: play.plannedEnd ? new Date(play.plannedEnd) : null,
+        pauses: play.pauses.map((p) => ({
+          startedAt: new Date(p.startedAt),
+          endedAt: p.endedAt ? new Date(p.endedAt) : null,
+        })),
+      },
+      new Date(now.value),
+    )
   }
+
   async function retry() {
     if (!navigator.onLine || disposed) return
     await sync()
@@ -122,6 +126,7 @@ export function useFloor(branch: Branch) {
   const due = computed(() =>
     tables.value.some(
       (t) =>
+        !t.play?.overtime &&
         t.play?.plannedEnd &&
         t.play.status !== 'Awaiting settlement' &&
         Date.parse(t.play.plannedEnd) <= now.value,

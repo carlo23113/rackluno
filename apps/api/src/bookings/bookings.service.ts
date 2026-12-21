@@ -1,3 +1,4 @@
+import { pricingRules } from '@rackluno/shared'
 import {
   BadRequestException,
   ConflictException,
@@ -56,6 +57,7 @@ export class BookingsService {
                 startedAt: true,
                 transferredAt: true,
                 plannedEnd: true,
+                overtime: true,
                 stoppedAt: true,
                 reservation: { select: { id: true } },
               },
@@ -84,13 +86,15 @@ export class BookingsService {
               !play.reservation &&
               !play.stoppedAt &&
               since < end &&
-              (!play.plannedEnd || play.plannedEnd > start)
+              (play.overtime || !play.plannedEnd || play.plannedEnd > start)
             return {
               ...(walkIn
                 ? {
                     walkIn: {
                       startsAt: since.toISOString(),
-                      endsAt: play.plannedEnd?.toISOString() ?? null,
+                      endsAt: play.overtime
+                        ? null
+                        : (play.plannedEnd?.toISOString() ?? null),
                     },
                   }
                 : {}),
@@ -130,6 +134,7 @@ export class BookingsService {
             name: true,
             version: true,
             hourly: true,
+
             maintenance: true,
             _count: { select: { sessions: { where: { settledAt: null } } } },
           },
@@ -144,6 +149,9 @@ export class BookingsService {
           },
           orderBy: { startsAt: 'asc' },
         })
+        const business = await tx.business.findUniqueOrThrow({
+          where: { id: scope.businessId },
+        })
         return bookingList.parse({
           serverTime: now.getTime(),
           customers: members.map((m) => ({ ...m, email: m.user.email })),
@@ -156,6 +164,7 @@ export class BookingsService {
               : {
                   version: t.version,
                   hourly: t.hourly,
+                  pricing: pricingRules.parse(business.pricing),
                   occupied: t._count.sessions > 0,
                 }),
           })),
@@ -285,7 +294,11 @@ export class BookingsService {
           settledAt: null,
           stoppedAt: null,
           reservation: null,
-          OR: [{ plannedEnd: null }, { plannedEnd: { gt: startsAt } }],
+          OR: [
+            { overtime: true },
+            { plannedEnd: null },
+            { plannedEnd: { gt: startsAt } },
+          ],
         },
       })) ||
       (await tx.reservation.findFirst({

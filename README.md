@@ -55,7 +55,7 @@ Read `DEMO_PASSWORD` in the local root `.env` privately. Seed only a disposable 
 
 ### Navigation and table search
 
-Select the branch name beside the map pin to switch branches. The navigation shows **Floor**, **POS**, **Calendar**, **Bookings**, **Stock & expenses**, **Reports**, **Branches** and **Users** according to your role. Customer accounts open **My bookings**. Use the header controls to refresh permissions, switch the light or dark theme, or sign out.
+Select the branch name beside the map pin to switch branches. The navigation shows **Floor**, **POS**, **Calendar**, **Bookings**, **Stock & expenses**, **Reports**, **Branches**, **Users** and **Billing rules** according to your role. Customer accounts open **My bookings**. Use the header controls to refresh permissions, switch the light or dark theme, or sign out.
 
 On the floor, select a status to filter tables, or search by name or category. Status counts cover the entire branch. Search and status filters work together. If no tables match, choose **Clear filters**. Changing a filter leaves running sessions untouched.
 
@@ -87,6 +87,31 @@ Owners and assigned managers can open **Floor → Manage tables** or go to [Mana
 - On **Floor plan**, select a room. Drag one table or enter its horizontal and vertical coordinates, set its rotation in degrees, enter a reason and choose **Save position**. Unsaved tables fill free spaces automatically. Saved positions cannot overlap in the same room. Moving rooms or archiving clears the saved coordinates. On **Floor → Floor plan**, select a table to use its live controls.
 - **Archive** removes an idle table from play and booking choices while retaining its name and history. Settle open sessions and resolve current or future bookings first. Use **Archived → Restore** to return it to service.
 - **History** shows 20 sessions per page for active and archived tables, newest first. Visit times are local to Manila. Active minutes and fees cover the entire session, including transfers. Earlier stops on transfers made before this migration cannot be recovered.
+
+### Automated billing
+
+Open **Billing rules** in the main navigation or visit [business billing settings](http://localhost:3000/billing) as an owner. Select **Edit billing rules** and save with a reason. One policy applies across all branches and tables in the selected business, including future locations. The rules use each table’s hourly rate. Owners can configure the policy before creating the first branch.
+
+For existing installations run `pnpm generate`, `pnpm migrate` and restart the apps. Migration `202612180011_global_billing` adopts the most common policy among active tables in each business. Equal counts sort by JSON text. Businesses without active tables start with second-prorated hourly billing. Original table policy values remain in the database for reference, and sessions use their saved pricing. Review the adopted policy on the Billing rules page.
+
+Set each table’s hourly rate in Manage tables. In business billing settings, choose second proration, rounding up to each minute, or rounding up to each hour. Set a minimum in PHP, a grace period of 0–60 minutes and an optional overtime rate. A zero overtime rate uses the session’s hourly rate. Add named packages with fixed prices and durations from 1–1,440 minutes.
+
+Happy hour supports one same-day Manila time window on selected weekdays. Its start is inclusive and its end exclusive. The rate selected when the session starts applies throughout that session. Package prices take precedence. Transfers, later rate changes and membership changes preserve the saved session pricing.
+
+The server calculates charges in this order.
+
+1. Exclude pauses from active time. Metered play receives the configured grace as free active minutes at the beginning. Packages charge their full price, including an early stop, and retain their wall-clock deadline during pauses.
+2. Calculate regular metered time before the included deadline. Extra time after that deadline receives a wall-clock grace window. Charge only active time beyond that window at the saved overtime rate. Manually extending a deadline adds time at this rate, including for packages.
+3. Round regular and overtime durations separately to the selected billing increment. For seconds, discard fractional seconds. For minutes or hours, round partial units up. Combine the resulting charges and round half up once to centavos.
+4. Apply the minimum charge, then the membership percentage to all table charges, including packages and overtime. Round the discount half up once. Add product charges and reconcile the recorded split payments.
+
+For example, a ₱90 one-hour package with five minutes of grace and ₱120/hour overtime costs ₱100 at 70 minutes without pauses. A 10% member discount makes it ₱90. Stopping within the first hour still charges the package price. A ₱60/hour metered session with two free minutes and minute rounding costs ₱2 at 3 minutes and 1 millisecond, before any minimum or membership discount.
+
+The owner-only GET and POST endpoint is `/businesses/:businessId/pricing`. Changes require the current policy version, refresh all branch floors and record a business-scoped audit entry with actor, timestamp and reason. Stale forms must refresh before saving.
+
+Staff choose a package or metered duration in the floor start dialog or the member walk-in form. The estimate shows the selected rules. Receipts retain the package name, billing increment, minimum, grace, extra time and member discount.
+
+With **Continue timed play into overtime** enabled, staff must stop the session to settle it. Calendar availability and occupancy reports include continued play. Overtime-enabled walk-ins require a table without current or future reservations and block new reservations until stopped. With the option disabled, timed sessions finish at their deadline. Reservation check-ins continue to require a manual stop.
 
 ### Live floor
 
@@ -155,9 +180,9 @@ For an existing Phase 6 database, run `pnpm generate`, `pnpm migrate` and restar
 
 1. On **Live floor**, select an available table. For a member, use **Bookings**, select the customer and table, and check the discounted estimate.
 2. Choose **Open time**, **30 minutes**, **1 hour**, **2 hours** or **Custom duration** (1–1,440 whole minutes). Check the estimated fee and Manila end time, then select **Start play** or **Start member walk-in**.
-3. A one-hour start at 3:12 PM ends at 4:12 PM. The timer starts when the server accepts the command. The floor shows the countdown and warns during the last five minutes. Pausing reduces the fee while the deadline stays fixed.
+3. A one-hour start at 3:12 PM has a 4:12 PM deadline. The timer starts when the server accepts the command. The floor shows the countdown and warns during the last five minutes. Pausing reduces metered time while the deadline stays fixed. Package fees remain fixed.
 4. Before expiry, use **Extend time** and enter a reason to add time to the deadline. **Set end time** gives an open walk-in a deadline measured from confirmation. Each addition can be 1–1,440 minutes.
-5. Stop early or let the deadline pass. Billing ends at the earlier time, even if the browser is closed. The floor shows **Awaiting settlement** until checkout releases the table. The server computes expiry on demand and records the expired stop time at checkout.
+5. With automatic overtime disabled, stop early or let the deadline pass. Metered billing ends at the earlier time, even if the browser is closed. Packages retain their full price. With automatic overtime enabled, stop play manually after the deadline. The floor shows **Awaiting settlement** until checkout releases the table. The server computes expiry on demand and records the expired stop time at checkout.
 
 A timed walk-in can end exactly when a reservation starts. The server checks for overlaps when starting, extending, transferring or reserving. Open walk-ins require a table without current or future reservations and block new reservations until stopped or given an end time.
 
@@ -251,4 +276,4 @@ Persist start, stop, pause intervals and the price snapshot. Derive live timers 
 
 Start with an open-time hourly rate prorated by active seconds. Use integer centavos and round half up once at the end. At ₱200/hour, 90 minutes elapsed with a 15-minute pause costs ₱250. Adding two ₱35 drinks gives ₱320. A ₱200 cash payment and ₱120 GCash payment settle it exactly.
 
-Before enabling per-minute rounding, packages, minimum charges, grace periods, happy hours, overtime or additional discounts, document rule precedence and test boundary examples. Keep unresolved policies disabled.
+The automated billing rules above define pricing precedence. Configure one policy per business and preserve the resulting snapshot with each session. Boundary tests cover rounding, pauses, grace, happy hour and overtime.

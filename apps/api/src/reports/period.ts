@@ -43,6 +43,7 @@ export interface Play {
   startedAt: Date
   stoppedAt: Date | null
   plannedEnd?: Date | null
+  overtime?: boolean
   pauses: { startedAt: Date; endedAt: Date | null }[]
 }
 
@@ -56,7 +57,8 @@ export function forActiveHours(
   let cursor = Math.max(start, play.startedAt.getTime())
   const until = Math.min(
     end,
-    (play.stoppedAt ?? play.plannedEnd)?.getTime() ?? end,
+    (play.stoppedAt ?? (play.overtime ? null : play.plannedEnd))?.getTime() ??
+      end,
   )
   function count(stop: number) {
     while (cursor < stop) {

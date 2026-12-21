@@ -23,9 +23,24 @@ const duration = computed(() => {
       >Refunded in full · {{ localStamp(sale.refundedAt) }}</strong
     >
     <div v-if="sale.sessionId" class="ledger-row">
-      <span>Play · {{ duration }} at {{ php(sale.hourly) }}/hr</span
+      <span
+        >Play · {{ duration
+        }}<template v-if="sale.pricing?.package">
+          · {{ sale.pricing.package.name }}</template
+        ><template v-else> at {{ php(sale.hourly) }}/hr</template></span
       ><span>{{ php(sale.fee + sale.discount) }}</span>
     </div>
+    <p v-if="sale.pricing">
+      Minimum {{ php(sale.pricing.minimum) }} ·
+      {{ sale.pricing.graceMinutes }} min grace ·
+      {{ sale.pricing.rounding.toLowerCase() }} increments{{
+        sale.pricing.happyHour ? ' · Happy hour' : ''
+      }}
+    </p>
+    <p v-if="sale.overtimeMs">
+      Chargeable extra time {{ (sale.overtimeMs / 60000).toFixed(1) }} min at
+      {{ php(sale.pricing?.overtimeHourly || sale.hourly) }}/hr
+    </p>
     <div v-if="sale.discountPercent" class="ledger-row">
       <span>Member discount · {{ sale.discountPercent }}%</span
       ><span>−{{ php(sale.discount) }}</span>

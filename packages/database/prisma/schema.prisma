@@ -24,10 +24,12 @@ model User {
 }
 
 model Business {
-  id       String       @id @default(uuid())
-  name     String
-  branches Branch[]
-  members  Membership[]
+  pricing        Json         @default("{}")
+  pricingVersion Int          @default(0)
+  id             String       @id @default(uuid())
+  name           String
+  branches       Branch[]
+  members        Membership[]
 }
 
 model Membership {
@@ -81,9 +83,9 @@ model Audit {
   id         String     @id @default(uuid())
   businessId String
   actorId    String
-  branchId   String
+  branchId   String?
   actor      Membership @relation(fields: [businessId, actorId], references: [businessId, userId])
-  branch     Branch     @relation(fields: [businessId, branchId], references: [businessId, id])
+  branch     Branch?    @relation(fields: [businessId, branchId], references: [businessId, id], onDelete: Restrict)
   action     String
   targetId   String?
   reason     String
@@ -131,6 +133,7 @@ model TableVisit {
 }
 
 model FloorTable {
+  pricing      Json          @default("{}")
   visits       TableVisit[]
   archived     Boolean       @default(false)
   room         String        @default("Main hall")
@@ -154,6 +157,8 @@ model FloorTable {
 }
 
 model PlaySession {
+  pricing         Json         @default("{}")
+  overtime        Boolean      @default(false)
   visits          TableVisit[]
   plannedEnd      DateTime?    @db.Timestamptz(3)
   transferredAt   DateTime?    @db.Timestamptz(3)

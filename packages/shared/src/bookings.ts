@@ -1,3 +1,4 @@
+import { pricingRules } from './pricing'
 import { z } from 'zod'
 const id = z.uuid()
 const percent = z.int().min(0).max(100)
@@ -33,6 +34,7 @@ export const bookingList = z.object({
       id,
       name: z.string(),
       hourly: z.int().positive().optional(),
+      pricing: pricingRules.optional(),
       version: z.int().optional(),
       maintenance: z.boolean(),
       occupied: z.boolean().optional(),

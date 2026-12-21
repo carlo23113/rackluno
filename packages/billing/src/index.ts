@@ -1,4 +1,11 @@
+import {
+  pricingRules,
+  pricingSnapshot,
+  type PricingSnapshot,
+} from '@rackluno/shared'
 export interface Timeline {
+  pricing?: unknown
+  overtime?: boolean
   plannedEnd?: Date | null
   discountPercent?: number
   startedAt: Date
@@ -7,8 +14,13 @@ export interface Timeline {
   pauses: ReadonlyArray<{ startedAt: Date; endedAt: Date | null }>
 }
 
-export function expiredAt(play: { plannedEnd?: Date | null }, now: Date) {
-  return play.plannedEnd && play.plannedEnd <= now ? play.plannedEnd : null
+export function expiredAt(
+  play: { plannedEnd?: Date | null; overtime?: boolean },
+  now: Date,
+) {
+  return !play.overtime && play.plannedEnd && play.plannedEnd <= now
+    ? play.plannedEnd
+    : null
 }
 export function endAfter(from: Date, minutes: number) {
   if (!Number.isInteger(minutes) || minutes < 1 || minutes > 1440)
@@ -16,9 +28,44 @@ export function endAfter(from: Date, minutes: number) {
   return new Date(from.getTime() + minutes * 60000)
 }
 
-// Accumulate milliseconds across all intervals before discarding partial seconds.
-export function quote(play: Timeline, now: Date) {
-  const end = (play.stoppedAt ?? expiredAt(play, now) ?? now).getTime()
+export function startPricing(
+  raw: unknown,
+  hourly: number,
+  now: Date,
+  minutes?: number,
+  packageName?: string,
+) {
+  const rules = pricingRules.parse(raw)
+  const selected = packageName
+    ? rules.packages.find((p) => p.name === packageName)
+    : null
+  if (packageName && !selected) throw new RangeError('Package unavailable')
+  const local = new Date(now.getTime() + 8 * 3600000)
+  const minute = local.getUTCHours() * 60 + local.getUTCMinutes()
+  const happy = rules.happyHour
+  const happyHour =
+    !!happy &&
+    happy.days.includes(local.getUTCDay()) &&
+    minute >= happy.startMinute &&
+    minute < happy.endMinute
+  const rate = happyHour ? happy!.hourly : hourly
+  const duration = selected?.minutes ?? minutes
+  const plannedEnd = duration ? endAfter(now, duration) : null
+  const pricing = pricingSnapshot.parse({
+    ...{
+      rounding: rules.rounding,
+      minimum: rules.minimum,
+      graceMinutes: rules.graceMinutes,
+    },
+    overtimeHourly: rules.overtimeHourly,
+    package: selected ?? null,
+    includedEnd: plannedEnd?.toISOString() ?? null,
+    happyHour,
+  })
+  return { hourly: rate, plannedEnd, pricing, overtime: rules.overtime }
+}
+
+function activeBetween(play: Timeline, from: number, end: number) {
   let cursor = play.startedAt.getTime()
   let activeMs = 0
   for (const pause of play.pauses) {
@@ -26,18 +73,63 @@ export function quote(play: Timeline, now: Date) {
     const resume = (pause.endedAt ?? new Date(end)).getTime()
     if (start < cursor || resume < start || resume > end)
       throw new RangeError('Invalid pause interval')
-    activeMs += start - cursor
+    activeMs += Math.max(0, Math.min(start, end) - Math.max(cursor, from))
     cursor = resume
   }
   if (end < cursor) throw new RangeError('Invalid clock')
-  activeMs += end - cursor
-  return {
-    activeMs,
-    fee: memberFee(feeAt(play.hourly, activeMs), play.discountPercent),
-  }
+  return activeMs + Math.max(0, end - Math.max(cursor, from))
 }
 
-export function feeAt(hourly: number, activeMs: number) {
+function units(ms: number, rounding: PricingSnapshot['rounding']) {
+  const unit =
+    rounding === 'HOUR' ? 3600000 : rounding === 'MINUTE' ? 60000 : 1000
+  return rounding === 'SECOND' ? Math.floor(ms / unit) : Math.ceil(ms / unit)
+}
+function numerator(
+  hourly: number,
+  ms: number,
+  rounding: PricingSnapshot['rounding'],
+) {
+  const seconds = rounding === 'HOUR' ? 3600 : rounding === 'MINUTE' ? 60 : 1
+  return BigInt(hourly) * BigInt(units(ms, rounding)) * BigInt(seconds)
+}
+
+export function breakdown(play: Timeline, now: Date) {
+  const end = (play.stoppedAt ?? expiredAt(play, now) ?? now).getTime()
+  const start = play.startedAt.getTime()
+  const pricing = pricingSnapshot.parse(play.pricing ?? {})
+  const activeMs = activeBetween(play, start, end)
+  validateTimeAndRate(play.hourly, activeMs)
+  const boundary = pricing.includedEnd ? Date.parse(pricing.includedEnd) : end
+  const grace = pricing.graceMinutes * 60000
+  // Subtract the overtime grace window before counting chargeable active time.
+  const overtimeMs = activeBetween(play, Math.max(start, boundary + grace), end)
+  const beforeOvertime = activeBetween(play, Math.max(start, boundary), end)
+  const regularMs = Math.max(
+    0,
+    activeMs - beforeOvertime - (pricing.package ? 0 : grace),
+  )
+  const base = pricing.package
+    ? BigInt(pricing.package.price) * 3600n
+    : numerator(play.hourly, regularMs, pricing.rounding)
+  const extra = numerator(
+    pricing.overtimeHourly || play.hourly,
+    overtimeMs,
+    pricing.rounding,
+  )
+  const gross = Number((base + extra + 1800n) / 3600n)
+  const subtotal = Math.max(pricing.minimum, gross)
+  if (!Number.isSafeInteger(subtotal)) throw new RangeError('Fee too large')
+  const fee = memberFee(subtotal, play.discountPercent)
+  return { activeMs, fee, subtotal, discount: subtotal - fee, overtimeMs }
+}
+
+export function quote(play: Timeline, now: Date) {
+  const { activeMs, fee } = breakdown(play, now)
+  return { activeMs, fee }
+}
+
+function validateTimeAndRate(hourly: number, activeMs: number) {
   if (
     !Number.isSafeInteger(hourly) ||
     hourly <= 0 ||
@@ -45,6 +137,10 @@ export function feeAt(hourly: number, activeMs: number) {
     activeMs < 0
   )
     throw new RangeError('Invalid time or rate')
+}
+
+export function feeAt(hourly: number, activeMs: number) {
+  validateTimeAndRate(hourly, activeMs)
   const seconds = BigInt(Math.floor(activeMs / 1000))
   const fee = (BigInt(hourly) * seconds + 1800n) / 3600n
   if (fee > BigInt(Number.MAX_SAFE_INTEGER))

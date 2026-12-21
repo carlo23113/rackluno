@@ -7,6 +7,8 @@
     "typecheck": "tsc --noEmit",
     "build": "tsc"
   },
-  "dependencies": {},
+  "dependencies": {
+    "@rackluno/shared": "workspace:*"
+  },
   "devDependencies": {}
 }

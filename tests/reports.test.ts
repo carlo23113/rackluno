@@ -1,3 +1,4 @@
+import { forActiveHours } from '../apps/api/src/reports/period'
 import { expect, it } from 'vitest'
 import { reportQuery } from '@rackluno/shared'
 import { summarize, type ReportData } from '../apps/api/src/reports/summary'
@@ -139,4 +140,30 @@ it('rejects invalid, reversed or oversized ranges and invalid assumptions', () =
   ]) {
     expect(reportQuery.safeParse({ ...query, ...patch }).success).toBe(false)
   }
+})
+
+it('counts overtime occupancy past a package deadline while excluding pauses', () => {
+  const start = new Date('2026-12-18T00:00:00Z')
+  let total = 0
+  forActiveHours(
+    {
+      branchId,
+      startedAt: start,
+      plannedEnd: new Date(start.getTime() + 3600000),
+      stoppedAt: null,
+      overtime: true,
+      pauses: [
+        {
+          startedAt: new Date(start.getTime() + 3600000),
+          endedAt: new Date(start.getTime() + 4200000),
+        },
+      ],
+    },
+    start.getTime(),
+    start.getTime() + 7200000,
+    (_at, _hour, ms) => {
+      total += ms
+    },
+  )
+  expect(total).toBe(6600000)
 })

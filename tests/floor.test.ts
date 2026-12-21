@@ -1,6 +1,7 @@
 import { it, expect, beforeAll, afterAll } from 'vitest'
 import { PrismaClient } from '@rackluno/database'
 import {
+  businessPricing,
   bookingList,
   calendarDay,
   posResult,
@@ -121,7 +122,14 @@ it('retains pauses and rate on transfer, protects destinations and freezes stopp
   const again = await find(b.id)
   expect(await act(command(again, 'stop'))).toBe(204)
   const stopped = await find(b.id)
-  expect(stopped.play).toEqual({ ...again.play, status: 'Awaiting settlement' })
+  expect(stopped.play).toEqual({
+    ...again.play,
+    status: 'Awaiting settlement',
+    pauses: again.play!.pauses.map((p) => ({
+      ...p,
+      endedAt: p.endedAt ?? expect.any(String),
+    })),
+  })
   expect(
     await act({ action: 'start', tableId: b.id, version: stopped.version }),
   ).toBe(409)
@@ -706,4 +714,209 @@ it('scopes presets, placements, transfers and archived history to the branch', a
     }),
   ).toBe(204)
   expect((await find(a.id)).posX).toBeNull()
+})
+
+it('snapshots billing policies, denies foreign edits, and settles discounted package overtime once', async () => {
+  const t = await add()
+  const policy = {
+    rounding: 'MINUTE',
+    minimum: 1000,
+    graceMinutes: 5,
+    overtime: true,
+    overtimeHourly: 12000,
+    packages: [{ name: 'One hour', minutes: 60, price: 9000 }],
+  }
+  const pricingPath = '/businesses/' + local.businessId + '/pricing'
+  const readPricing = async () =>
+    businessPricing.parse(await (await send(pricingPath, owner.token)).json())
+  const updatePricing = (body: object, user = owner, url = pricingPath) =>
+    send(url, user.token, { reason, ...body })
+  const set = { version: (await readPricing()).version, pricing: policy }
+  expect((await updatePricing(set, cashier)).status).toBe(403)
+  expect((await send(pricingPath, cashier.token)).status).toBe(403)
+  expect(
+    (
+      await updatePricing(
+        set,
+        owner,
+        '/businesses/' + foreign.businessId + '/pricing',
+      )
+    ).status,
+  ).toBe(403)
+  expect((await updatePricing(set, other)).status).toBe(403)
+  expect(
+    (await Promise.all([updatePricing(set), updatePricing(set)]))
+      .map((r) => r.status)
+      .sort(),
+  ).toEqual([204, 409])
+  expect((await read(unassigned))[0]?.pricing.packages[0]?.name).toBe(
+    'One hour',
+  )
+  expect((await read(foreign, other))[0]?.pricing.packages).toEqual([])
+  expect((await add()).pricing.packages[0]?.price).toBe(9000)
+  expect(
+    await act({
+      action: 'pricing',
+      tableId: t.id,
+      version: t.version,
+      pricing: policy,
+    }),
+  ).toBe(400)
+  expect(await act({ ...command(t, 'start'), packageName: 'One hour' })).toBe(
+    409,
+  )
+  const customerId = (await schedule(owner)).customers[0]!.userId
+  expect(
+    await change(owner, {
+      action: 'discount',
+      customerId,
+      discountPercent: 10,
+      reason,
+    }),
+  ).toBe(204)
+  expect(
+    await act({
+      ...command(await find(t.id), 'start'),
+      packageName: 'Missing',
+    }),
+  ).toBe(409)
+  expect(
+    await act({
+      ...command(await find(t.id), 'start'),
+      packageName: 'One hour',
+      customerId,
+    }),
+  ).toBe(204)
+  const active = await find(t.id)
+  const startedAt = new Date(Date.now() - 70 * 60000)
+  const includedEnd = new Date(startedAt.getTime() + 60 * 60000)
+  const sessionId = active.play!.id
+  await db.playSession.update({
+    where: { id: sessionId },
+    data: {
+      startedAt,
+      plannedEnd: includedEnd,
+      pricing: {
+        ...active.play!.pricing,
+        includedEnd: includedEnd.toISOString(),
+      },
+    },
+  })
+  await db.playPause.create({
+    data: {
+      businessId: local.businessId,
+      branchId: local.id,
+      sessionId,
+      startedAt: new Date(startedAt.getTime() + 70 * 60000),
+    },
+  })
+  expect((await find(t.id)).play?.status).toBe('Paused')
+  const date = new Intl.DateTimeFormat('sv-SE', {
+    timeZone: 'Asia/Manila',
+  }).format(new Date())
+  const calendar = calendarDay.parse(
+    await (
+      await send(bookings(local) + '/calendar?date=' + date, owner.token)
+    ).json(),
+  )
+  expect(
+    calendar.tables.find((row) => row.id === t.id)?.walkIn?.endsAt,
+  ).toBeNull()
+  expect(
+    await change(owner, {
+      action: 'reserve',
+      tableId: t.id,
+      customerId,
+      startsAt: new Date(Date.now() + 3600000).toISOString(),
+      endsAt: new Date(Date.now() + 7200000).toISOString(),
+    }),
+  ).toBe(409)
+  expect(
+    (
+      await updatePricing({
+        version: (await readPricing()).version,
+        pricing: {},
+      })
+    ).status,
+  ).toBe(204)
+  expect((await find(t.id)).play?.pricing.package?.price).toBe(9000)
+  const destination = await add()
+  expect(await act(transfer(await find(t.id), destination))).toBe(204)
+  expect(await act(command(await find(destination.id), 'stop'))).toBe(204)
+  const stopped = await find(destination.id)
+  expect(stopped.play?.fee).toBe(9000)
+  const url = path(local).replace('/floor', '/pos')
+  const post = (body: object) => send(url, owner.token, body)
+  expect((await post({ action: 'open', opening: 0 })).status).toBe(200)
+  const shiftId = register.parse(await (await send(url, owner.token)).json())
+    .shift!.id
+  const checkout = {
+    action: 'checkout',
+    shiftId,
+    checkoutKey: crypto.randomUUID(),
+    sessionId,
+    tableId: destination.id,
+    version: stopped.version,
+    payments: [
+      { method: 'CASH', amount: 5000 },
+      { method: 'GCASH', amount: 4000 },
+    ],
+  }
+  const receipt = posResult.parse(await (await post(checkout)).json())
+  expect(receipt.receipt).toMatchObject({
+    fee: 9000,
+    discount: 1000,
+    overtimeMs: 300000,
+    pricing: { package: { name: 'One hour', price: 9000 } },
+  })
+  expect(posResult.parse(await (await post(checkout)).json())).toEqual(receipt)
+  expect((await post({ action: 'close', shiftId, counted: 5000 })).status).toBe(
+    200,
+  )
+})
+
+it('lets owners configure a business before its first branch and audits the business scope', async () => {
+  const membership = await db.membership.findFirstOrThrow({
+    where: { businessId: local.businessId, role: 'OWNER' },
+  })
+  const business = await db.business.create({
+    data: {
+      name: 'New business ' + crypto.randomUUID(),
+      members: { create: { userId: membership.userId, role: 'OWNER' } },
+    },
+  })
+  const url = '/businesses/' + business.id + '/pricing'
+  expect(
+    businessPricing.parse(await (await send(url, owner.token)).json()).version,
+  ).toBe(0)
+  expect(
+    (
+      await send(url, owner.token, {
+        version: 0,
+        pricing: { minimum: 500 },
+        reason,
+      })
+    ).status,
+  ).toBe(204)
+  expect(
+    await db.audit.findFirst({
+      where: { businessId: business.id, action: 'BILLING_RULES_CHANGED' },
+    }),
+  ).toMatchObject({ actorId: membership.userId, branchId: null, reason })
+  const branch = await db.branch.create({
+    data: { name: 'First branch', businessId: business.id },
+  })
+  expect(
+    await act(
+      {
+        action: 'add',
+        name: 'First table',
+        category: 'Standard',
+        hourly: 20000,
+      },
+      owner,
+      branch,
+    ),
+  ).toBe(204)
+  expect((await read(branch))[0]?.pricing.minimum).toBe(500)
 })

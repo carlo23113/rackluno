@@ -22,6 +22,13 @@ const data = shallowRef<BookingList>()
 const busy = ref(false),
   error = ref(''),
   notice = ref('')
+const packageName = ref('')
+watch(
+  () => tableId.value,
+  () => {
+    packageName.value = ''
+  },
+)
 const tableId = ref(''),
   customerId = ref(''),
   start = ref(''),
@@ -155,7 +162,11 @@ function play(id: string, reservationId?: string) {
         ? { reservationId }
         : {
             customerId: customerId.value,
-            minutes: walkMinutes.value === 0 ? undefined : walkMinutes.value,
+            minutes:
+              packageName.value || walkMinutes.value === 0
+                ? undefined
+                : walkMinutes.value,
+            packageName: packageName.value || undefined,
           }),
     })
 }
@@ -245,6 +256,8 @@ function play(id: string, reservationId?: string) {
                 !selected.occupied
               "
               v-model="walkMinutes"
+              v-model:package-name="packageName"
+              :rules="selected.pricing"
               :hourly="selected.hourly"
               :discount="member(customerId)?.discountPercent"
               :next="nextBooking"
@@ -254,6 +267,7 @@ function play(id: string, reservationId?: string) {
             <button
               type="button"
               :disabled="
+                (selected?.pricing?.overtime && !!nextBooking) ||
                 !customerId ||
                 !selected ||
                 (walkMinutes !== 0 && !validDuration(walkMinutes)) ||

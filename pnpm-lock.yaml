@@ -150,7 +150,11 @@ importers:
         specifier: 3.2.4
         version: 3.2.4(typescript@5.9.3)
 
-  packages/billing: {}
+  packages/billing:
+    dependencies:
+      '@rackluno/shared':
+        specifier: workspace:*
+        version: link:../shared
 
   packages/database:
     dependencies:
