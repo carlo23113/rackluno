@@ -1,5 +1,11 @@
 # RackLuno progress
 
+## Local Prisma Studio connectivity · 2026-12-22
+
+The temporary PostgreSQL cluster lost startup files. Its files were left untouched. Docker had no existing RackLuno volume. Started Docker Desktop and ran `docker compose --env-file .env -f infrastructure/compose.yaml up -d --wait postgres` on port 5434. Applied 15 migrations with `pnpm migrate` and initialized only the new volume with `pnpm seed`. The two demo businesses do not include prior local records. Recovering those requires a separate backup or recovery effort.
+
+Verified `pnpm db:studio` on port 5555, replayed the reported Prisma Business query and checked its Studio response in Chrome after restarting Docker and the Compose service. Both businesses persisted. Keep Docker Desktop running while using Studio or the development API.
+
 ## Subscription enforcement and renewal · 2026-12-22
 
 Migration `202612220015_subscription_access` adds tenant payment grace and invoice activation requests. Review legacy tenants before upgrading. Every workspace needs a catalog plan and a valid trial or active period. Existing demo businesses keep their current terms. Newly seeded businesses start a 30-day Enterprise trial. Access uses inclusive Manila dates, zero to 90 optional grace days for active subscriptions, and the earliest unpaid renewal date. The effective status is computed on access. No expiry task or token replacement is required.

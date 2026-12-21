@@ -22,7 +22,7 @@ pnpm run setup
 
 Setup installs the lockfile, creates a private local `.env` only if absent, generates Prisma Client and builds the shared schemas and pricing package. For an existing environment, check the required keys in `.env.example`. Keep the database password in sync with the URL. Use a random JWT secret of at least 32 characters and a local demo password of at least 16 characters.
 
-Choose a new development database. The included Compose configuration uses loopback port 5434 and a named volume. With Docker running, use the following command. Only configuration validation was tested for Compose.
+Choose a new development database. The included Compose configuration uses loopback port 5434 and a named volume. With Docker running, use the following command.
 
 ```sh
 docker compose --env-file .env -f infrastructure/compose.yaml up -d --wait
@@ -39,6 +39,8 @@ pnpm dev
 Open [RackLuno](http://localhost:3000) and [API health](http://localhost:3001/health). Use localhost consistently for cookies and origin validation. The API reads `WEB_ORIGIN`. The web app defaults to `http://localhost:3001` and accepts `NUXT_PUBLIC_API` at runtime.
 
 Run `pnpm db:studio` from the workspace root to inspect the database configured in `.env`. Open the URL Prisma Studio prints in the terminal, usually [localhost:5555](http://localhost:5555). Press Ctrl+C to stop Studio.
+
+If Studio reports `Can't reach database server at 127.0.0.1:5434` with the Compose setup, open Docker Desktop and keep it running. From the repository root, run `docker compose --env-file .env -f infrastructure/compose.yaml up -d --wait postgres` and refresh Studio. This reuses the `rackluno_data` volume. If you expected existing records and the volume is missing, locate your backup before initializing a replacement. A fresh seed creates demo data only.
 
 ### Demo accounts
 
