@@ -356,7 +356,7 @@ async function submit(
         <small v-if="t.play?.items.length"
           >Orders · {{ php(itemTotal(t.play.items)) }}</small
         >
-        <span class="table-metrics"
+        <span v-if="t.play" class="table-metrics"
           ><span
             ><small>Active time</small>{{ elapsed(display(t).activeMs) }}</span
           ><span
@@ -368,6 +368,10 @@ async function submit(
             >{{ php(display(t).fee) }}</span
           ></span
         >
+        <span v-else class="table-location"
+          ><UIcon name="i-lucide-map-pin" />{{ t.room
+          }}<UIcon v-if="role !== 'STAFF'" name="i-lucide-arrow-up-right"
+        /></span>
       </button>
     </div>
     <CashierPos

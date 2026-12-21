@@ -26,6 +26,16 @@ function showWorkspace(
   void router.push({ path, force: true, replace })
 }
 type Tab = 'floor' | 'calendar' | 'bookings' | 'reports'
+const navigation = ref<HTMLElement>()
+function revealCurrentPage() {
+  const nav = navigation.value
+  const current = nav?.querySelector<HTMLElement>('[aria-current]')
+  if (!nav || !current) return
+  const bounds = nav.getBoundingClientRect()
+  const item = current.getBoundingClientRect()
+  if (item.left < bounds.left || item.right > bounds.right)
+    nav.scrollLeft += item.left - bounds.left - (bounds.width - item.width) / 2
+}
 const tab = ref<Tab>('floor')
 const role = computed(() => access.membership?.role)
 const owner = computed(() => role.value === 'OWNER')
@@ -65,6 +75,8 @@ watch(
     tab.value = 'floor'
   },
 )
+watch([view, role], revealCurrentPage, { flush: 'post' })
+onMounted(revealCurrentPage)
 watchEffect(() => {
   if (!role.value) return
   if (
@@ -128,12 +140,15 @@ function choice(event: Event) {
         </section>
         <nav
           v-if="owner || (access.branches.length && (canBook || customer))"
+          ref="navigation"
           aria-label="Workspace"
         >
           <template v-if="access.branches.length">
             <button
               v-if="!customer"
-              :aria-current="view === 'floor' ? 'page' : undefined"
+              :aria-current="
+                view === 'floor' || view === 'tables' ? 'page' : undefined
+              "
               @click="view = 'floor'"
             >
               <UIcon name="i-lucide-layout-grid" />{{
@@ -180,6 +195,7 @@ function choice(event: Event) {
           </template>
           <button
             v-if="owner"
+            class="admin-start"
             :aria-current="view === 'branches' ? 'page' : undefined"
             @click="view = 'branches'"
           >

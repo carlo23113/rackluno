@@ -23,16 +23,16 @@ const busy = ref(false),
   error = ref(''),
   notice = ref('')
 const packageName = ref('')
+const tableId = ref(''),
+  customerId = ref(''),
+  start = ref(''),
+  end = ref('')
 watch(
   () => tableId.value,
   () => {
     packageName.value = ''
   },
 )
-const tableId = ref(''),
-  customerId = ref(''),
-  start = ref(''),
-  end = ref('')
 const customerDialog = ref<InstanceType<typeof CustomerDialog>>()
 async function created(email: string) {
   notice.value = 'Customer account created.'

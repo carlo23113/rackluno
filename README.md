@@ -55,9 +55,9 @@ Read `DEMO_PASSWORD` in the local root `.env` privately. Seed only a disposable 
 
 ### Navigation and table search
 
-Select the branch name beside the map pin to switch branches. The navigation shows **Floor**, **POS**, **Calendar**, **Bookings**, **Stock & expenses**, **Reports**, **Branches**, **Users** and **Billing rules** according to your role. Customer accounts open **My bookings**. Use the header controls to refresh permissions, switch the light or dark theme, or sign out.
+On desktop, use the left sidebar. On smaller screens, swipe the navigation row sideways or use Tab to reach more pages. Select the branch name beside the map pin to switch branches. The navigation shows **Floor**, **POS**, **Calendar**, **Bookings**, **Stock & expenses**, **Reports**, **Branches**, **Users** and **Billing rules** according to your role. Customer accounts open **My bookings**. Use the header controls to refresh permissions, switch the light or dark theme, or sign out.
 
-On the floor, select a status to filter tables, or search by name or category. Status counts cover the entire branch. Search and status filters work together. If no tables match, choose **Clear filters**. Changing a filter leaves running sessions untouched.
+On the floor, select a status to filter tables, or search by name or category. Status counts cover the entire branch. Table cards show the status in text and color. Idle tables show their room, and occupied tables show active time and the current or final fee. Search and status filters work together. If no tables match, choose **Clear filters**. Changing a filter leaves running sessions untouched.
 
 ### Branches
 

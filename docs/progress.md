@@ -1,5 +1,14 @@
 # RackLuno progress
 
+## Workspace design · 2026-12-21
+
+On disposable PostgreSQL, `pnpm generate`, `pnpm migrate` and `pnpm seed` passed. Verification passed with `pnpm lint`, `pnpm typecheck`, `pnpm build`, `pnpm test` (30), `pnpm test:integration` (26), `PLAYWRIGHT_CHANNEL=chrome pnpm test:e2e` (12) and `git diff --check`. No checks skipped.
+
+Desktop navigation uses a fixed sidebar from 1100 pixels wide. Smaller screens use a horizontally scrollable row with the current page highlighted. The live floor groups search and status filters, shows rooms for idle tables and emphasizes fees for occupied tables. Phone actions use two columns. POS groups the sale destination and search controls above products. Shared styles cover panels, headings, dialogs, focus and reduced motion.
+
+Chrome review caught a Bookings initialization error. Moving the table selector declaration before its watcher restored navigation. The owner workspace opened all nine destinations without browser errors or page overflow in the follow-up review. Checked phone, tablet and desktop widths and inspected the dark report view.
+
+
 ## Business-wide billing settings · 2026-12-21
 
 Owners now use **Billing rules** in the main navigation at `/billing`. A single policy covers every current and future branch and table in their business. Table hourly rates supply the base rate. Active sessions and receipts use their saved pricing.
