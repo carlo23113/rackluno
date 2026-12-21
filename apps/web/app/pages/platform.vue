@@ -6,6 +6,7 @@ import {
   platformCommand,
   tenants,
   states,
+  billingAccess,
   type Tenant,
   type PlatformCommand,
 } from '@rackluno/shared'
@@ -91,7 +92,7 @@ const selected = ref('')
 const visible = computed(() =>
   rows.value.filter(
     (t) =>
-      (!filter.value || t.subscriptionStatus === filter.value) &&
+      (!filter.value || t.access.state === filter.value) &&
       [t.name, ...t.owners, t.plan]
         .join(' ')
         .toLowerCase()
@@ -102,7 +103,9 @@ const current = computed(
   () => visible.value.find((t) => t.id === selected.value) ?? visible.value[0],
 )
 const active = computed(() =>
-  rows.value.filter((t) => t.subscriptionStatus === 'ACTIVE'),
+  rows.value.filter(
+    (t) => t.access.state === 'ACTIVE' || t.access.state === 'GRACE',
+  ),
 )
 const monthly = computed(() =>
   Math.round(
@@ -198,6 +201,7 @@ const password = ref('')
 const reason = ref('')
 const planId = ref('')
 const chosen = computed(() => plans.value.find((p) => p.id === planId.value))
+const graceDays = ref(0)
 const cycle = ref<Tenant['cycle']>('MONTHLY')
 const due = ref('')
 const state = ref<Tenant['subscriptionStatus']>('ACTIVE')
@@ -212,6 +216,7 @@ function edit(
   state.value =
     t && t.subscriptionStatus !== 'UNASSIGNED' ? t.subscriptionStatus : 'ACTIVE'
   planId.value = t?.planId ?? ''
+  graceDays.value = t?.graceDays ?? 0
   cycle.value = t?.cycle ?? 'MONTHLY'
   due.value = t?.nextBill ?? today()
   name.value =
@@ -238,6 +243,7 @@ async function save() {
               planVersion: chosen.value?.version,
               cycle: cycle.value,
               subscriptionStatus: state.value,
+              graceDays: graceDays.value,
               nextBill: due.value,
             }
           : invoice.value
@@ -351,10 +357,8 @@ async function save() {
               </div>
               <strong>{{ active.length }}</strong>
               <small
-                >{{
-                  rows.filter((t) => t.subscriptionStatus === 'TRIAL').length
-                }}
-                on trial</small
+                >{{ rows.filter((t) => t.access.state === 'TRIAL').length }} on
+                trial</small
               >
             </article>
             <article class="surface">
@@ -394,7 +398,7 @@ async function save() {
                 <select v-model="filter">
                   <option value="">All statuses</option>
                   <option
-                    v-for="s in ['UNASSIGNED', ...states.options]"
+                    v-for="s in billingAccess.shape.state.options"
                     :value="s"
                     :key="s"
                   >
@@ -437,13 +441,16 @@ async function save() {
                       <h2 ref="tenantTitle" tabindex="-1">
                         {{ current.name }}
                       </h2>
-                      <span
-                        class="badge"
-                        :data-state="current.subscriptionStatus"
-                        >{{ current.subscriptionStatus }}</span
-                      >
+                      <span class="badge" :data-state="current.access.state">{{
+                        current.access.state
+                      }}</span>
                     </div>
                     <p>{{ current.owners.join(', ') }}</p>
+                    <p>
+                      {{ current.graceDays }} grace
+                      {{ current.graceDays === 1 ? 'day' : 'days' }} · Workspace
+                      {{ current.access.allowed ? 'available' : 'restricted' }}
+                    </p>
                   </div>
                 </div>
                 <div class="usage">
@@ -526,7 +533,8 @@ async function save() {
                   <div class="spread">
                     <strong
                       >{{ php(bill.amount) }} · {{ bill.plan }} ·
-                      {{ bill.cycle }}</strong
+                      {{ bill.cycle }}
+                      {{ bill.requestedPlanId ? '· Activation' : '' }}</strong
                     >
                     <span class="badge" :data-state="billState(bill)">{{
                       billState(bill)
@@ -675,7 +683,19 @@ async function save() {
                   >{{ state === 'TRIAL' ? 'Trial ends' : 'Billing date'
                   }}<input type="date" required v-model="due"
                 /></label>
-                <p>Changes apply to future invoices only.</p>
+                <label
+                  >Payment grace period (days)<input
+                    type="number"
+                    min="0"
+                    max="90"
+                    required
+                    v-model.number="graceDays"
+                /></label>
+                <p>
+                  Grace applies after the billing date, excluding trials.
+                  Pausing or cancelling restricts access immediately. Saving
+                  voids pending activation requests.
+                </p>
               </template>
               <template v-else>
                 <strong
@@ -685,6 +705,9 @@ async function save() {
                 <p v-if="action === 'PAY'">
                   Confirm full payment received outside RackLuno. This marks the
                   invoice paid without charging the customer.
+                  <strong v-if="invoice?.requestedPlanId"
+                    >This activates {{ invoice.plan }} for this tenant.</strong
+                  >
                 </p>
                 <p v-else-if="action === 'VOID'">
                   Voiding this invoice is permanent.

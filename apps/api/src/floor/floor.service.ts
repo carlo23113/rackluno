@@ -1,3 +1,4 @@
+import { billingAllowed, subscriptionRequired } from '../subscriptions/access'
 import { requireCapacity, rights } from '../platform/entitlements'
 import {
   Inject,
@@ -40,7 +41,7 @@ export class FloorService {
   async read(actor: string, scope: Scope) {
     return this.db.$transaction(
       async (tx) => {
-        const permissions = await authorize(tx, actor, scope)
+        const permissions = await authorize(tx, actor, scope, 'snapshot')
         const manage = permissions.includes('TABLES')
         const business = await tx.business.findUniqueOrThrow({
           where: { id: scope.businessId },
@@ -124,7 +125,7 @@ export class FloorService {
   async history(actor: string, scope: Scope, tableId: string, page: number) {
     return this.db.$transaction(
       async (tx) => {
-        const permissions = await authorize(tx, actor, scope)
+        const permissions = await authorize(tx, actor, scope, 'snapshot')
         if (!permissions.includes('TABLES')) throw new ForbiddenException()
         if (
           !(await tx.floorTable.findFirst({ where: { ...scope, id: tableId } }))
@@ -208,6 +209,11 @@ export class FloorService {
           await requireCapacity(tx, scope.businessId, 'table')
         else
           await tx.$queryRaw`SELECT id FROM "Business" WHERE id=${scope.businessId} FOR SHARE`
+        if (
+          !['stop', 'externalSettlement'].includes(cmd.action) &&
+          !(await billingAllowed(tx, actorId, scope.businessId))
+        )
+          subscriptionRequired()
         const { features } = await rights(tx, scope.businessId)
         if (sessionAction && !features.includes('TIMERS'))
           throw new ForbiddenException()

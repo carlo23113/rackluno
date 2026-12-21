@@ -1,5 +1,15 @@
 # RackLuno progress
 
+## Subscription enforcement and renewal · 2026-12-22
+
+Migration `202612220015_subscription_access` adds tenant payment grace and invoice activation requests. Review legacy tenants before upgrading. Every workspace needs a catalog plan and a valid trial or active period. Existing demo businesses keep their current terms. Newly seeded businesses start a 30-day Enterprise trial. Access uses inclusive Manila dates, zero to 90 optional grace days for active subscriptions, and the earliest unpaid renewal date. The effective status is computed on access. No expiry task or token replacement is required.
+
+Owners can view invoices and request activation or renewal at `/subscription`. Only platform administrators confirm external payments. Admin subscription edits void pending activations. Restricted operators can stop and settle existing play and close their shifts in assigned branches. Workspace requests, live room entry and event delivery check access. Membership checks for read-only floor and POS transactions use their repeatable-read snapshot to avoid PostgreSQL serialization errors during concurrent assignment changes. Writes retain membership locks.
+
+Verified with isolated PostgreSQL on port 55438. `pnpm generate`, `pnpm migrate`, `pnpm seed`, `pnpm lint`, `pnpm typecheck`, `pnpm test` (40), `pnpm build` `pnpm test:integration` (29), `PLAYWRIGHT_CHANNEL=chrome pnpm test:e2e` (13) and `git diff --check` passed. The browser journey covered a blocked owner, platform activation and payment, restoration without signing in again and the next renewal request. Integration coverage includes cross-tenant denials, employee and customer restrictions, duplicate requests, paid activation, suspended checkout and reconciliation, and restoring an expired plan. A separate Socket.IO check confirmed disconnect on pause, rejected re-entry and restored access with the same token. Inspected the restricted preview in Chrome at desktop and phone sizes in light and dark themes.
+
+The isolated preview on port 3290 received the migration without reseeding. The original database on port 5434 was offline and remains unchanged. Payment processing, automatic collection and email reminders remain future work.
+
 ## Platform portal redesign · 2026-12-22
 
 The platform uses the client workspace header and navigation styles. Tenants, Plans and Invoices share the fixed left sidebar at 1100px and above, and the horizontal navigation row below that width. The dashboard and plan cards respond to the space left beside the sidebar. Chrome checks confirmed the change at 1100px and 1099px, with no horizontal overflow at 390, 840, 1024, 1099, 1100 and 1360px. The platform browser test checks the navigation direction and current page on desktop and mobile.

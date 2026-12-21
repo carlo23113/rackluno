@@ -57,6 +57,29 @@ const target = {
   reason,
 }
 export const states = z.enum(['TRIAL', 'ACTIVE', 'PAUSED', 'CANCELLED'])
+export const billingAccess = z.object({
+  state: z.enum([
+    'UNASSIGNED',
+    'ACTIVE',
+    'TRIAL',
+    'PAUSED',
+    'CANCELLED',
+    'GRACE',
+    'EXPIRED',
+    'OVERDUE',
+  ]),
+  allowed: z.boolean(),
+  through: z.iso.date().nullable(),
+})
+export type BillingAccess = z.infer<typeof billingAccess>
+export const renewalRequest = z.strictObject({
+  planId: z.uuid(),
+  planVersion: z.int().nonnegative(),
+  cycle,
+  subscriptionVersion: z.int().nonnegative(),
+})
+export type RenewalRequest = z.infer<typeof renewalRequest>
+const graceDays = z.int().min(0).max(90)
 export const platformCommand = z.discriminatedUnion('action', [
   z.strictObject({
     action: z.literal('CREATE'),
@@ -72,6 +95,7 @@ export const platformCommand = z.discriminatedUnion('action', [
     planVersion: z.int().nonnegative(),
     cycle,
     subscriptionStatus: states,
+    graceDays: graceDays.optional(),
     nextBill: z.iso.date(),
   }),
   z.strictObject({ ...target, action: z.literal('ISSUE') }),
@@ -87,6 +111,8 @@ export const tenants = z.array(
     id: z.uuid(),
     name: z.string(),
     owners: z.array(z.string()),
+    access: billingAccess,
+    graceDays,
     branches: z.int(),
     members: z.int(),
     subscriptionVersion: z.int(),
@@ -100,6 +126,7 @@ export const tenants = z.array(
     invoices: z.array(
       z.object({
         id: z.uuid(),
+        requestedPlanId: z.uuid().nullable(),
         plan: label,
         cycle,
         amount: price,
@@ -120,3 +147,17 @@ export const tenants = z.array(
   }),
 )
 export type Tenant = z.infer<typeof tenants>[number]
+
+export const ownerBilling = z.object({
+  subscriptionStatus: tenants.element.shape.subscriptionStatus,
+  planId: z.uuid().nullable(),
+  plan: label.nullable(),
+  cycle,
+  nextBill: z.iso.date().nullable(),
+  graceDays,
+  access: billingAccess,
+  subscriptionVersion: z.int(),
+  subscriptions: catalogPlan.array(),
+  invoices: tenants.element.shape.invoices,
+})
+export type OwnerBilling = z.infer<typeof ownerBilling>

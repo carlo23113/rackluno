@@ -68,16 +68,26 @@ The platform uses the same left sidebar as the client workspace. Below 1100px, T
 
 #### Tenant billing workflow
 
-1. Search existing tenants or select **Create tenant**. Provide a business name, unused owner email, password of 16–256 characters and reason. Share credentials securely. The new business owner creates their first branch after signing in.
-2. Select **Tenants → Edit subscription** and choose a plan, monthly or yearly billing, status and billing date or trial end. Active, trial, paused and cancelled states track billing only. The assigned plan controls features. Monthly recurring revenue includes one twelfth of each active discounted yearly price. Outstanding is the total of open invoices, including overdue amounts.
+1. Search existing tenants or select **Create tenant**. Provide a business name, unused owner email, password of 16–256 characters and reason. Share credentials securely. The owner can create a first branch once the business has access.
+2. Select **Tenants → Edit subscription** and choose a plan, monthly or yearly billing, status and billing date or trial end. Set payment grace to 0–90 days. The status badge shows effective access, including expired, overdue and grace states. The assigned plan controls features. Monthly recurring revenue includes one twelfth of each active discounted yearly price. Outstanding is the total of open invoices, including overdue amounts.
 3. Select **Issue invoice** for a paid active plan. The invoice retains the agreed amount and plan even after edits. Each business can have only one non-void invoice per due date. Void an incorrect open invoice before replacing it.
-4. After confirming full payment externally, select **Record payment**. Paying the active plan’s current invoice advances the date by one billing cycle. Monthly renewals preserve month ends and clip to shorter months. February 29 renews on February 28 the following year. Payments on a different cycle or due date leave the current billing date unchanged. Dates follow Asia/Manila. Billing edits require a reason. Keep payment details and passwords out of reasons.
+4. After confirming full payment externally, select **Record payment**. Paying the active plan’s current invoice advances the date by one billing cycle from the later of the due date and the payment date. Monthly renewals preserve month ends and clip to shorter months. February 29 renews on February 28 the following year. Payments on a different cycle or due date leave the current billing date unchanged. Dates follow Asia/Manila. Billing edits require a reason. Keep payment details and passwords out of reasons.
 
-Invoice issuance and payment confirmation are manual. There is no gateway charge, email delivery, automatic trial conversion, tax calculation or automatic access suspension. The portal lists the ten most recent audit entries per business.
+Invoice issuance and payment confirmation are manual. There is no gateway charge, email delivery, automatic trial conversion or tax calculation. The portal lists the ten most recent audit entries per business.
+
+### Subscription access and renewal
+
+Run `pnpm generate` and `pnpm migrate` and restart the API and web app together. Migration `202612220015_subscription_access` preserves existing records. **Review tenants without a catalog plan before rollout.** Assign a plan and a valid date in **Platform → Tenants → Edit subscription**. Only newly seeded demo businesses get an Enterprise trial ending 30 days after creation.
+
+- Sign-in and business switching remain available. The server checks the selected membership and subscription on workspace requests and live room access. A missing plan, pause or cancellation restricts access immediately. Platform administration stays available without a tenant plan.
+- Trial and active dates include the full day in Manila. Trials have no grace. For active plans the earliest unpaid renewal or next billing date controls access. Grace defaults to zero extra days. The API evaluates dates on demand, so expiration needs no scheduled job.
+- Owners can open **Subscription** at [the subscription page](http://localhost:3000/subscription) to view invoices and request a renewal for their current plan and cycle. Unassigned and trial owners can choose a plan and cycle. Requesting an invoice grants no access. Arrange payment externally. The platform owner records it in **Invoices**. Resolve all overdue invoices. Access refreshes on focus, on reconnect and every 20 seconds, or select **Refresh access**.
+- Contact the platform administrator for free plans, changes, paused or cancelled accounts. Editing a subscription voids pending activation requests. If the requested plan has changed since the request, void the old activation invoice and request another.
+- Restricted employees and customers cannot use the workspace or see owner invoices. Operators can finish existing play in assigned branches, settle charges and reconcile their own shifts. A drawer can be opened for outstanding play. Register administrators can void existing items with a reason. Expiry never stops a timer or closes a shift automatically.
 
 ### Subscription plans
 
-Migration `202612210014_plans` installs these editable defaults once. Existing custom subscriptions keep their monthly terms. Legacy and unassigned tenants retain unrestricted plan access until a catalog plan is selected. Employee access still depends on roles and assigned branches.
+Migration `202612210014_plans` installs these editable defaults once. Existing custom subscriptions keep their monthly terms. Access requires a catalog plan. Employee access still depends on roles and assigned branches.
 
 | Plan | Monthly | Yearly list | Active tables | Branches | Included features |
 | --- | ---: | ---: | ---: | ---: | --- |

@@ -11,7 +11,12 @@ import {
   UseGuards,
 } from '@nestjs/common'
 import { posCommand } from '@rackluno/shared'
-import { Actor, AuthModule, SessionGuard } from '../auth/auth.module'
+import {
+  Actor,
+  AuthModule,
+  SessionGuard,
+  ChecksSubscriptionInTransaction,
+} from '../auth/auth.module'
 import { FloorModule } from '../floor/floor.module'
 import { parse } from '../validation'
 import { PosService } from './pos.service'
@@ -37,6 +42,7 @@ class PosController {
   ) {
     return this.pos.receipt(actor, { businessId, branchId }, id)
   }
+  @ChecksSubscriptionInTransaction(true)
   @Post()
   @HttpCode(200)
   execute(

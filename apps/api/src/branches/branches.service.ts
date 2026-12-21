@@ -1,3 +1,5 @@
+import { openInvoices } from '../subscriptions/access'
+import { evaluateAccess } from '../subscriptions/policy'
 import { limits, requireCapacity } from '../platform/entitlements'
 import {
   ConflictException,
@@ -34,7 +36,11 @@ export class BranchService {
         platformOwner: true,
         email: true,
         memberships: {
-          include: { business: { include: { catalogPlan: true } } },
+          include: {
+            business: {
+              include: { catalogPlan: true, invoices: openInvoices },
+            },
+          },
         },
       },
     })
@@ -46,6 +52,7 @@ export class BranchService {
         permissions: effectivePermissions(m),
         name: m.business.name,
         entitlements: limits(m.business.catalogPlan),
+        access: evaluateAccess(m.business, new Date()),
       })),
     })
   }

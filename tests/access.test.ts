@@ -1,4 +1,8 @@
-import { nextMonthlyDate, nextYearlyDate } from '../apps/api/src/platform/renewal'
+import { evaluateAccess } from '../apps/api/src/subscriptions/policy'
+import {
+  nextMonthlyDate,
+  nextYearlyDate,
+} from '../apps/api/src/platform/renewal'
 import { expect, it } from 'vitest'
 import { branchScope } from '../apps/api/src/branches/access'
 import { assignment, yearlyTotal, savePlan } from '@rackluno/shared'
@@ -56,4 +60,54 @@ it('prices yearly terms with one centavo rounding and clips leap days', () => {
     { monthlyPrice: 1.5 },
   ])
     expect(savePlan.safeParse({ ...input, ...change }).success).toBe(false)
+})
+
+const terms = {
+  subscriptionStatus: 'ACTIVE',
+  planId: 'plan',
+  nextBill: '2026-12-31',
+  graceDays: 2,
+  invoices: [],
+}
+const after = new Date('2026-12-31T16:00:00Z')
+it.each(['PAUSED', 'CANCELLED', 'UNASSIGNED'])(
+  'denies %s even during grace',
+  (subscriptionStatus) => {
+    expect(
+      evaluateAccess({ ...terms, subscriptionStatus }, after).allowed,
+    ).toBe(false)
+  },
+)
+it('ends trials at Manila midnight and requires an assigned plan', () => {
+  const trial = { ...terms, subscriptionStatus: 'TRIAL' }
+  expect(evaluateAccess(trial, new Date(after.getTime() - 1)).allowed).toBe(
+    true,
+  )
+  expect(evaluateAccess(trial, after).state).toBe('EXPIRED')
+  expect(evaluateAccess({ ...terms, planId: null }, after).state).toBe(
+    'UNASSIGNED',
+  )
+})
+it('uses the earliest unpaid renewal and includes the entire final grace day', () => {
+  expect(evaluateAccess(terms, after)).toEqual({
+    allowed: true,
+    state: 'GRACE',
+    through: '2027-01-02',
+  })
+  expect(evaluateAccess(terms, new Date('2027-01-02T15:59:59Z')).allowed).toBe(
+    true,
+  )
+  expect(evaluateAccess(terms, new Date('2027-01-02T16:00:00Z')).state).toBe(
+    'EXPIRED',
+  )
+  const invoice = { due: '2026-12-20', status: 'OPEN', requestedPlanId: null }
+  expect(evaluateAccess({ ...terms, invoices: [invoice] }, after).state).toBe(
+    'OVERDUE',
+  )
+  expect(
+    evaluateAccess(
+      { ...terms, invoices: [{ ...invoice, status: 'PAID' }] },
+      after,
+    ).state,
+  ).toBe('GRACE')
 })

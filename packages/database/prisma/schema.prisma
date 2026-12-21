@@ -26,30 +26,34 @@ model User {
 }
 
 model Plan {
-  id           String          @id @default(uuid())
-  name         String          @unique
-  version      Int             @default(0)
-  monthlyPrice Int
-  yearlyPrice  Int
-  discount     Int
-  tableLimit   Int?
-  branchLimit  Int?
-  features     String[]
-  businesses   Business[]
-  actions      PlatformAudit[]
+  renewalRequests SubscriptionInvoice[]
+  id              String                @id @default(uuid())
+  name            String                @unique
+  version         Int                   @default(0)
+  monthlyPrice    Int
+  yearlyPrice     Int
+  discount        Int
+  tableLimit      Int?
+  branchLimit     Int?
+  features        String[]
+  businesses      Business[]
+  actions         PlatformAudit[]
 }
 
 model SubscriptionInvoice {
-  cycle      String    @default("MONTHLY")
-  id         String    @id @default(uuid())
-  businessId String
-  business   Business  @relation(fields: [businessId], references: [id], onDelete: Restrict)
-  plan       String
-  amount     Int
-  due        String
-  issuedAt   DateTime  @default(now()) @db.Timestamptz(3)
-  status     String    @default("OPEN")
-  paidAt     DateTime? @db.Timestamptz(3)
+  requestedPlanId      String?
+  requestedPlanVersion Int?
+  requestedPlan        Plan?     @relation(fields: [requestedPlanId], references: [id], onDelete: Restrict)
+  cycle                String    @default("MONTHLY")
+  id                   String    @id @default(uuid())
+  businessId           String
+  business             Business  @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  plan                 String
+  amount               Int
+  due                  String
+  issuedAt             DateTime  @default(now()) @db.Timestamptz(3)
+  status               String    @default("OPEN")
+  paidAt               DateTime? @db.Timestamptz(3)
 }
 
 model PlatformAudit {
@@ -68,6 +72,7 @@ model PlatformAudit {
 }
 
 model Business {
+  graceDays           Int                   @default(0)
   planId              String?
   catalogPlan         Plan?                 @relation(fields: [planId], references: [id], onDelete: Restrict)
   cycle               String                @default("MONTHLY")

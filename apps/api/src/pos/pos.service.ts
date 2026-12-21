@@ -1,3 +1,4 @@
+import { billingAllowed, subscriptionRequired } from '../subscriptions/access'
 import { requireFeature, rights } from '../platform/entitlements'
 import {
   BadRequestException,
@@ -30,7 +31,7 @@ export class PosService {
   read(actor: string, scope: Scope) {
     return this.db.$transaction(
       async (tx) => {
-        const permissions = await authorize(tx, actor, scope)
+        const permissions = await authorize(tx, actor, scope, 'snapshot')
         await requireFeature(tx, scope.businessId, 'POS')
         return readRegister(tx, scope, actor, permissions)
       },
@@ -40,7 +41,7 @@ export class PosService {
   receipt(actor: string, scope: Scope, id: string) {
     return this.db.$transaction(
       async (tx) => {
-        const permissions = await authorize(tx, actor, scope)
+        const permissions = await authorize(tx, actor, scope, 'snapshot')
         await requireFeature(tx, scope.businessId, 'POS')
         if (!permissions.includes('OPERATIONS')) throw new ForbiddenException()
         return readReceipt(
@@ -69,6 +70,19 @@ export class PosService {
         await tx.$queryRaw`SELECT id FROM "Branch" WHERE id=${scope.branchId} AND "businessId"=${scope.businessId} FOR UPDATE`
         await tx.$queryRaw`SELECT id FROM "Business" WHERE id=${scope.businessId} FOR SHARE`
         await requireFeature(tx, scope.businessId, 'POS')
+        if (
+          !['checkout', 'close', 'void'].includes(cmd.action) &&
+          !(await billingAllowed(tx, actorId, scope.businessId))
+        ) {
+          // A cashier may need a drawer to settle a stopped table after expiry.
+          if (
+            cmd.action !== 'open' ||
+            !(await tx.playSession.findFirst({
+              where: { ...scope, settledAt: null },
+            }))
+          )
+            subscriptionRequired()
+        }
         const applied =
           'checkoutKey' in cmd
             ? await this.checkout(tx, scope, actorId, cmd)

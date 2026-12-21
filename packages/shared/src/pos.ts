@@ -110,3 +110,23 @@ export type PosCommand = z.infer<typeof posCommand>
 export type Register = z.infer<typeof register>
 export type Receipt = z.infer<typeof receipt>
 export type Tender = z.infer<typeof tender>
+
+export const closeout = z.array(
+  z.object({
+    branchId: id,
+    name: z.string(),
+    shift: register.shape.shift,
+    sessions: z.array(
+      z.object({
+        sessionId: id,
+        tableId: id,
+        version: z.int(),
+        name: z.string(),
+        stopped: z.boolean(),
+        fee: cents,
+        items: orderLine.array(),
+      }),
+    ),
+  }),
+)
+export type Closeout = z.infer<typeof closeout>

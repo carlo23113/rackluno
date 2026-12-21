@@ -45,7 +45,7 @@ export function effectivePermissions(member: {
   return permissions.parse(member.permissions)
 }
 export const branch = z.object({ id, name: z.string(), businessId: id })
-import { entitlements } from './platform'
+import { billingAccess, entitlements } from './platform'
 export * from './platform'
 export const profile = z.object({
   platformOwner: z.boolean(),
@@ -57,6 +57,7 @@ export const profile = z.object({
       role,
       permissions,
       entitlements,
+      access: billingAccess,
     }),
   ),
 })

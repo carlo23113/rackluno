@@ -298,10 +298,12 @@
 .platform [data-state='TRIAL'] {
   --tone: var(--blue);
 }
+.platform [data-state='GRACE'],
 .platform [data-state='OPEN'],
 .platform [data-state='PAUSED'] {
   --tone: var(--amber);
 }
+.platform [data-state='EXPIRED'],
 .platform [data-state='OVERDUE'],
 .platform [data-state='CANCELLED'] {
   --tone: var(--red);

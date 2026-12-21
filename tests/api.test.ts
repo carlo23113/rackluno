@@ -1,5 +1,12 @@
 import { createHash, randomBytes } from 'node:crypto'
-import { session, tenants, catalogPlan, floorSnapshot } from '@rackluno/shared'
+import {
+  ownerBilling,
+  closeout,
+  session,
+  tenants,
+  catalogPlan,
+  floorSnapshot,
+} from '@rackluno/shared'
 import 'dotenv/config'
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import { PrismaClient } from '@rackluno/database'
@@ -468,4 +475,186 @@ it('allows a single rotation and revokes session on logout', async () => {
   expect((await send('/auth/logout', '', {}, cookie)).status).toBe(204)
   expect((await rotate(cookie)).status).toBe(401)
   expect((await send('/me', owner.token)).status).toBe(401)
+})
+
+it('requires confirmed payment and preserves only closeout after suspension', async () => {
+  async function tokenFor(email: string) {
+    const cookie = randomBytes(48).toString('hex')
+    await db.authSession.create({
+      data: {
+        user: { connect: { email } },
+        digest: createHash('sha256').update(cookie).digest('hex'),
+        expiresAt: new Date(Date.now() + 60000),
+      },
+    })
+    return session.parse(
+      await (await send('/auth/refresh', '', {}, 'refresh=' + cookie)).json(),
+    ).accessToken
+  }
+  const admin = await tokenFor('platform@rackluno.test')
+  const name = crypto.randomUUID()
+  const email = name + '@rackluno.test'
+  const save = (cmd: object) => send('/platform', admin, { ...cmd, reason })
+  expect(
+    (
+      await save({
+        action: 'CREATE',
+        name,
+        email,
+        password: crypto.randomUUID(),
+      })
+    ).status,
+  ).toBe(204)
+  const actor = await tokenFor(email)
+  const businessId = (await db.business.findFirstOrThrow({ where: { name } }))
+    .id
+  const billing = '/subscriptions/' + businessId
+  const branches = '/businesses/' + businessId + '/branches'
+  const read = async () =>
+    ownerBilling.parse(await (await send(billing, actor)).json())
+  expect((await send(branches, actor)).status).toBe(402)
+  expect((await send(billing, other.token)).status).toBe(403)
+  expect((await send(billing + '/closeout', other.token)).status).toBe(403)
+  const initial = await read()
+  const plan = initial.subscriptions.find((p) => p.name === 'Enterprise')!
+  const request = {
+    planId: plan.id,
+    planVersion: plan.version,
+    cycle: 'MONTHLY',
+    subscriptionVersion: initial.subscriptionVersion,
+  }
+  expect((await send(billing + '/renew', other.token, request)).status).toBe(
+    403,
+  )
+  expect((await send(billing + '/renew', actor, request)).status).toBe(204)
+  expect((await send(billing + '/renew', actor, request)).status).toBe(409)
+  expect((await send(branches, actor)).status).toBe(402)
+  const pending = await read()
+  const payment = {
+    action: 'PAY',
+    businessId,
+    invoiceId: pending.invoices[0]!.id,
+    subscriptionVersion: pending.subscriptionVersion,
+  }
+  expect((await send('/platform', actor, { ...payment, reason })).status).toBe(
+    403,
+  )
+  expect((await save(payment)).status).toBe(204)
+  const branchId = branch.parse(
+    await (await send(branches, actor, { name, reason })).json(),
+  ).id
+  const root = branches + '/' + branchId
+  const pos = (cmd: object) => send(root + '/pos', actor, cmd)
+  const floor = (cmd: object) =>
+    send(root + '/floor', actor, { ...cmd, reason })
+  expect((await pos({ action: 'open', opening: 0 })).status).toBe(200)
+  expect(
+    (
+      await floor({
+        action: 'add',
+        name: 'Test',
+        category: 'VIP',
+        hourly: 10000,
+      })
+    ).status,
+  ).toBe(204)
+  const t = floorSnapshot.parse(
+    await (await send(root + '/floor', actor)).json(),
+  ).tables[0]!
+  const start = { action: 'start', tableId: t.id, version: t.version }
+  expect((await floor(start)).status).toBe(204)
+  const active = await read()
+  expect(
+    (
+      await save({
+        ...request,
+        action: 'SUBSCRIBE',
+        businessId,
+        subscriptionStatus: 'PAUSED',
+        nextBill: active.nextBill,
+        subscriptionVersion: active.subscriptionVersion,
+      })
+    ).status,
+  ).toBe(204)
+  expect((await send(root + '/floor', actor)).status).toBe(402)
+  expect((await floor(start)).status).toBe(402)
+  expect((await pos({ action: 'menu', name: 'Test', price: 100 })).status).toBe(
+    402,
+  )
+  const work = async () =>
+    closeout.parse(await (await send(billing + '/closeout', actor)).json())
+  const row = (await work())[0]!
+  const shiftId = row.shift!.id
+  const play = row.sessions[0]!
+  const target = { tableId: t.id, sessionId: play.sessionId }
+  expect(
+    (await floor({ ...target, action: 'stop', version: play.version })).status,
+  ).toBe(204)
+  const stopped = (await work())[0]!.sessions[0]!
+  const amount = stopped.fee
+  expect(
+    (
+      await pos({
+        ...target,
+        version: stopped.version,
+        shiftId,
+        action: 'checkout',
+        checkoutKey: crypto.randomUUID(),
+        payments: amount ? [{ method: 'CASH', amount }] : [],
+      })
+    ).status,
+  ).toBe(200)
+  expect(
+    (await pos({ action: 'close', shiftId, counted: amount })).status,
+  ).toBe(200)
+  expect((await pos({ action: 'open', opening: 0 })).status).toBe(402)
+  expect(await work()).toEqual([])
+  for (const role of ['CUSTOMER', 'CASHIER'] as const) {
+    const email = crypto.randomUUID() + '@rackluno.test'
+    await db.membership.create({
+      data: {
+        business: { connect: { id: businessId } },
+        role,
+        user: { create: { email, passwordHash: 'disabled' } },
+      },
+    })
+    const restricted = await tokenFor(email)
+    expect((await send(billing, restricted)).status).toBe(403)
+    const close = await send(billing + '/closeout', restricted)
+    if (role === 'CUSTOMER') expect(close.status).toBe(403)
+    else expect(await close.json()).toEqual([])
+    for (const path of [branches, root + '/pos'])
+      expect((await send(path, restricted)).status).toBe(402)
+  }
+  const expired = {
+    ...request,
+    action: 'SUBSCRIBE',
+    businessId,
+    subscriptionStatus: 'ACTIVE',
+    nextBill: '2020-01-01',
+    subscriptionVersion: (await read()).subscriptionVersion,
+  }
+  expect((await save(expired)).status).toBe(204)
+  const due = await read()
+  expect(due.access.state).toBe('EXPIRED')
+  expect(
+    (
+      await send(billing + '/renew', actor, {
+        ...request,
+        subscriptionVersion: due.subscriptionVersion,
+      })
+    ).status,
+  ).toBe(204)
+  const overdue = await read()
+  expect(overdue.access.state).toBe('OVERDUE')
+  expect(
+    (
+      await save({
+        ...payment,
+        invoiceId: overdue.invoices[0]!.id,
+        subscriptionVersion: overdue.subscriptionVersion,
+      })
+    ).status,
+  ).toBe(204)
+  expect((await send(root + '/floor', actor)).status).toBe(200)
 })

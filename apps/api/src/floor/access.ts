@@ -11,8 +11,12 @@ export async function authorize(
   db: Prisma.TransactionClient,
   userId: string,
   { businessId, branchId }: Scope,
+  mode: 'snapshot' | 'lock' = 'lock',
 ) {
-  await db.$queryRaw`SELECT "userId" FROM "Membership" WHERE "businessId"=${businessId} AND "userId"=${userId} FOR SHARE`
+  // Repeatable-read queries already see one consistent membership snapshot.
+  // Locking a concurrently changed row there can raise PostgreSQL 40001.
+  if (mode === 'lock')
+    await db.$queryRaw`SELECT "userId" FROM "Membership" WHERE "businessId"=${businessId} AND "userId"=${userId} FOR SHARE`
   const member = await db.membership.findUnique({
     where: { businessId_userId: { businessId, userId } },
   })

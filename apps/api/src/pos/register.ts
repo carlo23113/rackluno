@@ -60,7 +60,7 @@ export async function readReceipt(
   })
 }
 
-async function currentShift(tx: Tx, scope: Scope, userId: string) {
+export async function currentShift(tx: Tx, scope: Scope, userId: string) {
   const shift = await tx.shift.findFirst({
     where: { ...scope, userId },
     orderBy: { openedAt: 'desc' },

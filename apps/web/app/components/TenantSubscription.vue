@@ -1,0 +1,210 @@
+<script setup lang="ts">
+import {
+  ownerBilling,
+  yearlyTotal,
+  featureNames,
+  type Profile,
+  type OwnerBilling,
+} from '@rackluno/shared'
+import { useAccess, ApiError } from '../stores/access'
+const props = defineProps<{ member: Profile['memberships'][number] }>()
+const access = useAccess()
+const owner = computed(() => props.member.role === 'OWNER')
+const path = '/subscriptions/' + props.member.businessId
+const data = ref<OwnerBilling>()
+const busy = ref(false)
+const error = ref('')
+const planId = ref('')
+const cycle = ref<OwnerBilling['cycle']>('MONTHLY')
+const plan = computed(() =>
+  data.value?.subscriptions.find((p) => p.id === planId.value),
+)
+const amount = computed(
+  () =>
+    plan.value &&
+    (cycle.value === 'YEARLY'
+      ? yearlyTotal(plan.value)
+      : plan.value.monthlyPrice),
+)
+const renewal = computed(
+  () => data.value?.subscriptionStatus === 'ACTIVE' && !!data.value.planId,
+)
+const pending = computed(() =>
+  data.value?.invoices.some((i) => i.status === 'OPEN'),
+)
+const suspended = computed(() =>
+  ['PAUSED', 'CANCELLED'].includes(props.member.access.state),
+)
+async function load(request = false) {
+  if (busy.value) return
+  busy.value = true
+  error.value = ''
+  try {
+    if (request && plan.value && data.value) {
+      await access.floorRequest(path + '/renew', {
+        planId: plan.value.id,
+        planVersion: plan.value.version,
+        cycle: cycle.value,
+        subscriptionVersion: data.value.subscriptionVersion,
+      })
+    }
+    await access.checkAccess()
+    if (owner.value) {
+      const row = ownerBilling.parse(await access.floorRequest(path))
+      data.value = row
+      planId.value = row.planId ?? row.subscriptions[0]?.id ?? ''
+      cycle.value = row.cycle
+    }
+  } catch (e) {
+    error.value =
+      e instanceof ApiError && e.status === 409
+        ? 'Check for an existing invoice or a plan change. Refresh before trying again.'
+        : 'Could not update billing. Check your connection and refresh.'
+  } finally {
+    busy.value = false
+  }
+}
+onMounted(() => {
+  if (owner.value) void load()
+})
+</script>
+<template>
+  <div class="subscription-page">
+    <section class="summary">
+      <div class="spread">
+        <h2>
+          {{ member.access.allowed ? 'Subscription' : 'Subscription required' }}
+        </h2>
+        <button :disabled="busy" @click="load()">
+          <UIcon name="i-lucide-refresh-cw" />Refresh access
+        </button>
+      </div>
+      <strong>{{ member.access.state }} · {{ member.name }}</strong>
+      <p v-if="member.access.through">
+        {{ member.access.allowed ? 'Access through' : 'Access ended after' }}
+        {{ member.access.through }} (Manila time)
+      </p>
+      <p v-if="!owner && !member.access.allowed">
+        Contact your business owner to restore workspace access.
+      </p>
+      <p v-else-if="suspended">
+        Contact the platform administrator to reactivate this business.
+      </p>
+      <p v-if="busy" role="status">Updating subscription…</p>
+      <p v-if="error" role="alert">{{ error }}</p>
+    </section>
+    <LazySubscriptionCloseout
+      v-if="!member.access.allowed && member.permissions.includes('OPERATIONS')"
+      :business-id="member.businessId"
+    />
+    <template v-if="owner && data">
+      <section>
+        <h3>{{ data.plan ?? 'No plan assigned' }}</h3>
+        <p v-if="data.plan">
+          {{ data.cycle }} ·
+          {{
+            data.subscriptionStatus === 'TRIAL' ? 'Trial ends' : 'Billing date'
+          }}
+          {{ data.nextBill }} · {{ data.graceDays }} payment grace
+          {{ data.graceDays === 1 ? 'day' : 'days' }}
+        </p>
+        <p v-if="pending">
+          An invoice is open. Arrange payment with the platform administrator.
+          Access updates automatically after payment is confirmed.
+        </p>
+        <form v-else-if="!suspended && plan" @submit.prevent="load(true)">
+          <div class="choices">
+            <label
+              >Subscription plan<select v-model="planId" :disabled="renewal">
+                <option
+                  v-for="p in data.subscriptions"
+                  :key="p.id"
+                  :value="p.id"
+                >
+                  {{ p.name }}
+                </option>
+              </select></label
+            >
+            <label
+              >Billing cycle<select v-model="cycle" :disabled="renewal">
+                <option>MONTHLY</option>
+                <option>YEARLY</option>
+              </select></label
+            >
+          </div>
+          <p>
+            {{ plan.tableLimit ?? 'Unlimited' }}
+            {{ plan.tableLimit === 1 ? 'table' : 'tables' }} ·
+            {{ plan.branchLimit ?? 'Unlimited' }}
+            {{ plan.branchLimit === 1 ? 'branch' : 'branches' }} ·
+            {{ plan.features.map((f) => featureNames[f]).join(' · ') }}
+          </p>
+          <div class="spread">
+            <strong
+              >{{ php(amount ?? 0) }}
+              {{ cycle === 'MONTHLY' ? 'per month' : 'per year' }}
+              {{
+                cycle === 'YEARLY' && plan.discount
+                  ? '· ' + plan.discount + '% off'
+                  : ''
+              }}</strong
+            >
+            <button class="primary" :disabled="busy || !amount">
+              Request invoice
+            </button>
+          </div>
+          <p>
+            Payment is arranged separately with the platform administrator.
+            Contact them for plan changes or free plans.
+          </p>
+        </form>
+        <p v-else-if="!suspended">
+          No plans available. Contact the platform administrator.
+        </p>
+      </section>
+      <section>
+        <h3>Invoice history</h3>
+        <p v-if="!data.invoices.length">No invoices yet.</p>
+        <div v-for="i in data.invoices" :key="i.id" class="invoice spread">
+          <span>{{ i.plan }} · {{ i.cycle }}<br />Due {{ i.due }}</span>
+          <strong>{{ php(i.amount) }} · {{ i.status }}</strong>
+        </div>
+      </section>
+    </template>
+  </div>
+</template>
+<style scoped>
+.subscription-page,
+.subscription-page :deep(section),
+form {
+  display: grid;
+  gap: var(--tile-gap);
+  min-width: 0;
+}
+.subscription-page :deep(section) {
+  background: var(--surface);
+  border: 1px solid var(--edge);
+  border-radius: var(--radius);
+  padding: var(--pad);
+  box-shadow: var(--shadow);
+}
+.subscription-page :deep(.spread) {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--tile-gap);
+}
+.summary {
+  border-top: 4px solid var(--accent) !important;
+}
+.choices {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(15rem, 100%), 1fr));
+  gap: var(--gap);
+}
+.invoice {
+  border-top: 1px solid var(--edge);
+  padding-top: var(--tile-gap);
+}
+</style>

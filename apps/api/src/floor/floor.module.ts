@@ -12,7 +12,12 @@ import {
   UseGuards,
 } from '@nestjs/common'
 import { historyPage, floorCommand } from '@rackluno/shared'
-import { Actor, AuthModule, SessionGuard } from '../auth/auth.module'
+import {
+  Actor,
+  AuthModule,
+  SessionGuard,
+  ChecksSubscriptionInTransaction,
+} from '../auth/auth.module'
 import { parse } from '../validation'
 import { FloorService } from './floor.service'
 import { FloorEvents } from './floor.events'
@@ -44,6 +49,7 @@ class FloorController {
       parse(historyPage, page),
     )
   }
+  @ChecksSubscriptionInTransaction(true)
   @Post()
   @HttpCode(204)
   execute(

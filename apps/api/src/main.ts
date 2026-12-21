@@ -1,4 +1,5 @@
 import 'reflect-metadata'
+import { SubscriptionsModule } from './subscriptions/subscriptions.module'
 import { PlatformModule } from './platform/platform.module'
 import { PricingModule } from './pricing/pricing.module'
 import { BookingsModule } from './bookings/bookings.module'
@@ -26,6 +27,7 @@ class HealthController {
   imports: [
     DatabaseModule,
     PlatformModule,
+    SubscriptionsModule,
     PricingModule,
     AuthModule,
     BranchModule,

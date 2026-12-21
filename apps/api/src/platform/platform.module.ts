@@ -8,6 +8,7 @@ import {
   Post,
   UseGuards,
 } from '@nestjs/common'
+import { FloorModule } from '../floor/floor.module'
 import { platformCommand, savePlan } from '@rackluno/shared'
 import { Actor, AuthModule, SessionGuard } from '../auth/auth.module'
 import { parse } from '../validation'
@@ -37,7 +38,7 @@ class PlatformController {
   }
 }
 @Module({
-  imports: [AuthModule],
+  imports: [AuthModule, FloorModule],
   controllers: [PlatformController],
   providers: [PlatformService],
 })

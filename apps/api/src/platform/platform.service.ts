@@ -1,3 +1,6 @@
+import { evaluateAccess } from '../subscriptions/policy'
+import { localDate } from '../reports/period'
+import { FloorEvents } from '../floor/floor.events'
 import { checkTransition } from './entitlements'
 import { nextMonthlyDate, nextYearlyDate } from './renewal'
 import {
@@ -29,7 +32,10 @@ async function authorize(tx: Tx, id: string) {
 
 @Injectable()
 export class PlatformService {
-  constructor(@Inject(Database) private db: Database) {}
+  constructor(
+    @Inject(Database) private db: Database,
+    @Inject(FloorEvents) private events: FloorEvents,
+  ) {}
   async plans(actor: string) {
     await authorize(this.db, actor)
     return catalogPlan.array().parse(
@@ -99,6 +105,7 @@ export class PlatformService {
         nextBill: true,
         monthlyPrice: true,
         subscriptionStatus: true,
+        graceDays: true,
         _count: { select: { branches: true, members: true } },
         members: {
           where: { role: 'OWNER' },
@@ -116,6 +123,7 @@ export class PlatformService {
       rows.map((row) => ({
         ...row,
         ...row._count,
+        access: evaluateAccess(row, new Date()),
         amount:
           row.cycle === 'YEARLY' && row.catalogPlan
             ? yearlyTotal(row.catalogPlan)
@@ -166,6 +174,15 @@ export class PlatformService {
         const { businessId, subscriptionVersion } = cmd
         if (cmd.action === 'SUBSCRIBE')
           await tx.$queryRaw`SELECT id FROM "Plan" WHERE id=${cmd.planId} FOR SHARE`
+        // Lock an activation plan before the tenant, in the same order as plan edits.
+        if (cmd.action === 'PAY') {
+          const pending = await tx.subscriptionInvoice.findFirst({
+            where: { id: cmd.invoiceId, businessId, status: 'OPEN' },
+            select: { requestedPlanId: true },
+          })
+          if (pending?.requestedPlanId)
+            await tx.$queryRaw`SELECT id FROM "Plan" WHERE id=${pending.requestedPlanId} FOR SHARE`
+        }
         const updated = await tx.business.updateMany({
           where: { id: businessId, subscriptionVersion },
           data: { subscriptionVersion: { increment: 1 } },
@@ -174,6 +191,20 @@ export class PlatformService {
         const where = { id: businessId }
         if (cmd.action === 'SUBSCRIBE') {
           const { planId, cycle, nextBill, subscriptionStatus } = cmd
+          // A pending activation must never override a later platform decision.
+          const stale = await tx.subscriptionInvoice.updateMany({
+            where: {
+              businessId,
+              status: 'OPEN',
+              requestedPlanId: { not: null },
+            },
+            data: { status: 'VOID' },
+          })
+          if (stale.count)
+            await audit(
+              businessId,
+              'Voided pending activation on subscription change',
+            )
           const selected = await tx.plan.findUnique({ where: { id: planId } })
           if (!selected || selected.version !== cmd.planVersion)
             throw new ConflictException()
@@ -185,6 +216,7 @@ export class PlatformService {
             where,
             data: {
               planId,
+              graceDays: cmd.graceDays,
               cycle,
               plan,
               monthlyPrice,
@@ -200,6 +232,9 @@ export class PlatformService {
               cycle,
               'PHP ' + (amount / 100).toFixed(2),
               nextBill,
+              cmd.graceDays === undefined
+                ? 'Grace unchanged'
+                : cmd.graceDays + ' grace days',
             ].join(' · '),
           )
           return
@@ -241,28 +276,59 @@ export class PlatformService {
             paidAt: paid ? new Date() : null,
           },
         })
-        // Late payments must not advance a different billing period.
+        // Only a platform-confirmed payment can activate an owner request.
+        // Outstanding requests never confer access on their own.
         if (paid) {
+          const today = localDate(Date.now())
+          const anchor = invoice.due < today ? today : invoice.due
           const nextBill =
             invoice.cycle === 'YEARLY'
-              ? nextYearlyDate(invoice.due)
-              : nextMonthlyDate(invoice.due)
+              ? nextYearlyDate(anchor)
+              : nextMonthlyDate(anchor)
           if (nextBill.length !== 10) throw new ConflictException()
-          await tx.business.updateMany({
-            where: {
-              id: businessId,
-              subscriptionStatus: 'ACTIVE',
-              nextBill: invoice.due,
-              cycle: invoice.cycle,
-            },
-            data: { nextBill },
-          })
+          if (invoice.requestedPlanId) {
+            const plan = await tx.plan.findUniqueOrThrow({
+              where: { id: invoice.requestedPlanId },
+            })
+            const tenant = await tx.business.findUniqueOrThrow({ where })
+            if (
+              plan.version !== invoice.requestedPlanVersion ||
+              ['PAUSED', 'CANCELLED'].includes(tenant.subscriptionStatus) ||
+              (tenant.subscriptionStatus === 'ACTIVE' && tenant.planId)
+            )
+              throw new ConflictException(
+                'Void the stale request and request a new invoice',
+              )
+            await checkTransition(tx, [businessId], plan.features)
+            await tx.business.update({
+              where,
+              data: {
+                subscriptionStatus: 'ACTIVE',
+                nextBill,
+                planId: plan.id,
+                plan: plan.name,
+                monthlyPrice: plan.monthlyPrice,
+                cycle: invoice.cycle,
+              },
+            })
+          } else
+            await tx.business.updateMany({
+              where: {
+                id: businessId,
+                subscriptionStatus: 'ACTIVE',
+                nextBill: invoice.due,
+                cycle: invoice.cycle,
+              },
+              data: { nextBill },
+            })
         }
         await audit(
           businessId,
           (paid ? 'Recorded payment for ' : 'Voided invoice ') + invoice.id,
         )
       })
+      if (cmd.action !== 'CREATE')
+        await this.events.recheckBusiness(cmd.businessId)
     } catch (e) {
       if (
         e instanceof Prisma.PrismaClientKnownRequestError &&

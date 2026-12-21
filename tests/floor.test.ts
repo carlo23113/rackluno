@@ -882,6 +882,11 @@ it('lets owners configure a business before its first branch and audits the busi
   const business = await db.business.create({
     data: {
       name: 'New business ' + crypto.randomUUID(),
+      planId: '10000000-0000-4000-8000-000000000103',
+      plan: 'Enterprise',
+      monthlyPrice: 399900,
+      subscriptionStatus: 'ACTIVE',
+      nextBill: '2099-01-01',
       members: { create: { userId: membership.userId, role: 'OWNER' } },
     },
   })

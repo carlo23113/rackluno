@@ -936,13 +936,28 @@ test('platform owner onboards a tenant and records a subscription payment', asyn
   await click('Tenants')
   await click('Create tenant')
   await dialog.getByLabel('Business name').fill(name)
-  await dialog
-    .getByLabel('New owner email')
-    .fill(crypto.randomUUID() + '@rackluno.test')
-  await dialog.getByLabel('Owner password').fill(crypto.randomUUID())
+  const email = crypto.randomUUID() + '@rackluno.test'
+  const password = crypto.randomUUID()
+  await dialog.getByLabel('New owner email').fill(email)
+  await dialog.getByLabel('Owner password').fill(password)
   await confirm('Create tenant')
   await expect(page.getByRole('heading', { name })).toBeVisible()
+  const tenant = await page.context().browser()!.newPage()
+  await tenant.goto(new URL('/sign-in', page.url()).href)
+  await tenant.getByLabel('Email address').fill(email)
+  await tenant.getByLabel('Password', { exact: true }).fill(password)
+  await tenant.getByRole('button', { name: 'Sign in' }).click()
+  await expect(
+    tenant.getByRole('heading', { name: 'Subscription required' }),
+  ).toBeVisible()
+  await expect(
+    tenant.getByRole('navigation', { name: 'Workspace' }),
+  ).toHaveCount(0)
+  await expect(
+    tenant.getByRole('button', { name: 'Request invoice' }),
+  ).toBeVisible()
   await click('Edit subscription')
+  await dialog.getByLabel('Payment grace period').fill('3')
   await dialog.getByLabel('Subscription plan').selectOption({ label: name })
   await dialog.getByLabel('Billing cycle').selectOption('YEARLY')
   await expect(dialog).toContainText('₱8,000.00')
@@ -953,6 +968,17 @@ test('platform owner onboards a tenant and records a subscription payment', asyn
   await click('Record payment')
   await confirm('Record payment')
   await expect(page.getByText('PAID', { exact: true })).toBeVisible()
+  await tenant.evaluate(() => window.dispatchEvent(new Event('focus')))
+  await expect(
+    tenant.getByRole('navigation', { name: 'Workspace' }),
+  ).toBeVisible()
+  await tenant
+    .getByRole('button', { name: 'Subscription', exact: true })
+    .click()
+  await expect(tenant.getByText(/3 payment grace days/)).toBeVisible()
+  await tenant.getByRole('button', { name: 'Request invoice' }).click()
+  await expect(tenant.getByText(/An invoice is open/)).toBeVisible()
+  await tenant.close()
   await click('Invoices')
   await page.getByLabel('Find invoice').fill(name)
   await page.getByLabel('Invoice status').selectOption('PAID')

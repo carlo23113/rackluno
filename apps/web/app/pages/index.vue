@@ -1,7 +1,15 @@
 <script setup lang="ts">
 defineOptions({ name: 'BranchHome' })
 definePageMeta({
-  alias: ['/pos', '/inventory', '/branches', '/users', '/tables', '/billing'],
+  alias: [
+    '/pos',
+    '/inventory',
+    '/branches',
+    '/users',
+    '/tables',
+    '/billing',
+    '/subscription',
+  ],
   key: 'branch-home',
 })
 import { useAccess } from '../stores/access'
@@ -20,7 +28,8 @@ function showWorkspace(
     | '/branches'
     | '/users'
     | '/tables'
-    | '/billing',
+    | '/billing'
+    | '/subscription',
   replace = false,
 ) {
   void router.push({ path, force: true, replace })
@@ -61,9 +70,17 @@ const reports = computed(
   () => access.enabled('REPORTS') && permissions.value.includes('REPORTS'),
 )
 const view = computed<
-  Tab | 'pos' | 'inventory' | 'branches' | 'users' | 'tables' | 'billing'
+  | Tab
+  | 'pos'
+  | 'inventory'
+  | 'branches'
+  | 'users'
+  | 'tables'
+  | 'billing'
+  | 'subscription'
 >({
   get() {
+    if (route.path === '/subscription' && owner.value) return 'subscription'
     if (route.path === '/billing' && owner.value) return 'billing'
     if (route.path === '/tables' && manage.value) return 'tables'
     if (route.path === '/users' && owner.value) return 'users'
@@ -73,7 +90,8 @@ const view = computed<
     return tab.value
   },
   set(next) {
-    if (next === 'billing') showWorkspace('/billing')
+    if (next === 'subscription') showWorkspace('/subscription')
+    else if (next === 'billing') showWorkspace('/billing')
     else if (next === 'tables') showWorkspace('/tables')
     else if (next === 'users') showWorkspace('/users')
     else if (next === 'branches') showWorkspace('/branches')
@@ -99,12 +117,38 @@ watch(
 )
 watch([view, role], revealCurrentPage, { flush: 'post' })
 onMounted(revealCurrentPage)
+let timer: ReturnType<typeof setInterval>
+onMounted(() => {
+  timer = setInterval(access.checkAccess, 20000)
+  window.addEventListener('focus', access.checkAccess)
+  window.addEventListener('online', access.checkAccess)
+})
+onUnmounted(() => {
+  clearInterval(timer)
+  window.removeEventListener('focus', access.checkAccess)
+  window.removeEventListener('online', access.checkAccess)
+})
+watch(
+  () => access.membership?.access.allowed,
+  (allowed, previous) => {
+    if (allowed && previous === false && route.path === '/subscription')
+      showWorkspace('/', true)
+  },
+)
 watchEffect(() => {
   if (access.user?.platformOwner) {
     void navigateTo('/platform', { replace: true })
     return
   }
   if (!role.value) return
+  if (!access.membership?.access.allowed) {
+    if (route.path !== '/subscription') showWorkspace('/subscription', true)
+    return
+  }
+  if (route.path === '/subscription') {
+    if (!owner.value) showWorkspace('/', true)
+    return
+  }
   if (
     owner.value &&
     !access.busy &&
@@ -129,7 +173,14 @@ function choice(event: Event) {
 }
 </script>
 <template>
-  <main class="home" :aria-busy="access.busy">
+  <main
+    :class="
+      access.membership && !access.membership.access.allowed
+        ? 'subscription-lock'
+        : 'home'
+    "
+    :aria-busy="access.busy"
+  >
     <p v-if="access.error" role="alert">{{ access.error }}</p>
     <p role="status">{{ access.busy ? 'Loading…' : access.notice }}</p>
     <fieldset v-if="access.user" :disabled="access.busy">
@@ -148,173 +199,203 @@ function choice(event: Event) {
           </option>
         </select>
       </label>
-      <div class="workspace">
-        <section v-if="view !== 'reports'" class="branch-switch">
-          <UIcon name="i-lucide-map-pin" />
-          <h2>{{ access.selected?.name ?? 'No branch assigned' }}</h2>
-          <template v-if="access.branches.length">
-            <UIcon name="i-lucide-chevron-down" />
-            <select
-              aria-label="Switch branch"
-              :value="access.selected?.id"
-              @change="access.select(choice($event))"
-            >
-              <option v-for="b in access.branches" :key="b.id" :value="b.id">
-                {{ b.name }}
-              </option>
-            </select>
-          </template>
-        </section>
-        <nav
-          v-if="owner || access.branches.length"
-          ref="navigation"
-          aria-label="Workspace"
-        >
-          <template v-if="access.branches.length">
-            <button
-              v-if="!customer"
-              :aria-current="
-                view === 'floor' || view === 'tables' ? 'page' : undefined
-              "
-              @click="view = 'floor'"
-            >
-              <UIcon name="i-lucide-layout-grid" />{{
-                view === 'reports' ? 'Back to floor' : 'Floor'
-              }}
-            </button>
-            <button
-              v-if="pos"
-              :aria-current="view === 'pos' ? 'page' : undefined"
-              @click="view = 'pos'"
-            >
-              <UIcon name="i-lucide-shopping-bag" />POS
-            </button>
-            <button
-              v-if="reservations"
-              :aria-current="view === 'calendar' ? 'page' : undefined"
-              @click="view = 'calendar'"
-            >
-              <UIcon name="i-lucide-calendar-days" />Calendar
-            </button>
-            <button
-              v-if="bookings"
-              :aria-current="
-                view === 'bookings' || (customer && view === 'floor')
-                  ? 'page'
-                  : undefined
-              "
-              @click="view = 'bookings'"
-            >
-              <UIcon name="i-lucide-book-open" />{{
-                reservations ? 'Bookings' : 'Member walk-ins'
-              }}
-            </button>
-            <button
-              v-if="inventory"
-              :aria-current="view === 'inventory' ? 'page' : undefined"
-              @click="view = 'inventory'"
-            >
-              <UIcon name="i-lucide-package" />Stock &amp; expenses
-            </button>
-            <button
-              v-if="reports"
-              :aria-current="view === 'reports' ? 'page' : undefined"
-              @click="view = 'reports'"
-            >
-              <UIcon name="i-lucide-chart-no-axes-combined" />Reports
-            </button>
-          </template>
-          <button
-            v-if="owner"
-            class="admin-start"
-            :aria-current="view === 'branches' ? 'page' : undefined"
-            @click="view = 'branches'"
-          >
-            <UIcon name="i-lucide-store" />Branches
-          </button>
-          <button
-            v-if="owner && access.branches.length"
-            :aria-current="view === 'users' ? 'page' : undefined"
-            @click="view = 'users'"
-          >
-            <UIcon name="i-lucide-users" />Users
-          </button>
-          <button
-            v-if="owner"
-            :aria-current="view === 'billing' ? 'page' : undefined"
-            @click="view = 'billing'"
-          >
-            <UIcon name="i-lucide-settings" />Billing rules
-          </button>
-        </nav>
-      </div>
-      <p v-if="!owner && !access.branches.length && !access.busy">
-        Ask your owner for branch access.
-      </p>
-      <LazyBillingSettings
-        v-if="view === 'billing' && owner && access.membership"
+      <LazyTenantSubscription
+        v-if="access.membership && !access.membership.access.allowed"
         :key="access.membership.businessId"
-        :business-id="access.membership.businessId"
+        :member="access.membership"
       />
-      <LazyManageTables
-        v-else-if="view === 'tables' && manage && access.selected"
-        :key="access.selected.id"
-        :branch="access.selected"
-      />
-      <LazyUsersPage
-        v-else-if="view === 'users' && owner && access.membership"
-        :key="access.membership.businessId"
-        :business-id="access.membership.businessId"
-      />
-      <LazyBranchesPage
-        v-else-if="view === 'branches' && owner"
-        :key="access.membership?.businessId"
-      />
-      <LazyOwnerReports
-        v-else-if="view === 'reports' && reports && access.membership"
-        :key="access.membership.businessId"
-        :business-id="access.membership.businessId"
-      />
-      <template v-else>
-        <LazyPosPage
-          v-if="view === 'pos' && pos && access.selected"
-          :branch="access.selected"
-          :key="access.selected.id"
-          :manage="permissions.includes('REGISTER_ADMIN')"
-        />
-        <LazyInventoryPanel
-          v-else-if="view === 'inventory' && inventory && access.selected"
-          :key="access.selected.id"
-          :branch="access.selected"
-        />
-        <LazyTableCalendar
-          v-else-if="view === 'calendar' && access.selected && reservations"
-          :key="access.selected.id"
-          :branch="access.selected"
-          :customer="customer"
-        />
-        <BookingPanel
-          v-else-if="
-            access.selected &&
-            access.membership &&
-            bookings &&
-            (view === 'bookings' || customer)
-          "
-          :key="access.selected.id"
-          :role="access.membership.role"
-          :branch="access.selected"
-          @started="view = 'floor'"
-        />
-        <p v-else-if="customer">
-          Reservations are unavailable on this subscription.
+      <template v-else-if="access.membership">
+        <p v-if="access.membership.access.state === 'GRACE'" role="status">
+          Payment is due. Workspace access ends after
+          {{ access.membership.access.through }} Manila time.
         </p>
-        <LiveFloor
-          v-else-if="access.selected && access.membership"
+        <div class="workspace">
+          <section v-if="view !== 'reports'" class="branch-switch">
+            <UIcon name="i-lucide-map-pin" />
+            <h2>{{ access.selected?.name ?? 'No branch assigned' }}</h2>
+            <template v-if="access.branches.length">
+              <UIcon name="i-lucide-chevron-down" />
+              <select
+                aria-label="Switch branch"
+                :value="access.selected?.id"
+                @change="access.select(choice($event))"
+              >
+                <option v-for="b in access.branches" :key="b.id" :value="b.id">
+                  {{ b.name }}
+                </option>
+              </select>
+            </template>
+          </section>
+          <nav
+            v-if="owner || access.branches.length"
+            ref="navigation"
+            aria-label="Workspace"
+          >
+            <template v-if="access.branches.length">
+              <button
+                v-if="!customer"
+                :aria-current="
+                  view === 'floor' || view === 'tables' ? 'page' : undefined
+                "
+                @click="view = 'floor'"
+              >
+                <UIcon name="i-lucide-layout-grid" />{{
+                  view === 'reports' ? 'Back to floor' : 'Floor'
+                }}
+              </button>
+              <button
+                v-if="pos"
+                :aria-current="view === 'pos' ? 'page' : undefined"
+                @click="view = 'pos'"
+              >
+                <UIcon name="i-lucide-shopping-bag" />POS
+              </button>
+              <button
+                v-if="reservations"
+                :aria-current="view === 'calendar' ? 'page' : undefined"
+                @click="view = 'calendar'"
+              >
+                <UIcon name="i-lucide-calendar-days" />Calendar
+              </button>
+              <button
+                v-if="bookings"
+                :aria-current="
+                  view === 'bookings' || (customer && view === 'floor')
+                    ? 'page'
+                    : undefined
+                "
+                @click="view = 'bookings'"
+              >
+                <UIcon name="i-lucide-book-open" />{{
+                  reservations ? 'Bookings' : 'Member walk-ins'
+                }}
+              </button>
+              <button
+                v-if="inventory"
+                :aria-current="view === 'inventory' ? 'page' : undefined"
+                @click="view = 'inventory'"
+              >
+                <UIcon name="i-lucide-package" />Stock &amp; expenses
+              </button>
+              <button
+                v-if="reports"
+                :aria-current="view === 'reports' ? 'page' : undefined"
+                @click="view = 'reports'"
+              >
+                <UIcon name="i-lucide-chart-no-axes-combined" />Reports
+              </button>
+            </template>
+            <button
+              v-if="owner"
+              class="admin-start"
+              :aria-current="view === 'branches' ? 'page' : undefined"
+              @click="view = 'branches'"
+            >
+              <UIcon name="i-lucide-store" />Branches
+            </button>
+            <button
+              v-if="owner && access.branches.length"
+              :aria-current="view === 'users' ? 'page' : undefined"
+              @click="view = 'users'"
+            >
+              <UIcon name="i-lucide-users" />Users
+            </button>
+            <button
+              v-if="owner"
+              :aria-current="view === 'billing' ? 'page' : undefined"
+              @click="view = 'billing'"
+            >
+              <UIcon name="i-lucide-settings" />Billing rules
+            </button>
+            <button
+              v-if="owner"
+              :aria-current="view === 'subscription' ? 'page' : undefined"
+              @click="view = 'subscription'"
+            >
+              <UIcon name="i-lucide-credit-card" />Subscription
+            </button>
+          </nav>
+        </div>
+        <p v-if="!owner && !access.branches.length && !access.busy">
+          Ask your owner for branch access.
+        </p>
+        <LazyTenantSubscription
+          v-if="view === 'subscription' && owner"
+          :key="access.membership.businessId"
+          :member="access.membership"
+        />
+        <LazyBillingSettings
+          v-else-if="view === 'billing' && owner && access.membership"
+          :key="access.membership.businessId"
+          :business-id="access.membership.businessId"
+        />
+        <LazyManageTables
+          v-else-if="view === 'tables' && manage && access.selected"
           :key="access.selected.id"
           :branch="access.selected"
-          :permissions="permissions"
         />
+        <LazyUsersPage
+          v-else-if="view === 'users' && owner && access.membership"
+          :key="access.membership.businessId"
+          :business-id="access.membership.businessId"
+        />
+        <LazyBranchesPage
+          v-else-if="view === 'branches' && owner"
+          :key="access.membership?.businessId"
+        />
+        <LazyOwnerReports
+          v-else-if="view === 'reports' && reports && access.membership"
+          :key="access.membership.businessId"
+          :business-id="access.membership.businessId"
+        />
+        <template v-else>
+          <LazyPosPage
+            v-if="view === 'pos' && pos && access.selected"
+            :branch="access.selected"
+            :key="access.selected.id"
+            :manage="permissions.includes('REGISTER_ADMIN')"
+          />
+          <LazyInventoryPanel
+            v-else-if="view === 'inventory' && inventory && access.selected"
+            :key="access.selected.id"
+            :branch="access.selected"
+          />
+          <LazyTableCalendar
+            v-else-if="view === 'calendar' && access.selected && reservations"
+            :key="access.selected.id"
+            :branch="access.selected"
+            :customer="customer"
+          />
+          <BookingPanel
+            v-else-if="
+              access.selected &&
+              access.membership &&
+              bookings &&
+              (view === 'bookings' || customer)
+            "
+            :key="access.selected.id"
+            :role="access.membership.role"
+            :branch="access.selected"
+            @started="view = 'floor'"
+          />
+          <p v-else-if="customer">
+            Reservations are unavailable on this subscription.
+          </p>
+          <LiveFloor
+            v-else-if="access.selected && access.membership"
+            :key="access.selected.id"
+            :branch="access.selected"
+            :permissions="permissions"
+          />
+        </template>
       </template>
     </fieldset>
   </main>
 </template>
+<style scoped>
+.subscription-lock {
+  max-width: 60rem;
+  margin: 3rem auto;
+  padding: 1rem;
+}
+</style>

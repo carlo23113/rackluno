@@ -65,6 +65,8 @@ export const useAccess = defineStore('access', () => {
       await refresh()
       return request(path, body, false)
     }
+    if (res.status === 402 && membership.value?.access.allowed)
+      void checkAccess()
     if (!res.ok) throw new ApiError(res.status)
     return res.status === 204 ? undefined : res.json()
   }
@@ -116,7 +118,7 @@ export const useAccess = defineStore('access', () => {
     selected.value = undefined
     branches.value = []
     people.value = []
-    if (!membership.value) return
+    if (!membership.value?.access.allowed) return
     branches.value = branch.array().parse(await request(path() + '/branches'))
     preferred ??=
       sessionStorage.getItem('branch:' + businessId.value) ?? undefined
@@ -166,6 +168,29 @@ export const useAccess = defineStore('access', () => {
       notice.value = 'Branch access granted.'
     })
 
+  async function checkAccess() {
+    const previous = membership.value
+    if (!previous || user.value?.platformOwner) return
+    try {
+      const data = profile.parse(await floorRequest('/me'))
+      const current = data.memberships.find(
+        (m) => m.businessId === previous.businessId,
+      )
+      if (
+        previous !== membership.value ||
+        JSON.stringify(previous) === JSON.stringify(current)
+      )
+        return
+      if (current && !current.access.allowed) {
+        user.value = data
+        selected.value = undefined
+        branches.value = []
+        people.value = []
+      } else await reload()
+    } catch {
+      // Retry at the next interval or when connectivity returns.
+    }
+  }
   async function floorRequest(path: string, body?: object) {
     try {
       return await request(path, body)
@@ -179,6 +204,7 @@ export const useAccess = defineStore('access', () => {
   }
   return {
     enabled,
+    checkAccess,
     floorRequest,
     socketToken: () => token,
     user,

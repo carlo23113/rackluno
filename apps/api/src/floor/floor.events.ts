@@ -4,6 +4,7 @@ import { Server, type Socket } from 'socket.io'
 import { subscription } from '@rackluno/shared'
 import { AuthService } from '../auth/auth.service'
 import { Database } from '../db'
+import { billingAllowed, subscriptionRequired } from '../subscriptions/access'
 import { authorize, type Scope } from './access'
 
 const room = ({ businessId, branchId }: Scope) => businessId + '/' + branchId
@@ -40,7 +41,20 @@ export class FloorEvents implements OnModuleDestroy {
     const { token, ...scope } = subscription.parse(socket.handshake.auth)
     const actor = await this.auth.authenticate('Bearer ' + token)
     await authorize(this.db, actor, scope)
+    if (!(await billingAllowed(this.db, actor, scope.businessId)))
+      subscriptionRequired()
     return scope
+  }
+  async recheckBusiness(businessId: string) {
+    const rooms = this.io?.sockets.adapter.rooms
+    if (!rooms) return
+    const scopes = [...rooms.keys()]
+      .filter((key) => key.startsWith(businessId + '/'))
+      .map((key) => ({
+        businessId,
+        branchId: key.slice(businessId.length + 1),
+      }))
+    await Promise.all(scopes.map((scope) => this.changed(scope)))
   }
   async changed(scope: Scope) {
     const io = this.io

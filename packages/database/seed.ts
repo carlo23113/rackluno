@@ -48,7 +48,18 @@ async function seed() {
     const businessId = '10000000-0000-4000-8000-00000000000' + index
     await db.business.upsert({
       where: { id: businessId },
-      create: { id: businessId, name },
+      create: {
+        id: businessId,
+        name,
+        planId: '10000000-0000-4000-8000-000000000103',
+        plan: 'Enterprise',
+        monthlyPrice: 399900,
+        subscriptionStatus: 'TRIAL',
+        nextBill: new Date(Date.now() + 30 * 86400000).toLocaleDateString(
+          'sv-SE',
+          { timeZone: 'Asia/Manila' },
+        ),
+      },
       update: {},
     })
     const branches = []

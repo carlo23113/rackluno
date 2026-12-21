@@ -1,3 +1,6 @@
+import { Database } from '../db'
+import { billingAllowed, subscriptionRequired } from '../subscriptions/access'
+import { Reflector } from '@nestjs/core'
 import { Throttle } from '@nestjs/throttler'
 import {
   Body,
@@ -30,12 +33,26 @@ export const Actor = createParamDecorator(
     ctx.switchToHttp().getRequest<AuthRequest>().userId,
 )
 
+// These handlers enforce access inside the branch transaction to allow only closeout commands.
+export const ChecksSubscriptionInTransaction =
+  Reflector.createDecorator<boolean>()
 @Injectable()
 export class SessionGuard {
-  constructor(@Inject(AuthService) private auth: AuthService) {}
+  constructor(
+    @Inject(AuthService) private auth: AuthService,
+    @Inject(Database) private db: Database,
+    @Inject(Reflector) private reflector: Reflector,
+  ) {}
   async canActivate(ctx: ExecutionContext) {
     const req = ctx.switchToHttp().getRequest<AuthRequest>()
     req.userId = await this.auth.authenticate(req.headers.authorization)
+    const businessId = req.params.businessId
+    if (
+      typeof businessId === 'string' &&
+      !this.reflector.get(ChecksSubscriptionInTransaction, ctx.getHandler()) &&
+      !(await billingAllowed(this.db, req.userId, businessId))
+    )
+      subscriptionRequired()
     return true
   }
 }
