@@ -12,6 +12,18 @@ async function seed() {
     throw new Error(
       'Development only. Set DEMO_PASSWORD (16 or more characters).',
     )
+  // Never elevate an existing account that happens to use the demo address.
+  const email = 'platform@rackluno.test'
+  await db.user.upsert({
+    where: { email },
+    create: {
+      email,
+      passwordHash: await hash(password, { type: argon2id }),
+      platformOwner: true,
+    },
+    update: {},
+  })
+  if (process.argv.includes('--platform-only')) return
   const teams: [string, string[], [string, Role][]][] = [
     [
       'Corner Pocket',

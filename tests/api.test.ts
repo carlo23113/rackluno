@@ -1,3 +1,5 @@
+import { createHash, randomBytes } from 'node:crypto'
+import { session, tenants } from '@rackluno/shared'
 import 'dotenv/config'
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import { PrismaClient } from '@rackluno/database'
@@ -192,6 +194,128 @@ it('restricts the directory and creates only branch-scoped employee accounts', a
   expect((await edit({ version: 1, branchIds: [] })).status).toBe(204)
   expect(await db.assignment.count({ where: { userId: user.userId } })).toBe(0)
 })
+it('keeps platform access independent of memberships and scopes invoice changes', async () => {
+  const path = '/platform'
+  for (const user of [owner, other, manager, cashier]) {
+    expect((await send(path, user.token)).status).toBe(403)
+    expect(
+      (
+        await send(path, user.token, {
+          action: 'ISSUE',
+          businessId: owner.rows[0]!.businessId,
+          subscriptionVersion: 0,
+          reason,
+        })
+      ).status,
+    ).toBe(403)
+  }
+  // Start from a disposable refresh session to stay within the shared login throttle.
+  const refresh = randomBytes(48).toString('hex')
+  await db.authSession.create({
+    data: {
+      user: { connect: { email: 'platform@rackluno.test' } },
+      digest: createHash('sha256').update(refresh).digest('hex'),
+      expiresAt: new Date(Date.now() + 60000),
+    },
+  })
+  const token = session.parse(
+    await (await send('/auth/refresh', '', {}, 'refresh=' + refresh)).json(),
+  ).accessToken
+  expect((await send(owner.path + '/branches', token)).status).toBe(403)
+  const save = async (data: object) =>
+    (await send(path, token, { ...data, reason })).status
+  const list = async () => tenants.parse(await (await send(path, token)).json())
+  const name = 'Tenant ' + crypto.randomUUID()
+  const email = crypto.randomUUID() + '@rackluno.test'
+  const create = {
+    action: 'CREATE',
+    name,
+    email,
+    password: crypto.randomUUID(),
+  }
+  expect(await save(create)).toBe(204)
+  expect(await save(create)).toBe(409)
+  const row = (await list()).find((t) => t.name === name)!
+  expect(row.owners).toEqual([email])
+  const businessId = row.id
+  const plan = {
+    businessId,
+    action: 'SUBSCRIBE',
+    subscriptionStatus: 'ACTIVE',
+    monthlyPrice: 12345,
+    plan: 'Test',
+    nextBill: '2027-01-01',
+  }
+  expect(await save({ ...plan, subscriptionVersion: 0 })).toBe(204)
+  const issue = { businessId, action: 'ISSUE', subscriptionVersion: 1 }
+  expect((await Promise.all([save(issue), save(issue)])).sort()).toEqual([
+    204, 409,
+  ])
+  expect(await save({ ...issue, subscriptionVersion: 2 })).toBe(409)
+  const read = async () => (await list()).find((t) => t.id === businessId)!
+  const invoiceId = (await read()).invoices[0]!.id
+  const foreign = (await list()).find(
+    (t) => t.id === other.rows[0]!.businessId,
+  )!
+  expect(
+    await save({
+      action: 'PAY',
+      invoiceId,
+      businessId: foreign.id,
+      subscriptionVersion: foreign.subscriptionVersion,
+    }),
+  ).toBe(404)
+  expect(
+    await save({ ...plan, monthlyPrice: 88888, subscriptionVersion: 2 }),
+  ).toBe(204)
+  expect(
+    await save({
+      businessId,
+      invoiceId,
+      action: 'PAY',
+      subscriptionVersion: 3,
+    }),
+  ).toBe(204)
+  expect(
+    await save({
+      businessId,
+      invoiceId,
+      action: 'VOID',
+      subscriptionVersion: 4,
+    }),
+  ).toBe(409)
+  const result = await read()
+  expect(result.invoices[0]).toMatchObject({ amount: 12345, status: 'PAID' })
+  expect(result.nextBill).toBe('2027-02-01')
+  expect(result.history).toHaveLength(5)
+  expect(result.history[0]).toMatchObject({
+    actor: 'platform@rackluno.test',
+    reason,
+  })
+  expect(await save({ ...issue, subscriptionVersion: 4 })).toBe(204)
+  const second = (await read()).invoices[0]!
+  expect(second).toMatchObject({ amount: 88888, status: 'OPEN' })
+  expect(
+    await save({
+      businessId,
+      invoiceId: second.id,
+      action: 'VOID',
+      subscriptionVersion: 5,
+    }),
+  ).toBe(204)
+  expect((await read()).invoices[0]?.status).toBe('VOID')
+  expect(await save({ ...issue, subscriptionVersion: 6 })).toBe(204)
+  expect(
+    await save({
+      ...plan,
+      subscriptionStatus: 'PAUSED',
+      subscriptionVersion: 7,
+      nextBill: '2027-03-01',
+    }),
+  ).toBe(204)
+  expect(await save({ ...issue, subscriptionVersion: 8 })).toBe(409)
+})
+
 it('allows a single rotation and revokes session on logout', async () => {
   const rotate = (cookie: string) => send('/auth/refresh', '', {}, cookie)
   const pair = await Promise.all([rotate(owner.cookie), rotate(owner.cookie)])

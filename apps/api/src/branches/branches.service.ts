@@ -29,10 +29,15 @@ export class BranchService {
   async me(id: string) {
     const user = await this.db.user.findUniqueOrThrow({
       where: { id },
-      select: { email: true, memberships: { include: { business: true } } },
+      select: {
+        platformOwner: true,
+        email: true,
+        memberships: { include: { business: true } },
+      },
     })
     return profile.parse({
       email: user.email,
+      platformOwner: user.platformOwner,
       memberships: user.memberships.map((m) => ({
         ...m,
         permissions: effectivePermissions(m),

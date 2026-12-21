@@ -46,12 +46,26 @@ Read `DEMO_PASSWORD` in the local root `.env` privately. Seed only a disposable 
 
 | Email | Business | Initial scope |
 | --- | --- | --- |
+| platform@rackluno.test | Platform | Tenant administration and subscription billing |
 | owner@rackluno.test | Corner Pocket | Owner, all branches |
 | manager@rackluno.test | Corner Pocket | Manager, Makati and Pasig |
 | cashier@rackluno.test | Corner Pocket | Cashier, Makati |
 | other@rackluno.test | Blue Chalk | Owner, all branches |
 | staff@rackluno.test | Blue Chalk | Staff, Cebu |
 | customer@rackluno.test | Corner Pocket | Own bookings at any branch, 10% off play initially |
+
+### App owner portal
+
+Open [Platform](http://localhost:3000/platform) with the dedicated development account above. Signing in as the platform owner opens this page automatically. For an existing development installation run `pnpm generate`, `pnpm migrate` and `pnpm --filter @rackluno/database seed --platform-only`, then restart `pnpm dev`. The seed creates the account only if the address is unused. It never promotes an existing account. Never use demo credentials in production.
+
+Platform access uses a separate server-checked user flag. Tenant administrators cannot grant it through Users. A platform account has no implicit branch membership or access to tenant POS, staff management or customer bookings. The portal shows business names, owner emails, branch and account counts, subscriptions, invoices and recent platform changes.
+
+1. Search existing tenants or select **Create tenant**. Provide a business name, unused owner email, password of 16–256 characters and reason. Share credentials securely. The new business owner creates their first branch after signing in.
+2. Select **Edit subscription** to set the plan name, monthly PHP price, status and billing date or trial end. Existing businesses begin unassigned. Active, trial, paused and cancelled states track billing only. They do not restrict hall access. Monthly recurring revenue sums active plan prices. Outstanding is the total of open invoices, including overdue amounts.
+3. Select **Issue invoice** for a paid active plan. The invoice retains the agreed amount and plan even after edits. Each business can have only one non-void invoice per due date. Void an incorrect open invoice before replacing it.
+4. After confirming full payment externally, select **Record payment**. Paying the active plan’s current invoice advances the date by one calendar month, preserving month-end dates and clipping to shorter months. Older invoices leave the current date unchanged. Dates follow Asia/Manila. Billing edits require a reason. Keep payment details and passwords out of reasons.
+
+Invoice issuance and payment confirmation are manual. There is no gateway charge, email delivery, automatic trial conversion, tax calculation or automatic access suspension. The portal lists the ten most recent audit entries per business. Plan prices are configured per tenant.
 
 ### Navigation and table search
 

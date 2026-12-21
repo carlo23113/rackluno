@@ -1,5 +1,17 @@
 # RackLuno progress
 
+## Platform owner portal · 2026-12-21
+
+Added dedicated platform access at `/platform`, separate from tenant roles. Sign in locally as `platform@rackluno.test` using the development password. Select **Create tenant** to provision an owner, then **Edit subscription**, **Issue invoice** and **Record payment**. Existing tenants start unassigned. The platform tracks active monthly plan value, unpaid balances and the most recent changes per business.
+
+Migration `202612210013_platform` adds platform access, per-business subscription terms, invoice snapshots, unique non-void invoices per due date and platform audit records. Concurrent edits use subscription versions. Recording full payment advances a matching active billing date by one month. Month-end dates stay at month end.
+
+The local upgrade used `pnpm generate`, `pnpm migrate` and `pnpm --filter @rackluno/database seed --platform-only`. Verified the desktop dashboard and phone subscription dialog in Chrome. The first desktop check exposed a sidebar style collision, corrected with a dedicated tenant layout. The browser suite respects the login throttle and retries after the server-specified delay.
+
+Passed on disposable PostgreSQL with `pnpm generate`, `pnpm migrate`, `pnpm seed`, `pnpm lint`, `pnpm typecheck`, `pnpm test` (34), `pnpm build`, `pnpm test:integration` (28), `PLAYWRIGHT_CHANNEL=chrome pnpm test:e2e` (13) and `git diff --check`. No applicable checks skipped. Verified cross-tenant invoice denial, role separation, concurrent issuance, void and replacement, paused billing, snapshot pricing, monthly renewal and onboarding through payment in Chrome.
+
+Remaining work includes production platform account provisioning, gateway payment confirmation, automatic invoicing, notifications and access enforcement for expired subscriptions. The first version loads the full tenant and invoice list. Add pagination before large-scale use.
+
 ## Employee roles and permissions · 2026-12-21
 
 Owners can edit employee roles, individual permissions and assigned branches in **Users → Roles & permissions**. Manager, Cashier and Staff are presets. Permissions apply across the employee’s assigned branches. New named roles and different permissions per branch are outside this editor. Employees use **Refresh permissions** to refresh their navigation. The API checks current access on subsequent requests.

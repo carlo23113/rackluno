@@ -23,7 +23,9 @@ onUnmounted(() => {
     <header :class="{ guest: !access.user }">
       <template v-if="access.user">
         <AppLogo />
-        <h1>{{ access.membership?.name }}</h1>
+        <h1>
+          {{ access.user.platformOwner ? 'Platform' : access.membership?.name }}
+        </h1>
       </template>
       <div class="actions">
         <button
@@ -54,7 +56,9 @@ onUnmounted(() => {
             <div>
               <strong>{{ access.user.email }}</strong
               ><span class="role">{{
-                access.membership?.role.toLowerCase()
+                access.user.platformOwner
+                  ? 'Platform owner'
+                  : access.membership?.role.toLowerCase()
               }}</span>
             </div>
           </div>

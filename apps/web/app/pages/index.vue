@@ -82,6 +82,10 @@ watch(
 watch([view, role], revealCurrentPage, { flush: 'post' })
 onMounted(revealCurrentPage)
 watchEffect(() => {
+  if (access.user?.platformOwner) {
+    void navigateTo('/platform', { replace: true })
+    return
+  }
   if (!role.value) return
   if (
     owner.value &&

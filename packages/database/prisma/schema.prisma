@@ -16,20 +16,54 @@ enum Role {
 }
 
 model User {
-  id           String        @id @default(uuid())
-  email        String        @unique
-  passwordHash String
-  memberships  Membership[]
-  sessions     AuthSession[]
+  platformOwner   Boolean         @default(false)
+  platformActions PlatformAudit[]
+  id              String          @id @default(uuid())
+  email           String          @unique
+  passwordHash    String
+  memberships     Membership[]
+  sessions        AuthSession[]
+}
+
+model SubscriptionInvoice {
+  id         String    @id @default(uuid())
+  businessId String
+  business   Business  @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  plan       String
+  amount     Int
+  due        String
+  issuedAt   DateTime  @default(now()) @db.Timestamptz(3)
+  status     String    @default("OPEN")
+  paidAt     DateTime? @db.Timestamptz(3)
+}
+
+model PlatformAudit {
+  id         String   @id @default(uuid())
+  businessId String
+  business   Business @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  actorId    String
+  actor      User     @relation(fields: [actorId], references: [id], onDelete: Restrict)
+  action     String
+  reason     String
+  at         DateTime @default(now()) @db.Timestamptz(3)
+
+  @@index([businessId, at])
 }
 
 model Business {
-  pricing        Json         @default("{}")
-  pricingVersion Int          @default(0)
-  id             String       @id @default(uuid())
-  name           String
-  branches       Branch[]
-  members        Membership[]
+  subscriptionVersion Int                   @default(0)
+  plan                String?
+  subscriptionStatus  String                @default("UNASSIGNED")
+  monthlyPrice        Int?
+  nextBill            String?
+  invoices            SubscriptionInvoice[]
+  platformActions     PlatformAudit[]
+  pricing             Json                  @default("{}")
+  pricingVersion      Int                   @default(0)
+  id                  String                @id @default(uuid())
+  name                String
+  branches            Branch[]
+  members             Membership[]
 }
 
 model Membership {

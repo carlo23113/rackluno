@@ -879,3 +879,66 @@ async function arrangeRoom(page: Page, branch: string) {
   await click('Save billing rules')
   await expect(modal).toBeHidden()
 }
+
+test('platform owner onboards a tenant and records a subscription payment', async ({
+  page,
+}) => {
+  await page.goto('/platform')
+  await expect(page).toHaveURL(/sign-in/)
+  await page.getByLabel('Email address').fill('platform@rackluno.test')
+  await page
+    .getByLabel('Password', { exact: true })
+    .fill(process.env.DEMO_PASSWORD!)
+  // The full suite can reach the API's 15 logins per minute on loopback.
+  test.setTimeout(105000)
+  const login = async () => {
+    const response = page.waitForResponse(
+      (r) => r.url().endsWith('/auth/login') && r.request().method() === 'POST',
+    )
+    await page.getByRole('button', { name: 'Sign in' }).click()
+    return response
+  }
+  let response = await login()
+  if (response.status() === 429) {
+    const seconds = Number(response.headers()['retry-after'] ?? 60)
+    await new Promise((resolve) => setTimeout(resolve, (seconds + 1) * 1000))
+    response = await login()
+  }
+  expect(response.status()).toBe(200)
+  await expect(page).toHaveURL(/platform$/)
+  const dialog = page.getByRole('dialog')
+  const click = (name: string) =>
+    page.getByRole('button', { name, exact: true }).click()
+  async function confirm(name: string) {
+    await dialog.getByLabel('Reason').fill('Browser verification')
+    await dialog.getByRole('button', { name, exact: true }).click()
+    await expect(dialog).toBeHidden()
+  }
+  const name = 'Demo tenant ' + Date.now()
+  await click('Create tenant')
+  await dialog.getByLabel('Business name').fill(name)
+  await dialog
+    .getByLabel('New owner email')
+    .fill(crypto.randomUUID() + '@rackluno.test')
+  await dialog.getByLabel('Owner password').fill(crypto.randomUUID())
+  await confirm('Create tenant')
+  await expect(page.getByRole('heading', { name })).toBeVisible()
+  await click('Edit subscription')
+  await dialog.getByLabel('Plan name').fill('Standard')
+  await dialog.getByLabel('Monthly price').fill('890.25')
+  await confirm('Save subscription')
+  await click('Issue invoice')
+  await confirm('Issue invoice')
+  await click('Record payment')
+  await confirm('Record payment')
+  await expect(page.getByText('PAID', { exact: true })).toBeVisible()
+  await page.reload()
+  await page.getByLabel('Find tenant').fill(name)
+  await expect(page.getByText('PAID', { exact: true })).toBeVisible()
+  await page.setViewportSize({ width: 390, height: 844 })
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  ).toBe(true)
+})
