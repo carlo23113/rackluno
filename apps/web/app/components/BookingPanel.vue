@@ -15,6 +15,8 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{ started: [] }>()
 const access = useAccess()
+const reservations = computed(() => access.enabled('RESERVATIONS'))
+const members = computed(() => access.enabled('MEMBERSHIPS'))
 const self = props.role === 'CUSTOMER'
 const path =
   '/businesses/' + props.branch.businessId + '/branches/' + props.branch.id
@@ -174,7 +176,11 @@ function play(id: string, reservationId?: string) {
 <template>
   <section class="bookings">
     <div class="floor-head">
-      <h2>{{ self ? 'My bookings' : 'Bookings' }}</h2>
+      <h2>
+        {{
+          self ? 'My bookings' : reservations ? 'Bookings' : 'Member walk-ins'
+        }}
+      </h2>
       <button :disabled="busy" @click="refresh">
         <UIcon name="i-lucide-refresh-cw" />Refresh bookings
       </button>
@@ -204,17 +210,19 @@ function play(id: string, reservationId?: string) {
         <p v-if="!data.customers.length">
           No customer accounts yet. An owner can create one.
         </p>
-        <strong v-if="member(customerId)"
+        <strong v-if="members && member(customerId)"
           >Membership · {{ member(customerId)?.discountPercent }}% off table
           play</strong
         >
-        <p>
+        <p v-if="members">
           Discounts apply at the start of play. Food and drinks stay at full
           price.
         </p>
       </div>
       <form class="box" @submit.prevent="reserve">
-        <h3><UIcon name="i-lucide-calendar-plus" /> Reserve a table</h3>
+        <h3 v-if="reservations">
+          <UIcon name="i-lucide-calendar-plus" /> Reserve a table
+        </h3>
         <p v-if="!data.tables.length">No tables at this branch yet.</p>
         <template v-else>
           <label
@@ -230,23 +238,31 @@ function play(id: string, reservationId?: string) {
               </option>
             </select></label
           >
-          <div class="times">
-            <label
-              >Start (Manila)<input
-                v-model="start"
-                type="datetime-local"
-                required
-            /></label>
-            <label
-              >End (Manila)<input v-model="end" type="datetime-local" required
-            /></label>
-          </div>
-          <div class="floor-head">
-            <button class="primary" :disabled="!customerId">
-              Reserve table
-            </button>
-          </div>
-          <div v-if="!self && selected" class="walk">
+          <template v-if="reservations"
+            ><div class="times">
+              <label
+                >Start (Manila)<input
+                  v-model="start"
+                  type="datetime-local"
+                  required
+              /></label>
+              <label
+                >End (Manila)<input
+                  v-model="end"
+                  type="datetime-local"
+                  required
+              /></label>
+            </div>
+            <div class="floor-head">
+              <button class="primary" :disabled="!customerId">
+                Reserve table
+              </button>
+            </div>
+          </template>
+          <div
+            v-if="!self && selected && members && access.enabled('TIMERS')"
+            class="walk"
+          >
             <h3>Member walk-in</h3>
             <PlayDuration
               v-if="
@@ -283,8 +299,8 @@ function play(id: string, reservationId?: string) {
           </div>
         </template>
       </form>
-      <h3>Current and upcoming reservations</h3>
-      <p v-if="!upcoming.length">No reservations yet.</p>
+      <h3 v-if="reservations">Current and upcoming reservations</h3>
+      <p v-if="reservations && !upcoming.length">No reservations yet.</p>
       <article v-for="r in upcoming" :key="r.id" class="box">
         <div class="floor-head">
           <strong
@@ -305,7 +321,7 @@ function play(id: string, reservationId?: string) {
         <template v-if="!r.checkedIn">
           <div class="floor-head">
             <button
-              v-if="!self && active(r)"
+              v-if="!self && active(r) && access.enabled('TIMERS')"
               class="primary"
               :disabled="table(r.tableId)?.occupied"
               @click="play(r.tableId, r.id)"

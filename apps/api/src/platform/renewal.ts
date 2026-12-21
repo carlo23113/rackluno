@@ -9,3 +9,11 @@ export function nextMonthlyDate(due: string) {
   if (!endOfMonth) last.setUTCDate(Math.min(day, last.getUTCDate()))
   return last.toISOString().split('T')[0]!
 }
+
+export function nextYearlyDate(due: string) {
+  const date = new Date(due + 'T00:00:00Z')
+  const month = date.getUTCMonth()
+  date.setUTCFullYear(date.getUTCFullYear() + 1)
+  if (date.getUTCMonth() !== month) date.setUTCDate(0)
+  return date.toISOString().split('T')[0]!
+}

@@ -1,3 +1,4 @@
+import { requireCapacity, rights } from '../platform/entitlements'
 import {
   Inject,
   Injectable,
@@ -195,6 +196,7 @@ export class FloorService {
           'pause',
           'resume',
           'stop',
+          'externalSettlement',
           'transfer',
           'extend',
         ].includes(cmd.action)
@@ -202,8 +204,27 @@ export class FloorService {
           throw new ForbiddenException()
         // Serialize short operator actions per branch, including both ends of a transfer.
         await tx.$queryRaw`SELECT id FROM "Branch" WHERE id=${scope.branchId} AND "businessId"=${scope.businessId} FOR UPDATE`
-        await tx.$queryRaw`SELECT id FROM "Business" WHERE id=${scope.businessId} FOR SHARE`
-        const targetId = await this.apply(tx, scope, cmd)
+        if (cmd.action === 'add' || (cmd.action === 'archive' && !cmd.archived))
+          await requireCapacity(tx, scope.businessId, 'table')
+        else
+          await tx.$queryRaw`SELECT id FROM "Business" WHERE id=${scope.businessId} FOR SHARE`
+        const { features } = await rights(tx, scope.businessId)
+        if (sessionAction && !features.includes('TIMERS'))
+          throw new ForbiddenException()
+        if (cmd.action === 'externalSettlement' && features.includes('POS'))
+          throw new ForbiddenException()
+        if (
+          cmd.action === 'start' &&
+          ((cmd.reservationId && !features.includes('RESERVATIONS')) ||
+            (cmd.customerId && !features.includes('MEMBERSHIPS')))
+        )
+          throw new ForbiddenException()
+        const targetId = await this.apply(
+          tx,
+          scope,
+          cmd,
+          features.includes('MEMBERSHIPS'),
+        )
         await tx.audit.create({
           data: {
             ...scope,
@@ -229,6 +250,7 @@ export class FloorService {
     tx: Prisma.TransactionClient,
     scope: Scope,
     cmd: FloorCommand,
+    memberships: boolean,
   ) {
     if (cmd.action === 'category' || cmd.action === 'removeCategory') {
       const existing = cmd.action === 'category' ? cmd.existing : cmd
@@ -456,7 +478,7 @@ export class FloorService {
           startedAt: now,
           ...price,
           customerId,
-          discountPercent: customer?.discountPercent ?? 0,
+          discountPercent: memberships ? (customer?.discountPercent ?? 0) : 0,
         },
       })
       if (booking)
@@ -465,6 +487,26 @@ export class FloorService {
           data: { sessionId: session.id },
         })
       return session.id
+    }
+    if (cmd.action === 'externalSettlement') {
+      if (!play || play.id !== cmd.sessionId || play.items.length)
+        throw new ConflictException()
+      const stoppedAt = play.stoppedAt ?? expiredAt(play, now)
+      if (!stoppedAt) throw new ConflictException()
+      const { fee } = quote(play, now)
+      await tx.playPause.updateMany({
+        where: { ...scope, sessionId: play.id, endedAt: null },
+        data: { endedAt: stoppedAt },
+      })
+      await tx.playSession.update({
+        where: { ...scope, id: play.id },
+        data: {
+          stoppedAt,
+          settledAt: now,
+          finalFee: play.finalFee ?? BigInt(fee),
+        },
+      })
+      return play.id
     }
     if (
       !play ||

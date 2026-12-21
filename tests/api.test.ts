@@ -1,5 +1,5 @@
 import { createHash, randomBytes } from 'node:crypto'
-import { session, tenants } from '@rackluno/shared'
+import { session, tenants, catalogPlan, floorSnapshot } from '@rackluno/shared'
 import 'dotenv/config'
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import { PrismaClient } from '@rackluno/database'
@@ -238,12 +238,47 @@ it('keeps platform access independent of memberships and scopes invoice changes'
   const row = (await list()).find((t) => t.name === name)!
   expect(row.owners).toEqual([email])
   const businessId = row.id
+  const catalog = async () =>
+    catalogPlan
+      .array()
+      .parse(await (await send('/platform/plans', token)).json())
+  const fields = {
+    name,
+    monthlyPrice: 12345,
+    yearlyPrice: 110005,
+    discount: 10,
+    tableLimit: 1,
+    branchLimit: 1,
+    features: ['TIMERS', 'POS'],
+    reason,
+  }
+  expect((await send('/platform/plans', owner.token, fields)).status).toBe(403)
+  expect((await send('/platform/plans', token, fields)).status).toBe(204)
+  const plans = await catalog()
+  expect(plans.find((p) => p.name === 'Starter')).toMatchObject({
+    monthlyPrice: 99900,
+    branchLimit: 1,
+    tableLimit: 5,
+    features: ['TIMERS', 'POS'],
+  })
+  expect(plans.find((p) => p.name === 'Professional')).toMatchObject({
+    monthlyPrice: 199900,
+    branchLimit: 1,
+    tableLimit: 15,
+  })
+  expect(plans.find((p) => p.name === 'Enterprise')).toMatchObject({
+    monthlyPrice: 399900,
+    branchLimit: null,
+    tableLimit: null,
+  })
+  const planId = plans.find((p) => p.name === name)!.id
   const plan = {
     businessId,
     action: 'SUBSCRIBE',
     subscriptionStatus: 'ACTIVE',
-    monthlyPrice: 12345,
-    plan: 'Test',
+    planId,
+    planVersion: 0,
+    cycle: 'MONTHLY',
     nextBill: '2027-01-01',
   }
   expect(await save({ ...plan, subscriptionVersion: 0 })).toBe(204)
@@ -265,9 +300,14 @@ it('keeps platform access independent of memberships and scopes invoice changes'
       subscriptionVersion: foreign.subscriptionVersion,
     }),
   ).toBe(404)
-  expect(
-    await save({ ...plan, monthlyPrice: 88888, subscriptionVersion: 2 }),
-  ).toBe(204)
+  const update = {
+    ...fields,
+    monthlyPrice: 88888,
+    existing: { id: planId, version: 0 },
+  }
+  expect((await send('/platform/plans', token, update)).status).toBe(204)
+  expect((await send('/platform/plans', token, update)).status).toBe(409)
+  plan.planVersion = 1
   expect(
     await save({
       businessId,
@@ -287,7 +327,7 @@ it('keeps platform access independent of memberships and scopes invoice changes'
   const result = await read()
   expect(result.invoices[0]).toMatchObject({ amount: 12345, status: 'PAID' })
   expect(result.nextBill).toBe('2027-02-01')
-  expect(result.history).toHaveLength(5)
+  expect(result.history).toHaveLength(4)
   expect(result.history[0]).toMatchObject({
     actor: 'platform@rackluno.test',
     reason,
@@ -314,6 +354,109 @@ it('keeps platform access independent of memberships and scopes invoice changes'
     }),
   ).toBe(204)
   expect(await save({ ...issue, subscriptionVersion: 8 })).toBe(409)
+  expect(
+    await save({
+      ...plan,
+      cycle: 'YEARLY',
+      subscriptionVersion: 8,
+      nextBill: '2028-02-29',
+    }),
+  ).toBe(204)
+  expect(await save({ ...issue, subscriptionVersion: 9 })).toBe(204)
+  const annual = (await read()).invoices[0]!
+  expect(annual).toMatchObject({ cycle: 'YEARLY', amount: 99005 })
+  expect(
+    await save({
+      businessId,
+      invoiceId: annual.id,
+      action: 'PAY',
+      subscriptionVersion: 10,
+    }),
+  ).toBe(204)
+  expect((await read()).nextBill).toBe('2029-02-28')
+
+  const cookie = randomBytes(48).toString('hex')
+  await db.authSession.create({
+    data: {
+      user: { connect: { email } },
+      digest: createHash('sha256').update(cookie).digest('hex'),
+      expiresAt: new Date(Date.now() + 60000),
+    },
+  })
+  const actor = session.parse(
+    await (await send('/auth/refresh', '', {}, 'refresh=' + cookie)).json(),
+  ).accessToken
+  const base = '/businesses/' + businessId
+  const branches = base + '/branches'
+  const createBranch = (name: string) => send(branches, actor, { name, reason })
+  const local = branch.parse(await (await createBranch('First')).json())
+  expect((await createBranch('Second')).status).toBe(422)
+  const root = branches + '/' + local.id
+  for (const suffix of ['/inventory', '/bookings'])
+    expect((await send(root + suffix, actor)).status).toBe(403)
+  expect(
+    (
+      await send(
+        base +
+          '/reports?from=2026-01-01&to=2026-01-01&interval=daily&costPercent=30',
+        actor,
+      )
+    ).status,
+  ).toBe(403)
+  expect((await send(root + '/pos', actor)).status).toBe(200)
+  const floor = async (data: object) =>
+    (await send(root + '/floor', actor, { ...data, reason })).status
+  const add = (name: string) =>
+    floor({ action: 'add', name, category: 'VIP', hourly: 10000 })
+  expect((await Promise.all([add('One'), add('Two')])).sort()).toEqual([
+    204, 422,
+  ])
+  const table = async () =>
+    floorSnapshot.parse(await (await send(root + '/floor', actor)).json())
+      .tables[0]!
+  const first = await table()
+  expect(
+    await floor({
+      action: 'archive',
+      tableId: first.id,
+      version: first.version,
+      archived: true,
+    }),
+  ).toBe(204)
+  expect(await add('Three')).toBe(204)
+  expect(
+    await floor({
+      action: 'archive',
+      tableId: first.id,
+      version: first.version + 1,
+      archived: false,
+    }),
+  ).toBe(422)
+  const change = (version: number, features: string[]) =>
+    send('/platform/plans', token, {
+      ...fields,
+      features,
+      existing: { id: planId, version },
+    })
+  expect((await change(1, ['INVENTORY'])).status).toBe(204)
+  expect((await send(root + '/pos', actor)).status).toBe(403)
+  expect((await send(root + '/inventory', actor)).status).toBe(200)
+  const act = async (action: string) => {
+    const t = await table()
+    return floor({
+      action,
+      tableId: t.id,
+      version: t.version,
+      sessionId: t.play?.id,
+    })
+  }
+  expect(await act('start')).toBe(403)
+  expect((await change(2, ['TIMERS'])).status).toBe(204)
+  expect(await act('start')).toBe(204)
+  expect((await change(3, [])).status).toBe(409)
+  expect(await act('stop')).toBe(204)
+  expect(await act('externalSettlement')).toBe(204)
+  expect((await table()).play).toBeNull()
 })
 
 it('allows a single rotation and revokes session on logout', async () => {

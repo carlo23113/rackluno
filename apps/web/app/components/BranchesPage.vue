@@ -1,6 +1,11 @@
 <script setup lang="ts">
 import { useAccess } from '../stores/access'
 const access = useAccess()
+const atLimit = computed(
+  () =>
+    access.branches.length >=
+    (access.membership?.entitlements.branchLimit ?? Infinity),
+)
 const createDialog = ref<HTMLDialogElement>()
 const name = ref('')
 const reason = ref('')
@@ -54,11 +59,12 @@ async function assign() {
         <button @click="access.reload()">
           <UIcon name="i-lucide-refresh-cw" />Refresh branches
         </button>
-        <button class="primary" @click="openCreate">
+        <button class="primary" :disabled="atLimit" @click="openCreate">
           <UIcon name="i-lucide-plus" />Create branch
         </button>
       </div>
     </div>
+    <p v-if="atLimit">Branch limit reached for this plan.</p>
     <div class="cards">
       <div class="sheet">
         <div v-if="access.branches.length" class="directory">
@@ -154,12 +160,11 @@ async function assign() {
           </button>
         </div>
         <p v-if="access.error" role="alert">{{ access.error }}</p>
-        <label>Branch name<input v-model.trim="name" required maxlength="80" /></label>
         <label
-          >Creation reason<input
-            v-model.trim="reason"
-            required
-            maxlength="160"
+          >Branch name<input v-model.trim="name" required maxlength="80"
+        /></label>
+        <label
+          >Creation reason<input v-model.trim="reason" required maxlength="160"
         /></label>
         <button class="primary" :disabled="access.busy || !name || !reason">
           Create branch

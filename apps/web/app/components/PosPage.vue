@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import { useAccess } from '../stores/access'
+const access = useAccess()
+const tracked = computed(() => access.enabled('INVENTORY'))
 import type { Branch, PosCommand, Tender } from '@rackluno/shared'
 import { itemTotal } from '@rackluno/billing'
 import CashierPos from './CashierPos.vue'
@@ -26,7 +29,7 @@ const products = computed(() => {
   return (state.value?.menu ?? []).map((item) => ({
     ...item,
     quantity: draft.value[item.id] ?? 0,
-    available: item.onHand - (ordered.get(item.id) ?? 0),
+    available: !tracked.value ? 99 : item.onHand - (ordered.get(item.id) ?? 0),
   }))
 })
 const matches = computed(() =>
@@ -164,9 +167,11 @@ function pay(payments: { method: Tender; amount: number }[]) {
           >
             <span class="ledger-row"
               ><small>{{
-                item.available > 0
-                  ? item.available + ' available'
-                  : 'Out of stock'
+                !tracked
+                  ? 'Available'
+                  : item.available > 0
+                    ? item.available + ' available'
+                    : 'Out of stock'
               }}</small
               ><UIcon name="i-lucide-plus"
             /></span>

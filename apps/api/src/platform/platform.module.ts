@@ -8,7 +8,7 @@ import {
   Post,
   UseGuards,
 } from '@nestjs/common'
-import { platformCommand } from '@rackluno/shared'
+import { platformCommand, savePlan } from '@rackluno/shared'
 import { Actor, AuthModule, SessionGuard } from '../auth/auth.module'
 import { parse } from '../validation'
 import { PlatformService } from './platform.service'
@@ -17,6 +17,15 @@ import { PlatformService } from './platform.service'
 @UseGuards(SessionGuard)
 class PlatformController {
   constructor(@Inject(PlatformService) private service: PlatformService) {}
+  @Get('plans')
+  plans(@Actor() actor: string) {
+    return this.service.plans(actor)
+  }
+  @Post('plans')
+  @HttpCode(204)
+  savePlan(@Actor() actor: string, @Body() body: unknown) {
+    return this.service.savePlan(actor, parse(savePlan, body))
+  }
   @Get()
   list(@Actor() actor: string) {
     return this.service.list(actor)

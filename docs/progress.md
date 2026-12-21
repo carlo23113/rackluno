@@ -1,5 +1,15 @@
 # RackLuno progress
 
+## Editable subscription plans · 2026-12-22
+
+Migration `202612210014_plans` adds Starter, Professional and Enterprise. In **Platform → Plans**, create or edit a plan, configure the six features, caps, independent monthly and yearly prices and whole-percent yearly discount. Use **Tenants → Edit subscription** to assign the plan and billing cycle. Default annual list prices equal twelve monthly payments with zero discount. Enterprise has unlimited branches and tables. Unassigned and legacy tenants keep prior access until assigned. Lower limits prevent additions and restores while preserving existing resources.
+
+Plan updates apply across subscribers. Issued invoices retain their amount and cycle. The API checks tenant features and employee access, serializes capacity checks and rejects changes that could strand open sessions, shifts or pending reservations. Refresh permissions to update menus. POS can operate without stock tracking. Timer-only businesses can confirm external settlement without generating POS receipts.
+
+Verified on separate PostgreSQL 18 with `pnpm generate`, `pnpm migrate`, `pnpm seed`, `pnpm lint`, `pnpm typecheck`, `pnpm test` (35), `pnpm build`, `pnpm test:integration` (28), `PLAYWRIGHT_CHANNEL=chrome pnpm test:e2e` (13) and `git diff --check`. All passed. Checked concurrent table additions, limits on restores and branches, stale edits, access changes, invoice pricing, leap-day renewal and the browser journey from plan creation through payment. Inspected the plan list and mobile editor in Chrome.
+
+The original local PostgreSQL service on port 5434 was offline and its temporary cluster lacked startup files. No migration was applied to that cluster. Recover the original instance before upgrading it with `pnpm generate` and `pnpm migrate`. Verification and the demo preview used isolated data. Gateway payments and automatic suspension remain outside this change.
+
 ## Platform owner portal · 2026-12-21
 
 Added dedicated platform access at `/platform`, separate from tenant roles. Sign in locally as `platform@rackluno.test` using the development password. Select **Create tenant** to provision an owner, then **Edit subscription**, **Issue invoice** and **Record payment**. Existing tenants start unassigned. The platform tracks active monthly plan value, unpaid balances and the most recent changes per business.

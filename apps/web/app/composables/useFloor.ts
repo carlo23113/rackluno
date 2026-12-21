@@ -167,6 +167,10 @@ export function useFloor(branch: Branch) {
       await access.floorRequest(path, command)
       return true
     } catch (e) {
+      if (e instanceof ApiError && e.status === 422)
+        throw new Error(
+          'Table limit reached. Archive an unused table or upgrade your plan.',
+        )
       if (e instanceof ApiError && e.status === 409)
         throw new Error(
           command.action === 'add'

@@ -6,6 +6,10 @@ import {
   type Permission,
 } from '@rackluno/shared'
 import { itemTotal } from '@rackluno/billing'
+import { useAccess } from '../stores/access'
+const access = useAccess()
+const pos = computed(() => access.enabled('POS'))
+const timers = computed(() => access.enabled('TIMERS'))
 const registerPanel = ref<{ open: (id?: string) => void }>()
 function bill(id: string) {
   dialog.value?.close()
@@ -47,9 +51,15 @@ const extendFrom = computed(() =>
 function remaining(t: FloorTable) {
   return Math.max(0, Date.parse(t.play!.plannedEnd!) - now.value)
 }
-const mode = ref<'extend' | 'play' | 'configure' | 'add' | 'transfer' | 'stop'>(
-  'play',
-)
+const mode = ref<
+  | 'extend'
+  | 'play'
+  | 'configure'
+  | 'add'
+  | 'transfer'
+  | 'stop'
+  | 'externalSettlement'
+>('play')
 const name = ref('')
 const category = ref('Standard')
 const rate = ref('200.00')
@@ -139,7 +149,7 @@ function resetFilters() {
 }
 function open(t?: FloorTable) {
   if (t?.play && orderOnly.value) {
-    bill(t.play.id)
+    if (pos.value) bill(t.play.id)
     return
   }
   selected.value = t
@@ -156,7 +166,9 @@ function open(t?: FloorTable) {
   maintenance.value = t?.maintenance ?? false
   dialog.value?.showModal()
 }
-function choose(next: 'extend' | 'transfer' | 'stop' | 'configure') {
+function choose(
+  next: 'extend' | 'transfer' | 'stop' | 'configure' | 'externalSettlement',
+) {
   mode.value = next
   minutes.value = next === 'extend' ? 30 : 0
   reason.value = message.value = ''
@@ -254,7 +266,7 @@ async function submit(
           <UIcon name="i-lucide-plus" /> Add table
         </button>
         <button
-          v-if="!orderOnly"
+          v-if="!orderOnly && pos"
           class="primary"
           :disabled="!live"
           @click="registerPanel?.open()"
@@ -312,7 +324,7 @@ async function submit(
         :key="t.id"
         class="table-tile"
         :data-state="status(t)"
-        :disabled="!live || (orderOnly && !t.play)"
+        :disabled="!live || (orderOnly && (!t.play || !pos))"
         @click="open(t)"
       >
         <span class="tile-head"
@@ -376,6 +388,7 @@ async function submit(
       </button>
     </div>
     <CashierPos
+      v-if="pos"
       ref="registerPanel"
       :branch="branch"
       :tables="tables"
@@ -471,6 +484,10 @@ async function submit(
             :play="selected.play"
             :clock="now"
           />
+          <p v-if="mode === 'externalSettlement'">
+            Confirm payment was collected outside RackLuno. This releases the
+            table without a POS receipt.
+          </p>
           <p v-if="mode === 'stop'">
             Stopping freezes the final fee and keeps this table unavailable
             until settlement. This cannot be undone.
@@ -494,6 +511,7 @@ async function submit(
                   add: 'Save table',
                   configure: 'Save settings',
                   transfer: 'Confirm transfer',
+                  externalSettlement: 'Confirm external settlement',
                   stop: 'Confirm stop',
                 }[mode]
               }}
@@ -501,7 +519,7 @@ async function submit(
           </template>
           <template v-else-if="selected">
             <button
-              v-if="selected.play"
+              v-if="selected.play && pos"
               type="button"
               class="primary"
               @click="bill(selected.play.id)"
@@ -514,6 +532,7 @@ async function submit(
             </button>
             <template
               v-if="
+                timers &&
                 !selected.play &&
                 !selected.maintenance &&
                 current &&
@@ -549,6 +568,13 @@ async function submit(
             </p>
             <p v-if="selected.play?.status === 'Awaiting settlement'">
               Final fee {{ php(selected.play.fee) }} · Awaiting settlement
+              <button
+                v-if="!pos"
+                type="button"
+                @click="choose('externalSettlement')"
+              >
+                Settle externally
+              </button>
             </p>
             <template v-else-if="selected.play">
               <template v-if="selected.play.walkIn">

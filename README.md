@@ -61,11 +61,27 @@ Open [Platform](http://localhost:3000/platform) with the dedicated development a
 Platform access uses a separate server-checked user flag. Tenant administrators cannot grant it through Users. A platform account has no implicit branch membership or access to tenant POS, staff management or customer bookings. The portal shows business names, owner emails, branch and account counts, subscriptions, invoices and recent platform changes.
 
 1. Search existing tenants or select **Create tenant**. Provide a business name, unused owner email, password of 16–256 characters and reason. Share credentials securely. The new business owner creates their first branch after signing in.
-2. Select **Edit subscription** to set the plan name, monthly PHP price, status and billing date or trial end. Existing businesses begin unassigned. Active, trial, paused and cancelled states track billing only. They do not restrict hall access. Monthly recurring revenue sums active plan prices. Outstanding is the total of open invoices, including overdue amounts.
+2. Select **Tenants → Edit subscription** and choose a plan, monthly or yearly billing, status and billing date or trial end. Active, trial, paused and cancelled states track billing only. The assigned plan controls features. Monthly recurring revenue includes one twelfth of each active discounted yearly price. Outstanding is the total of open invoices, including overdue amounts.
 3. Select **Issue invoice** for a paid active plan. The invoice retains the agreed amount and plan even after edits. Each business can have only one non-void invoice per due date. Void an incorrect open invoice before replacing it.
-4. After confirming full payment externally, select **Record payment**. Paying the active plan’s current invoice advances the date by one calendar month, preserving month-end dates and clipping to shorter months. Older invoices leave the current date unchanged. Dates follow Asia/Manila. Billing edits require a reason. Keep payment details and passwords out of reasons.
+4. After confirming full payment externally, select **Record payment**. Paying the active plan’s current invoice advances the date by one billing cycle. Monthly renewals preserve month ends and clip to shorter months. February 29 renews on February 28 the following year. Payments on a different cycle or due date leave the current billing date unchanged. Dates follow Asia/Manila. Billing edits require a reason. Keep payment details and passwords out of reasons.
 
-Invoice issuance and payment confirmation are manual. There is no gateway charge, email delivery, automatic trial conversion, tax calculation or automatic access suspension. The portal lists the ten most recent audit entries per business. Plan prices are configured per tenant.
+Invoice issuance and payment confirmation are manual. There is no gateway charge, email delivery, automatic trial conversion, tax calculation or automatic access suspension. The portal lists the ten most recent audit entries per business.
+
+### Subscription plans
+
+Migration `202612210014_plans` installs these editable defaults once. Existing custom subscriptions keep their monthly terms. Legacy and unassigned tenants retain unrestricted plan access until a catalog plan is selected. Employee access still depends on roles and assigned branches.
+
+| Plan | Monthly | Yearly list | Active tables | Branches | Included features |
+| --- | ---: | ---: | ---: | ---: | --- |
+| Starter | ₱999 | ₱11,988 | 5 | 1 | Table timers and POS |
+| Professional | ₱1,999 | ₱23,988 | 15 | 1 | All six |
+| Enterprise | ₱3,999 | ₱47,988 | Unlimited | Unlimited | All six |
+
+In **Platform → Plans**, choose **Create plan** or **Edit plan**. Enter independent monthly and yearly prices in PHP. A whole percentage from 0 to 100 applies once to the yearly list price, rounded to the nearest centavo. For example, ₱10,000 with 20% off bills ₱8,000 per year. The initial yearly discounts are 0%. Blank table and branch limits mean unlimited.
+
+Choose table timers, POS, inventory, advanced reports, reservations and memberships independently. Enter a reason and save. Changes apply to all subscribers on subsequent API requests and future invoices. Use **Refresh permissions** to reload tenant menus. The server blocks incompatible changes during unsettled play, open shifts or pending reservations. Issued invoices keep their original plan name, amount and cycle.
+
+Table limits count non-archived tables across the business. At or above a limit, new branches or tables and table restoration are blocked as applicable. Lowering limits preserves existing resources. Without inventory, POS sales skip stock checks and deductions. Without POS, operators can confirm external settlement for stopped timers. That action releases the table with an audit record and creates no receipt or recorded payment.
 
 ### Navigation and table search
 
@@ -298,7 +314,7 @@ A business is a tenant. A business owns branches. Users gain access through memb
 6. **Bookings and memberships.** Prevent overlapping reservations, support customer accounts and apply eligible discounts once.
 7. **Release readiness.** Automate checks in GitHub Actions. Document staging on AWS EC2 and RDS, backup restoration, migrations, rollback and monitoring. Keep production deployment separate.
 
-The first three milestones form the cashier MVP. Later work includes PayMongo subscriptions, S3 uploads, automatic table lights and offline synchronization. Subscription prices remain undecided.
+The first three milestones form the cashier MVP. Later work includes PayMongo subscriptions, S3 uploads, automatic table lights and offline synchronization. Subscription defaults are editable in the platform portal.
 
 ## Session rules and proposed defaults
 

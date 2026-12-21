@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import { useAccess } from '../stores/access'
+const access = useAccess()
+const tracked = computed(() => access.enabled('INVENTORY'))
 import {
   type Register,
   type FloorTable,
@@ -21,11 +24,12 @@ const selected = ref('')
 const available = computed(() =>
   props.state.menu.map((item) => ({
     ...item,
-    remaining:
-      item.onHand -
-      props.play.items
-        .filter((line) => line.itemId === item.id)
-        .reduce((sum, line) => sum + line.quantity, 0),
+    remaining: !tracked.value
+      ? 99
+      : item.onHand -
+        props.play.items
+          .filter((line) => line.itemId === item.id)
+          .reduce((sum, line) => sum + line.quantity, 0),
   })),
 )
 const limit = computed(() =>
@@ -138,7 +142,13 @@ function checkout(payments: { method: Tender; amount: number }[]) {
               :disabled="m.remaining <= 0"
             >
               {{ m.name }} · {{ php(m.price) }} ·
-              {{ m.remaining > 0 ? m.remaining + ' available' : 'Unavailable' }}
+              {{
+                !tracked
+                  ? 'Available'
+                  : m.remaining > 0
+                    ? m.remaining + ' available'
+                    : 'Unavailable'
+              }}
             </option>
           </select></label
         >

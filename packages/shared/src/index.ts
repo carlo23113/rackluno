@@ -45,12 +45,19 @@ export function effectivePermissions(member: {
   return permissions.parse(member.permissions)
 }
 export const branch = z.object({ id, name: z.string(), businessId: id })
+import { entitlements } from './platform'
 export * from './platform'
 export const profile = z.object({
   platformOwner: z.boolean(),
   email: z.email(),
   memberships: z.array(
-    z.object({ businessId: id, name: z.string(), role, permissions }),
+    z.object({
+      businessId: id,
+      name: z.string(),
+      role,
+      permissions,
+      entitlements,
+    }),
   ),
 })
 export const staff = z.object({
@@ -198,7 +205,7 @@ export const floorCommand = z.discriminatedUnion('action', [
     minutes,
   }),
   z.strictObject({
-    action: z.enum(['pause', 'resume', 'stop']),
+    action: z.enum(['pause', 'resume', 'stop', 'externalSettlement']),
     ...target,
     sessionId: id,
   }),

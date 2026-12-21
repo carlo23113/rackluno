@@ -41,10 +41,25 @@ const role = computed(() => access.membership?.role)
 const owner = computed(() => role.value === 'OWNER')
 const customer = computed(() => role.value === 'CUSTOMER')
 const permissions = computed(() => access.membership?.permissions ?? [])
-const canBook = computed(() => permissions.value.includes('OPERATIONS'))
+const operator = computed(() => permissions.value.includes('OPERATIONS'))
+const pos = computed(() => operator.value && access.enabled('POS'))
+const reservations = computed(
+  () => access.enabled('RESERVATIONS') && (operator.value || customer.value),
+)
+const bookings = computed(
+  () =>
+    reservations.value ||
+    (operator.value &&
+      access.enabled('MEMBERSHIPS') &&
+      access.enabled('TIMERS')),
+)
 const manage = computed(() => permissions.value.includes('TABLES'))
-const inventory = computed(() => permissions.value.includes('INVENTORY'))
-const reports = computed(() => permissions.value.includes('REPORTS'))
+const inventory = computed(
+  () => access.enabled('INVENTORY') && permissions.value.includes('INVENTORY'),
+)
+const reports = computed(
+  () => access.enabled('REPORTS') && permissions.value.includes('REPORTS'),
+)
 const view = computed<
   Tab | 'pos' | 'inventory' | 'branches' | 'users' | 'tables' | 'billing'
 >({
@@ -54,7 +69,7 @@ const view = computed<
     if (route.path === '/users' && owner.value) return 'users'
     if (route.path === '/branches' && owner.value) return 'branches'
     if (route.path === '/inventory' && inventory.value) return 'inventory'
-    if (route.path === '/pos' && canBook.value) return 'pos'
+    if (route.path === '/pos' && pos.value) return 'pos'
     return tab.value
   },
   set(next) {
@@ -72,9 +87,12 @@ const view = computed<
 })
 watch(
   () =>
-    [access.membership?.businessId, role.value, permissions.value.join()].join(
-      '/',
-    ),
+    [
+      access.membership?.businessId,
+      role.value,
+      permissions.value.join(),
+      access.membership?.entitlements.features.join(),
+    ].join('/'),
   () => {
     tab.value = 'floor'
   },
@@ -102,7 +120,7 @@ watchEffect(() => {
       !owner.value) ||
     (route.path === '/tables' && !manage.value) ||
     (route.path === '/inventory' && !inventory.value) ||
-    (route.path === '/pos' && !canBook.value)
+    (route.path === '/pos' && !pos.value)
   )
     showWorkspace('/', true)
 })
@@ -165,21 +183,21 @@ function choice(event: Event) {
               }}
             </button>
             <button
-              v-if="canBook"
+              v-if="pos"
               :aria-current="view === 'pos' ? 'page' : undefined"
               @click="view = 'pos'"
             >
               <UIcon name="i-lucide-shopping-bag" />POS
             </button>
             <button
-              v-if="canBook || customer"
+              v-if="reservations"
               :aria-current="view === 'calendar' ? 'page' : undefined"
               @click="view = 'calendar'"
             >
               <UIcon name="i-lucide-calendar-days" />Calendar
             </button>
             <button
-              v-if="canBook || customer"
+              v-if="bookings"
               :aria-current="
                 view === 'bookings' || (customer && view === 'floor')
                   ? 'page'
@@ -187,7 +205,9 @@ function choice(event: Event) {
               "
               @click="view = 'bookings'"
             >
-              <UIcon name="i-lucide-book-open" />Bookings
+              <UIcon name="i-lucide-book-open" />{{
+                reservations ? 'Bookings' : 'Member walk-ins'
+              }}
             </button>
             <button
               v-if="inventory"
@@ -257,7 +277,7 @@ function choice(event: Event) {
       />
       <template v-else>
         <LazyPosPage
-          v-if="view === 'pos' && canBook && access.selected"
+          v-if="view === 'pos' && pos && access.selected"
           :branch="access.selected"
           :key="access.selected.id"
           :manage="permissions.includes('REGISTER_ADMIN')"
@@ -268,9 +288,7 @@ function choice(event: Event) {
           :branch="access.selected"
         />
         <LazyTableCalendar
-          v-else-if="
-            view === 'calendar' && access.selected && (canBook || customer)
-          "
+          v-else-if="view === 'calendar' && access.selected && reservations"
           :key="access.selected.id"
           :branch="access.selected"
           :customer="customer"
@@ -279,13 +297,17 @@ function choice(event: Event) {
           v-else-if="
             access.selected &&
             access.membership &&
-            ((view === 'bookings' && canBook) || customer)
+            bookings &&
+            (view === 'bookings' || customer)
           "
           :key="access.selected.id"
           :role="access.membership.role"
           :branch="access.selected"
           @started="view = 'floor'"
         />
+        <p v-else-if="customer">
+          Reservations are unavailable on this subscription.
+        </p>
         <LiveFloor
           v-else-if="access.selected && access.membership"
           :key="access.selected.id"

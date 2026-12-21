@@ -1,4 +1,5 @@
-import { nextMonthlyDate } from './renewal'
+import { checkTransition } from './entitlements'
+import { nextMonthlyDate, nextYearlyDate } from './renewal'
 import {
   ConflictException,
   ForbiddenException,
@@ -8,7 +9,13 @@ import {
 } from '@nestjs/common'
 import { argon2id, hash } from 'argon2'
 import { Prisma } from '@rackluno/database'
-import { tenants, type PlatformCommand } from '@rackluno/shared'
+import {
+  catalogPlan,
+  yearlyTotal,
+  type SavePlan,
+  tenants,
+  type PlatformCommand,
+} from '@rackluno/shared'
 import { Database } from '../db'
 
 type Tx = Prisma.TransactionClient
@@ -23,6 +30,60 @@ async function authorize(tx: Tx, id: string) {
 @Injectable()
 export class PlatformService {
   constructor(@Inject(Database) private db: Database) {}
+  async plans(actor: string) {
+    await authorize(this.db, actor)
+    return catalogPlan.array().parse(
+      await this.db.plan.findMany({
+        orderBy: [{ monthlyPrice: 'asc' }, { name: 'asc' }],
+      }),
+    )
+  }
+  async savePlan(actorId: string, { existing, reason, ...fields }: SavePlan) {
+    try {
+      await this.db.$transaction(async (tx) => {
+        await authorize(tx, actorId)
+        const plan = existing
+          ? await tx.plan.update({
+              where: existing,
+              data: { ...fields, version: { increment: 1 } },
+            })
+          : await tx.plan.create({ data: fields })
+        if (existing) {
+          const assigned = await tx.business.updateManyAndReturn({
+            where: { planId: plan.id },
+            data: {
+              plan: plan.name,
+              monthlyPrice: plan.monthlyPrice,
+              subscriptionVersion: { increment: 1 },
+            },
+            select: { id: true },
+          })
+          await checkTransition(
+            tx,
+            assigned.map((b) => b.id),
+            plan.features,
+          )
+        }
+        await tx.platformAudit.create({
+          data: {
+            actorId,
+            planId: plan.id,
+            reason,
+            action:
+              (existing ? 'UPDATE_PLAN ' : 'CREATE_PLAN ') +
+              JSON.stringify(fields),
+          },
+        })
+      })
+    } catch (e) {
+      if (
+        e instanceof Prisma.PrismaClientKnownRequestError &&
+        ['P2002', 'P2025'].includes(e.code)
+      )
+        throw new ConflictException()
+      throw e
+    }
+  }
   async list(actor: string) {
     await authorize(this.db, actor)
     const rows = await this.db.business.findMany({
@@ -32,6 +93,9 @@ export class PlatformService {
         name: true,
         subscriptionVersion: true,
         plan: true,
+        planId: true,
+        cycle: true,
+        catalogPlan: true,
         nextBill: true,
         monthlyPrice: true,
         subscriptionStatus: true,
@@ -52,6 +116,10 @@ export class PlatformService {
       rows.map((row) => ({
         ...row,
         ...row._count,
+        amount:
+          row.cycle === 'YEARLY' && row.catalogPlan
+            ? yearlyTotal(row.catalogPlan)
+            : row.monthlyPrice,
         owners: row.members.map((m) => m.user.email),
         invoices: row.invoices.map((i) => ({
           ...i,
@@ -96,6 +164,8 @@ export class PlatformService {
           return
         }
         const { businessId, subscriptionVersion } = cmd
+        if (cmd.action === 'SUBSCRIBE')
+          await tx.$queryRaw`SELECT id FROM "Plan" WHERE id=${cmd.planId} FOR SHARE`
         const updated = await tx.business.updateMany({
           where: { id: businessId, subscriptionVersion },
           data: { subscriptionVersion: { increment: 1 } },
@@ -103,34 +173,57 @@ export class PlatformService {
         if (!updated.count) throw new ConflictException()
         const where = { id: businessId }
         if (cmd.action === 'SUBSCRIBE') {
-          const { plan, monthlyPrice, nextBill, subscriptionStatus } = cmd
+          const { planId, cycle, nextBill, subscriptionStatus } = cmd
+          const selected = await tx.plan.findUnique({ where: { id: planId } })
+          if (!selected || selected.version !== cmd.planVersion)
+            throw new ConflictException()
+          const { name: plan, monthlyPrice } = selected
+          await checkTransition(tx, [businessId], selected.features)
+          const amount =
+            cycle === 'YEARLY' ? yearlyTotal(selected) : monthlyPrice
           await tx.business.update({
             where,
-            data: { plan, monthlyPrice, nextBill, subscriptionStatus },
+            data: {
+              planId,
+              cycle,
+              plan,
+              monthlyPrice,
+              nextBill,
+              subscriptionStatus,
+            },
           })
           await audit(
             businessId,
             [
               subscriptionStatus,
               plan,
-              'PHP ' + (monthlyPrice / 100).toFixed(2),
+              cycle,
+              'PHP ' + (amount / 100).toFixed(2),
               nextBill,
             ].join(' · '),
           )
           return
         }
         if (cmd.action === 'ISSUE') {
-          const { plan, monthlyPrice, nextBill, subscriptionStatus } =
-            await tx.business.findUniqueOrThrow({ where })
-          if (
-            !plan ||
-            !monthlyPrice ||
-            !nextBill ||
-            subscriptionStatus !== 'ACTIVE'
-          )
+          const {
+            plan,
+            monthlyPrice,
+            nextBill,
+            subscriptionStatus,
+            cycle,
+            catalogPlan,
+          } = await tx.business.findUniqueOrThrow({
+            where,
+            include: { catalogPlan: true },
+          })
+          const amount =
+            cycle === 'YEARLY' && catalogPlan
+              ? yearlyTotal(catalogPlan)
+              : monthlyPrice
+          if (!plan || !amount || !nextBill || subscriptionStatus !== 'ACTIVE')
             throw new ConflictException()
           const invoice = await tx.subscriptionInvoice.create({
-            data: { businessId, plan, amount: monthlyPrice, due: nextBill },
+            data: { businessId, plan, cycle, amount, due: nextBill },
           })
           await audit(businessId, 'Issued invoice ' + invoice.id)
           return
@@ -150,13 +243,17 @@ export class PlatformService {
         })
         // Late payments must not advance a different billing period.
         if (paid) {
-          const nextBill = nextMonthlyDate(invoice.due)
+          const nextBill =
+            invoice.cycle === 'YEARLY'
+              ? nextYearlyDate(invoice.due)
+              : nextMonthlyDate(invoice.due)
           if (nextBill.length !== 10) throw new ConflictException()
           await tx.business.updateMany({
             where: {
               id: businessId,
               subscriptionStatus: 'ACTIVE',
               nextBill: invoice.due,
+              cycle: invoice.cycle,
             },
             data: { nextBill },
           })

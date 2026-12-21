@@ -104,7 +104,7 @@ async function save() {
               maxlength="256"
           /></label>
         </template>
-        <label
+        <label v-if="access.enabled('MEMBERSHIPS')"
           >{{ customer ? 'New' : 'Initial' }} discount (%)<input
             v-model.number="discount"
             type="number"
@@ -112,7 +112,7 @@ async function save() {
             max="100"
             required
         /></label>
-        <p>
+        <p v-if="access.enabled('MEMBERSHIPS')">
           Applies to new table sessions at all branches. Enter 0 to remove the
           discount.
         </p>

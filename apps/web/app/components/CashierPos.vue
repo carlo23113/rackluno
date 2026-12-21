@@ -277,7 +277,7 @@ function print() {
                 step="0.01"
                 required
             /></label>
-            <label
+            <label v-if="access.enabled('INVENTORY')"
               >Opening stock<input
                 v-model.number="openingStock"
                 required

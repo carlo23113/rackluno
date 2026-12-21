@@ -4,6 +4,7 @@ import {
   profile,
   session,
   staff,
+  type Feature,
   type Branch,
   type Profile,
   type Staff,
@@ -23,6 +24,8 @@ export const useAccess = defineStore('access', () => {
   const membership = computed(() =>
     user.value?.memberships.find((m) => m.businessId === businessId.value),
   )
+  const enabled = (feature: Feature) =>
+    membership.value?.entitlements.features.includes(feature) ?? false
   const branches = ref<Branch[]>([])
   const selected = ref<Branch>()
   const people = ref<Staff[]>([])
@@ -87,7 +90,9 @@ export const useAccess = defineStore('access', () => {
         clear()
         await navigateTo('/sign-in', { replace: true })
         if (login) error.value = 'Check your email and password.'
-      } else if (status === 409)
+      } else if (status === 422)
+        error.value = 'Your subscription branch limit has been reached.'
+      else if (status === 409)
         error.value = 'A branch with that name already exists.'
       else if (status === 400) error.value = 'Check all fields and try again.'
       else if (status === 403 || status === 404)
@@ -173,6 +178,7 @@ export const useAccess = defineStore('access', () => {
     }
   }
   return {
+    enabled,
     floorRequest,
     socketToken: () => token,
     user,

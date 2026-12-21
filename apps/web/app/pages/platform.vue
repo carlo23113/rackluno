@@ -1,5 +1,8 @@
 <script setup lang="ts">
 import {
+  catalogPlan,
+  yearlyTotal,
+  type CatalogPlan,
   platformCommand,
   tenants,
   states,
@@ -7,10 +10,12 @@ import {
   type PlatformCommand,
 } from '@rackluno/shared'
 import { useAccess, ApiError } from '../stores/access'
-import { php, localStamp, centavos } from '../utils/pos'
+import { php, localStamp } from '../utils/pos'
 
 defineOptions({ name: 'PlatformPortal' })
 const access = useAccess()
+const showPlans = ref(false)
+const plans = ref<CatalogPlan[]>([])
 const rows = ref<Tenant[]>([])
 const busy = ref(false)
 const error = ref('')
@@ -35,7 +40,12 @@ const active = computed(() =>
   rows.value.filter((t) => t.subscriptionStatus === 'ACTIVE'),
 )
 const monthly = computed(() =>
-  active.value.reduce((sum, t) => sum + (t.monthlyPrice ?? 0), 0),
+  Math.round(
+    active.value.reduce(
+      (sum, t) => sum + (t.amount ?? 0) * (t.cycle === 'YEARLY' ? 1 : 12),
+      0,
+    ) / 12,
+  ),
 )
 const invoices = computed(() => rows.value.flatMap((t) => t.invoices))
 const open = computed(() => invoices.value.filter((i) => i.status === 'OPEN'))
@@ -47,18 +57,30 @@ const canIssue = computed(() => {
   const t = current.value
   return (
     t?.subscriptionStatus === 'ACTIVE' &&
-    !!t.monthlyPrice &&
+    !!t.amount &&
     !t.invoices.some((i) => i.due === t.nextBill && i.status !== 'VOID')
   )
 })
+function planSaved() {
+  notice.value = 'Plan saved.'
+  void refresh()
+}
 async function refresh() {
   if (busy.value || !access.user?.platformOwner) return
   busy.value = true
   error.value = ''
   try {
-    rows.value = tenants.parse(await access.floorRequest('/platform'))
+    const [businesses, catalog] = await Promise.all([
+      access.floorRequest('/platform'),
+      access.floorRequest('/platform/plans'),
+    ])
+    plans.value = catalogPlan.array().parse(catalog)
+    rows.value = tenants.parse(businesses)
   } catch (e) {
-    if (e instanceof ApiError && e.status === 403) rows.value = []
+    if (e instanceof ApiError && e.status === 403) {
+      rows.value = []
+      plans.value = []
+    }
     error.value = 'Could not load tenants. Refresh permissions and retry.'
   } finally {
     busy.value = false
@@ -97,8 +119,9 @@ const name = ref('')
 const email = ref('')
 const password = ref('')
 const reason = ref('')
-const plan = ref('')
-const price = ref('')
+const planId = ref('')
+const chosen = computed(() => plans.value.find((p) => p.id === planId.value))
+const cycle = ref<Tenant['cycle']>('MONTHLY')
 const due = ref('')
 const state = ref<Tenant['subscriptionStatus']>('ACTIVE')
 function edit(
@@ -111,8 +134,8 @@ function edit(
   target.value = t
   state.value =
     t && t.subscriptionStatus !== 'UNASSIGNED' ? t.subscriptionStatus : 'ACTIVE'
-  plan.value = t?.plan ?? ''
-  price.value = t?.monthlyPrice != null ? (t.monthlyPrice / 100).toFixed(2) : ''
+  planId.value = t?.planId ?? ''
+  cycle.value = t?.cycle ?? 'MONTHLY'
   due.value = t?.nextBill ?? today()
   name.value =
     email.value =
@@ -134,8 +157,9 @@ async function save() {
         subscriptionVersion: t.subscriptionVersion,
         ...(action.value === 'SUBSCRIBE'
           ? {
-              plan: plan.value,
-              monthlyPrice: centavos(price.value),
+              planId: planId.value,
+              planVersion: chosen.value?.version,
+              cycle: cycle.value,
               subscriptionStatus: state.value,
               nextBill: due.value,
             }
@@ -164,7 +188,7 @@ async function save() {
     formError.value =
       e instanceof ApiError && e.status === 409
         ? t
-          ? 'Billing changed or an invoice already exists. Close and refresh.'
+          ? 'Refresh and retry. Check for duplicate invoices or unfinished sessions, shifts and bookings before removing features.'
           : 'Email already in use. Choose a new owner email.'
         : 'Could not save. Check the fields and your connection.'
     return
@@ -188,9 +212,21 @@ async function save() {
           <span class="eyebrow">Platform owner</span>
           <h2>Tenants &amp; subscriptions</h2>
         </div>
-        <button class="primary" :disabled="busy" @click="edit('CREATE')">
-          Create tenant
-        </button>
+        <div class="actions">
+          <button :aria-pressed="!showPlans" @click="showPlans = false">
+            Tenants</button
+          ><button :aria-pressed="showPlans" @click="showPlans = true">
+            Plans
+          </button>
+          <button
+            v-if="!showPlans"
+            class="primary"
+            :disabled="busy"
+            @click="edit('CREATE')"
+          >
+            Create tenant
+          </button>
+        </div>
       </div>
       <div class="totals">
         <article>
@@ -209,7 +245,13 @@ async function save() {
         </article>
       </div>
       <p v-if="notice" role="status">{{ notice }}</p>
-      <div class="tenant-layout">
+      <PlanCatalog
+        v-if="showPlans"
+        :plans="plans"
+        :busy="busy"
+        @saved="planSaved"
+      />
+      <div v-else class="tenant-layout">
         <article>
           <div class="floor-head">
             <h3>Businesses</h3>
@@ -258,8 +300,9 @@ async function save() {
             </p>
             <h3>
               {{ current.plan ?? 'No plan assigned' }}
-              <template v-if="current.monthlyPrice != null"
-                >· {{ php(current.monthlyPrice) }} / month</template
+              <template v-if="current.amount != null"
+                >· {{ php(current.amount) }} /
+                {{ current.cycle === 'YEARLY' ? 'year' : 'month' }}</template
               >
             </h3>
             <p v-if="current.nextBill">
@@ -285,7 +328,7 @@ async function save() {
             </div>
             <p>
               Billing status does not block workspace access. Recording payment
-              advances the current active billing date by one month.
+              advances the current active billing date by one billing cycle.
             </p>
           </article>
           <article>
@@ -293,7 +336,9 @@ async function save() {
             <p v-if="!current.invoices.length">No invoices issued yet.</p>
             <div class="entry" v-for="bill in current.invoices" :key="bill.id">
               <div class="floor-head">
-                <strong>{{ php(bill.amount) }} · {{ bill.plan }}</strong
+                <strong
+                  >{{ php(bill.amount) }} · {{ bill.plan }} ·
+                  {{ bill.cycle }}</strong
                 ><b>{{
                   bill.status === 'OPEN' && bill.due < today()
                     ? 'OVERDUE'
@@ -372,15 +417,38 @@ async function save() {
             </template>
             <template v-else-if="action === 'SUBSCRIBE'">
               <label
-                >Plan name<input v-model.trim="plan" maxlength="80" required
-              /></label>
+                >Subscription plan<select required v-model="planId">
+                  <option disabled value="">Choose a plan</option>
+                  <option v-for="p in plans" :value="p.id" :key="p.id">
+                    {{ p.name }}
+                  </option>
+                </select></label
+              >
               <label
-                >Monthly price (PHP)<input
-                  v-model="price"
-                  inputmode="decimal"
-                  pattern="[0-9]+([.][0-9]{1,2})?"
-                  required
-              /></label>
+                >Billing cycle<select v-model="cycle">
+                  <option value="MONTHLY">Monthly</option>
+                  <option value="YEARLY">Yearly</option>
+                </select></label
+              >
+              <p v-if="chosen">
+                <strong>{{
+                  php(
+                    cycle === 'MONTHLY'
+                      ? chosen.monthlyPrice
+                      : yearlyTotal(chosen),
+                  )
+                }}</strong>
+                {{
+                  cycle === 'MONTHLY'
+                    ? 'per month'
+                    : 'per year · ' + chosen.discount + '% off'
+                }}
+                · {{ chosen.tableLimit ?? 'Unlimited' }} tables ·
+                {{ chosen.branchLimit ?? 'Unlimited' }} branches
+              </p>
+              <p v-if="target?.plan && !target.planId">
+                Select a catalog plan to replace the existing custom price.
+              </p>
               <label
                 >Plan status<select v-model="state">
                   <option v-for="s in states.options" :key="s">{{ s }}</option>
@@ -394,7 +462,7 @@ async function save() {
             </template>
             <template v-else>
               <strong
-                >{{ php(invoice?.amount ?? target?.monthlyPrice ?? 0) }} · Due
+                >{{ php(invoice?.amount ?? target?.amount ?? 0) }} · Due
                 {{ invoice?.due ?? target?.nextBill }}</strong
               >
               <p v-if="action === 'PAY'">
@@ -489,6 +557,11 @@ small {
   text-align: left;
   display: grid;
   gap: 0.25rem;
+}
+.actions button[aria-pressed='true'] {
+  background: var(--tint);
+  color: var(--accent);
+  border-color: var(--accent);
 }
 .directory button[aria-pressed='true'] {
   box-shadow: inset 4px 0 var(--accent);

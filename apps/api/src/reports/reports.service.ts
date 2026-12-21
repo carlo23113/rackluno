@@ -1,3 +1,4 @@
+import { requireFeature } from '../platform/entitlements'
 import { effectivePermissions } from '@rackluno/shared'
 import {
   BadRequestException,
@@ -22,6 +23,7 @@ export class ReportsService {
         })
         if (!member || !effectivePermissions(member).includes('REPORTS'))
           throw new ForbiddenException()
+        await requireFeature(tx, businessId, 'REPORTS')
         const branches = await tx.branch.findMany({
           where: {
             ...branchScope(businessId, userId, member.role),

@@ -1,3 +1,4 @@
+import { requireFeature } from '../platform/entitlements'
 import {
   ConflictException,
   ForbiddenException,
@@ -21,6 +22,7 @@ const limit = 20
 const actor = { select: { user: { select: { email: true } } } }
 async function check(tx: Tx, scope: Scope, userId: string) {
   const permissions = await authorize(tx, userId, scope)
+  await requireFeature(tx, scope.businessId, 'INVENTORY')
   if (!permissions.includes('INVENTORY')) throw new ForbiddenException()
 }
 

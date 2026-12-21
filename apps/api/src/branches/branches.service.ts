@@ -1,3 +1,4 @@
+import { limits, requireCapacity } from '../platform/entitlements'
 import {
   ConflictException,
   ForbiddenException,
@@ -32,7 +33,9 @@ export class BranchService {
       select: {
         platformOwner: true,
         email: true,
-        memberships: { include: { business: true } },
+        memberships: {
+          include: { business: { include: { catalogPlan: true } } },
+        },
       },
     })
     return profile.parse({
@@ -42,6 +45,7 @@ export class BranchService {
         ...m,
         permissions: effectivePermissions(m),
         name: m.business.name,
+        entitlements: limits(m.business.catalogPlan),
       })),
     })
   }
@@ -147,6 +151,7 @@ export class BranchService {
     try {
       return await this.db.$transaction(async (tx) => {
         await this.membership(tx, actorId, businessId, true)
+        await requireCapacity(tx, businessId, 'branch')
         const row = await tx.branch.create({
           data: { businessId, name: data.name },
         })

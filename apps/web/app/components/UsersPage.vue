@@ -72,7 +72,10 @@ const matches = computed(() =>
 )
 function scope(user: DirectoryUser) {
   if (user.role === 'OWNER') return 'All branches'
-  if (user.role === 'CUSTOMER') return user.discountPercent + '% off table play'
+  if (user.role === 'CUSTOMER')
+    return !access.enabled('MEMBERSHIPS')
+      ? 'Customer'
+      : user.discountPercent + '% off table play'
   return (
     user.branchIds
       .map((id) => branches.value.get(id))
@@ -158,7 +161,10 @@ async function save() {
           <UIcon name="i-lucide-refresh-cw" />Refresh users
         </button>
         <button
-          v-if="tab === 'Customers'"
+          v-if="
+            tab === 'Customers' &&
+            (access.enabled('RESERVATIONS') || access.enabled('MEMBERSHIPS'))
+          "
           class="primary"
           :disabled="!access.selected"
           @click="customerDialog?.open()"
@@ -166,7 +172,7 @@ async function save() {
           <UIcon name="i-lucide-user-plus" />Create customer account
         </button>
         <button
-          v-else
+          v-else-if="tab !== 'Customers'"
           class="primary"
           :disabled="!access.branches.length"
           @click="open()"
@@ -234,7 +240,7 @@ async function save() {
               Roles &amp; permissions
             </button>
             <button
-              v-if="user.role === 'CUSTOMER'"
+              v-if="user.role === 'CUSTOMER' && access.enabled('MEMBERSHIPS')"
               :disabled="!access.selected"
               @click="customerDialog?.open(user)"
             >

@@ -1,3 +1,4 @@
+import { requireFeature, rights } from '../platform/entitlements'
 import { effectivePermissions } from '@rackluno/shared'
 import { pricingRules } from '@rackluno/shared'
 import {
@@ -45,6 +46,7 @@ export class BookingsService {
     return this.db.$transaction(
       async (tx) => {
         const operator = (await access(tx, actor, scope)) !== 'CUSTOMER'
+        await requireFeature(tx, scope.businessId, 'RESERVATIONS')
         const tables = await tx.floorTable.findMany({
           where: { ...scope, archived: false },
           orderBy: { name: 'asc' },
@@ -118,6 +120,12 @@ export class BookingsService {
     return this.db.$transaction(
       async (tx) => {
         const role = await access(tx, actor, scope)
+        const { features } = await rights(tx, scope.businessId)
+        if (
+          !features.includes('RESERVATIONS') &&
+          (!features.includes('MEMBERSHIPS') || role === 'CUSTOMER')
+        )
+          throw new ForbiddenException()
         const userId = role === 'CUSTOMER' ? actor : undefined
         const members = await tx.membership.findMany({
           where: { businessId: scope.businessId, role: 'CUSTOMER', userId },
@@ -156,7 +164,13 @@ export class BookingsService {
         })
         return bookingList.parse({
           serverTime: now.getTime(),
-          customers: members.map((m) => ({ ...m, email: m.user.email })),
+          customers: members.map((m) => ({
+            ...m,
+            discountPercent: features.includes('MEMBERSHIPS')
+              ? m.discountPercent
+              : 0,
+            email: m.user.email,
+          })),
           tables: tables.map((t) => ({
             id: t.id,
             name: t.name,
@@ -192,6 +206,18 @@ export class BookingsService {
       await this.db.$transaction(async (tx) => {
         const role = await access(tx, actorId, scope)
         await tx.$queryRaw`SELECT id FROM "Branch" WHERE id=${scope.branchId} AND "businessId"=${scope.businessId} FOR UPDATE`
+        await tx.$queryRaw`SELECT id FROM "Business" WHERE id=${scope.businessId} FOR SHARE`
+        const { features } = await rights(tx, scope.businessId)
+        if (
+          cmd.action === 'discount' ||
+          (cmd.action === 'enroll' && cmd.discountPercent !== 0)
+        ) {
+          if (!features.includes('MEMBERSHIPS')) throw new ForbiddenException()
+        } else if (
+          !features.includes('RESERVATIONS') &&
+          !(cmd.action === 'enroll' && features.includes('MEMBERSHIPS'))
+        )
+          throw new ForbiddenException()
         const targetId = await this.apply(
           tx,
           actorId,

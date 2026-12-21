@@ -1,0 +1,23 @@
+CREATE TABLE "Plan" (
+  "id" TEXT PRIMARY KEY,
+  "name" TEXT NOT NULL UNIQUE,
+  "version" INTEGER NOT NULL DEFAULT 0,
+  "monthlyPrice" INTEGER NOT NULL CHECK ("monthlyPrice" >= 0),
+  "yearlyPrice" INTEGER NOT NULL CHECK ("yearlyPrice" >= 0),
+  "discount" INTEGER NOT NULL CHECK ("discount" BETWEEN 0 AND 100),
+  "tableLimit" INTEGER CHECK ("tableLimit" > 0),
+  "branchLimit" INTEGER CHECK ("branchLimit" > 0),
+  "features" TEXT[] NOT NULL
+);
+INSERT INTO "Plan" ("id","name","monthlyPrice","yearlyPrice","discount","tableLimit","branchLimit","features") VALUES
+ ('10000000-0000-4000-8000-000000000101','Starter',99900,1198800,0,5,1,ARRAY['TIMERS','POS']),
+ ('10000000-0000-4000-8000-000000000102','Professional',199900,2398800,0,15,1,ARRAY['TIMERS','POS','INVENTORY','REPORTS','RESERVATIONS','MEMBERSHIPS']),
+ ('10000000-0000-4000-8000-000000000103','Enterprise',399900,4798800,0,NULL,NULL,ARRAY['TIMERS','POS','INVENTORY','REPORTS','RESERVATIONS','MEMBERSHIPS']);
+ALTER TABLE "Business"
+  ADD COLUMN "planId" TEXT REFERENCES "Plan"("id") ON DELETE RESTRICT,
+  ADD COLUMN "cycle" TEXT NOT NULL DEFAULT 'MONTHLY' CHECK ("cycle" IN ('MONTHLY','YEARLY'));
+CREATE INDEX "Business_planId_idx" ON "Business"("planId");
+ALTER TABLE "SubscriptionInvoice" ADD COLUMN "cycle" TEXT NOT NULL DEFAULT 'MONTHLY' CHECK ("cycle" IN ('MONTHLY','YEARLY'));
+ALTER TABLE "PlatformAudit" ALTER COLUMN "businessId" DROP NOT NULL,
+  ADD COLUMN "planId" TEXT REFERENCES "Plan"("id") ON DELETE RESTRICT,
+  ADD CHECK ("businessId" IS NOT NULL OR "planId" IS NOT NULL);

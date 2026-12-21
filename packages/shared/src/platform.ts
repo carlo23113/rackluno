@@ -3,6 +3,54 @@ import { z } from 'zod'
 const label = z.string().trim().min(1).max(80)
 const reason = z.string().trim().min(1).max(160)
 const price = z.int().min(0).max(2147483647)
+export const feature = z.enum([
+  'TIMERS',
+  'POS',
+  'INVENTORY',
+  'REPORTS',
+  'RESERVATIONS',
+  'MEMBERSHIPS',
+])
+export type Feature = z.infer<typeof feature>
+export const featureNames: Record<Feature, string> = {
+  TIMERS: 'Table timers',
+  POS: 'POS',
+  INVENTORY: 'Inventory',
+  REPORTS: 'Advanced reports',
+  RESERVATIONS: 'Reservations',
+  MEMBERSHIPS: 'Memberships',
+}
+export const cycle = z.enum(['MONTHLY', 'YEARLY'])
+const limit = z.int().positive().max(2147483647).nullable()
+export const entitlements = z.object({
+  tableLimit: limit,
+  branchLimit: limit,
+  features: z
+    .array(feature)
+    .max(feature.options.length)
+    .refine((values) => new Set(values).size === values.length),
+})
+export const planFields = entitlements.extend({
+  name: label,
+  monthlyPrice: price,
+  yearlyPrice: price,
+  discount: z.int().min(0).max(100),
+})
+export const catalogPlan = planFields.extend({
+  id: z.uuid(),
+  version: z.int().nonnegative(),
+})
+export type CatalogPlan = z.infer<typeof catalogPlan>
+export const savePlan = planFields
+  .extend({
+    existing: catalogPlan.pick({ id: true, version: true }).optional(),
+    reason,
+  })
+  .strict()
+export type SavePlan = z.infer<typeof savePlan>
+export function yearlyTotal(plan: { yearlyPrice: number; discount: number }) {
+  return Math.round((plan.yearlyPrice * (100 - plan.discount)) / 100)
+}
 const target = {
   businessId: z.uuid(),
   subscriptionVersion: z.int().nonnegative(),
@@ -20,8 +68,9 @@ export const platformCommand = z.discriminatedUnion('action', [
   z.strictObject({
     ...target,
     action: z.literal('SUBSCRIBE'),
-    plan: label,
-    monthlyPrice: price,
+    planId: z.uuid(),
+    planVersion: z.int().nonnegative(),
+    cycle,
     subscriptionStatus: states,
     nextBill: z.iso.date(),
   }),
@@ -41,6 +90,9 @@ export const tenants = z.array(
     branches: z.int(),
     members: z.int(),
     subscriptionVersion: z.int(),
+    planId: z.uuid().nullable(),
+    cycle,
+    amount: price.nullable(),
     plan: label.nullable(),
     monthlyPrice: price.nullable(),
     subscriptionStatus: states.or(z.literal('UNASSIGNED')),
@@ -49,6 +101,7 @@ export const tenants = z.array(
       z.object({
         id: z.uuid(),
         plan: label,
+        cycle,
         amount: price,
         due: z.iso.date(),
         status: z.enum(['OPEN', 'PAID', 'VOID']),

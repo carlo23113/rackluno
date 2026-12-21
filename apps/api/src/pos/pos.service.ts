@@ -1,3 +1,4 @@
+import { requireFeature, rights } from '../platform/entitlements'
 import {
   BadRequestException,
   ConflictException,
@@ -28,8 +29,11 @@ export class PosService {
 
   read(actor: string, scope: Scope) {
     return this.db.$transaction(
-      async (tx) =>
-        readRegister(tx, scope, actor, await authorize(tx, actor, scope)),
+      async (tx) => {
+        const permissions = await authorize(tx, actor, scope)
+        await requireFeature(tx, scope.businessId, 'POS')
+        return readRegister(tx, scope, actor, permissions)
+      },
       { isolationLevel: 'RepeatableRead' },
     )
   }
@@ -37,6 +41,7 @@ export class PosService {
     return this.db.$transaction(
       async (tx) => {
         const permissions = await authorize(tx, actor, scope)
+        await requireFeature(tx, scope.businessId, 'POS')
         if (!permissions.includes('OPERATIONS')) throw new ForbiddenException()
         return readReceipt(
           tx,
@@ -62,6 +67,8 @@ export class PosService {
           throw new ForbiddenException()
         // Use the same lock as floor changes so stop, transfer and checkout cannot race.
         await tx.$queryRaw`SELECT id FROM "Branch" WHERE id=${scope.branchId} AND "businessId"=${scope.businessId} FOR UPDATE`
+        await tx.$queryRaw`SELECT id FROM "Business" WHERE id=${scope.businessId} FOR SHARE`
+        await requireFeature(tx, scope.businessId, 'POS')
         const applied =
           'checkoutKey' in cmd
             ? await this.checkout(tx, scope, actorId, cmd)
@@ -141,6 +148,8 @@ export class PosService {
         const item = await tx.menuItem.create({
           data: { ...scope, name: cmd.name, price: cmd.price },
         })
+        if (cmd.openingStock)
+          await requireFeature(tx, scope.businessId, 'INVENTORY')
         if (cmd.openingStock)
           await move(tx, scope, userId, {
             itemId: item.id,
@@ -277,7 +286,8 @@ export class PosService {
           price,
         })),
       })
-    await deduct(tx, scope, actorId, receipt.id, items)
+    if ((await rights(tx, scope.businessId)).features.includes('INVENTORY'))
+      await deduct(tx, scope, actorId, receipt.id, items)
     if (payments.length)
       await tx.payment.createMany({
         data: payments.map((p) => ({
@@ -299,11 +309,14 @@ export class PosService {
     const menu = await tx.menuItem.findMany({
       where: { ...scope, id: { in: items.map((line) => line.itemId) } },
     })
+    const tracked = (await rights(tx, scope.businessId)).features.includes(
+      'INVENTORY',
+    )
     const byId = new Map(menu.map((item) => [item.id, item]))
     return items.map(({ itemId, quantity }) => {
       const item = byId.get(itemId)
       if (!item) throw new NotFoundException()
-      if ((existing.get(itemId) ?? 0) + quantity > item.onHand)
+      if (tracked && (existing.get(itemId) ?? 0) + quantity > item.onHand)
         throw new ConflictException('Insufficient stock')
       return { itemId, quantity, name: item.name, price: item.price }
     })
