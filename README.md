@@ -38,6 +38,12 @@ pnpm dev
 
 Open [RackLuno](http://localhost:3000) and [API health](http://localhost:3001/health). Use localhost consistently for cookies and origin validation. The API reads `WEB_ORIGIN`. The web app defaults to `http://localhost:3001` and accepts `NUXT_PUBLIC_API` at runtime.
 
+### One development database
+
+Use [the client portal](http://localhost:3000/) and [the platform portal](http://localhost:3000/platform) on the same web server. Both use the API at `http://localhost:3001`. The API and Prisma Studio read the root `.env`. The Compose database is `rackluno` at `127.0.0.1:5434` in the persistent `rackluno_data` volume. Keep Docker Desktop running. After a restart, run the Compose command above, then `pnpm dev` and `pnpm db:studio` in separate terminals. Existing data persists without seeding again.
+
+If the portal and Studio disagree, check for shell overrides of `DATABASE_URL` or `NUXT_PUBLIC_API` and restart the affected processes. Use a separate disposable database for integration and browser tests, which create and change records.
+
 Run `pnpm db:studio` from the workspace root to inspect the database configured in `.env`. Open the URL Prisma Studio prints in the terminal, usually [localhost:5555](http://localhost:5555). Press Ctrl+C to stop Studio.
 
 If Studio reports `Can't reach database server at 127.0.0.1:5434` with the Compose setup, open Docker Desktop and keep it running. From the repository root, run `docker compose --env-file .env -f infrastructure/compose.yaml up -d --wait postgres` and refresh Studio. This reuses the `rackluno_data` volume. If you expected existing records and the volume is missing, locate your backup before initializing a replacement. A fresh seed creates demo data only.

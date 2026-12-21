@@ -1,5 +1,13 @@
 # RackLuno progress
 
+## Shared local development database · 2026-12-22
+
+Consolidated both portals on port 3000, the API on 3001 and Studio on 5555 using the Docker database `rackluno` on port 5434. Retired the separate preview API on 3291. The former preview URL on 3290 forwards to 3000 for the current session only. Use the standard portal links after a restart.
+
+Created private `pg_dump -Fc` backups of both databases and checked their archive listings with `pg_restore --list`. The preview database remains separate as a historical copy. A serializable Prisma transaction imported Corner Pocket’s Starter cancellation, paid invoice and six audit records, matching actors by email and verified role. Blue Chalk retained its Enterprise trial. Existing local credentials, memberships and branch records were preserved. No reset, reseed or migration was needed.
+
+A local Playwright check in Chrome matched the same paid invoice ID in both portals and the Studio SubscriptionInvoice response. No billing command was issued during verification. `pnpm lint`, `pnpm typecheck`, `pnpm test` (40), `pnpm build` and `git diff --check` passed. The full integration and browser suites were skipped for this data and documentation change to keep test transactions out of the shared database.
+
 ## Local Prisma Studio connectivity · 2026-12-22
 
 The temporary PostgreSQL cluster lost startup files. Its files were left untouched. Docker had no existing RackLuno volume. Started Docker Desktop and ran `docker compose --env-file .env -f infrastructure/compose.yaml up -d --wait postgres` on port 5434. Applied 15 migrations with `pnpm migrate` and initialized only the new volume with `pnpm seed`. The two demo businesses do not include prior local records. Recovering those requires a separate backup or recovery effort.
