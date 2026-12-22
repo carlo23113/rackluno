@@ -3,6 +3,7 @@ import type { FloorTable } from '@rackluno/shared'
 const props = defineProps<{
   tables: FloorTable[]
   live: boolean
+  closed?: boolean
   edit?: boolean
   staff?: boolean
   now: number
@@ -134,7 +135,9 @@ function status(t: FloorTable) {
     Date.parse(t.reservation.startsAt) <= props.now &&
     Date.parse(t.reservation.endsAt) > props.now
     ? 'Reserved'
-    : 'Available'
+    : props.closed
+      ? 'Closed'
+      : 'Available'
 }
 </script>
 <template>

@@ -1,3 +1,4 @@
+import { branchHours, requireHours } from '../branches/hours'
 import { requireFeature, rights } from '../platform/entitlements'
 import { effectivePermissions } from '@rackluno/shared'
 import { pricingRules } from '@rackluno/shared'
@@ -80,6 +81,7 @@ export class BookingsService {
           },
         })
         return calendarDay.parse({
+          operatingHours: await branchHours(tx, scope),
           serverTime: Date.now(),
           tables: tables.map(({ sessions, reservations, ...table }) => {
             const play = sessions[0]
@@ -168,6 +170,7 @@ export class BookingsService {
           where: { id: scope.businessId },
         })
         return bookingList.parse({
+          operatingHours: await branchHours(tx, scope),
           serverTime: now.getTime(),
           customers: members.map((m) => ({
             ...m,
@@ -323,6 +326,7 @@ export class BookingsService {
       where: { ...scope, id: cmd.tableId, archived: false },
     })
     if (!customer || !table) throw new NotFoundException()
+    await requireHours(tx, scope, startsAt, endsAt)
     const target = { ...scope, tableId: table.id }
     if (
       table.maintenance ||

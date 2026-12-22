@@ -2,6 +2,9 @@ import { it, expect, beforeAll, afterAll } from 'vitest'
 import { PrismaClient } from '@rackluno/database'
 import {
   displaySettings,
+  storeSettings,
+  allDayHours,
+  type OperatingHours,
   displaySnapshot,
   businessPricing,
   bookingList,
@@ -1026,4 +1029,91 @@ it('exposes a limited branch snapshot only while the owner link is valid', async
       where: { branchId: local.id, action: { startsWith: 'DISPLAY_' } },
     }),
   ).toBe(3)
+})
+
+it('enforces operating hours for reservations and walk-ins without blocking closeout', async () => {
+  const businessId = local.businessId
+  const branch = await db.branch.create({
+    data: { businessId, name: 'Weekly ' + crypto.randomUUID() },
+  })
+  const table = await db.floorTable.create({
+    data: {
+      businessId,
+      branchId: branch.id,
+      name: 'Club',
+      category: 'Standard',
+      hourly: 10000,
+    },
+  })
+  const customerId = (
+    await db.membership.findFirstOrThrow({
+      where: { businessId, role: 'CUSTOMER', active: true },
+    })
+  ).userId
+  const settings = owner.path + '/settings'
+  async function update(operatingHours: OperatingHours | null) {
+    const current = storeSettings.parse(
+      await (await send(settings, owner.token)).json(),
+    )
+    const { id, ...profile } = current.branches.find((b) => b.id === branch.id)!
+    const payload = {
+      scope: 'branch',
+      branchId: id,
+      profile: { ...profile, operatingHours },
+      reason,
+    }
+    expect((await send(settings, other.token, payload)).status).toBe(403)
+    expect((await send(settings, owner.token, payload)).status).toBe(204)
+  }
+  const hours = allDayHours().map(() => ({
+    mode: 'custom' as const,
+    opens: '18:00',
+    closes: '02:00',
+  }))
+  await update(hours)
+  const booking = {
+    action: 'reserve',
+    customerId,
+    tableId: table.id,
+    startsAt: '2090-01-05T15:30:00.000Z',
+    endsAt: '2090-01-05T18:00:00.000Z',
+  }
+  expect(
+    await change(
+      owner,
+      { ...booking, endsAt: '2090-01-05T18:01:00.000Z' },
+      branch,
+    ),
+  ).toBe(422)
+  expect(await change(owner, booking, branch)).toBe(204)
+  const closed = allDayHours().map(() => ({ mode: 'closed' as const }))
+  await update(closed)
+  const view = calendarDay.parse(
+    await (
+      await send(bookings(branch) + '/calendar?date=2090-01-05', owner.token)
+    ).json(),
+  )
+  expect(view.operatingHours).toEqual(closed)
+  expect(view.tables[0]!.reservations).toHaveLength(1)
+  const start = command((await read(branch))[0]!, 'start')
+  expect(await act(start, owner, branch)).toBe(422)
+  expect(await act({ ...start, minutes: 30 }, owner, branch)).toBe(422)
+  const held = await db.reservation.findFirstOrThrow({
+    where: { tableId: table.id },
+  })
+  expect(
+    await change(
+      owner,
+      { action: 'cancel', reservationId: held.id, reason },
+      branch,
+    ),
+  ).toBe(204)
+  await update(null)
+  expect(await act({ ...start, minutes: 30 }, owner, branch)).toBe(204)
+  await update(closed)
+  const playing = (await read(branch))[0]!
+  expect(
+    await act({ ...command(playing, 'extend'), minutes: 30 }, owner, branch),
+  ).toBe(422)
+  expect(await act(command(playing, 'stop'), owner, branch)).toBe(204)
 })

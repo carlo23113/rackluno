@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import {
   calendarDay,
+  withinHours,
+  outsideHours,
   bookingList,
   type BookingCommand,
   type CalendarDay,
@@ -9,6 +11,7 @@ import {
 } from '@rackluno/shared'
 import { ApiError, useAccess } from '../stores/access'
 import {
+  calendarHours,
   dayStart,
   manilaDay,
   manilaTime,
@@ -76,6 +79,9 @@ const ranges = computed(() => {
     return { label, count }
   })
 })
+const openings = computed(() =>
+  calendarHours(day.value?.operatingHours ?? null, date.value),
+)
 const rows = computed(() =>
   Array.from({ length: 12 }, (_, i) => {
     const at = dayStart(date.value) + (12 * period.value + i) * slotLength
@@ -84,7 +90,7 @@ const rows = computed(() =>
       current: at <= now.value && now.value < at + slotLength,
       slots: tables.value.map((t) => ({
         table: t,
-        parts: slotParts(t, at, now.value),
+        parts: slotParts(t, at, now.value, openings.value.ranges),
       })),
     }
   }),
@@ -138,7 +144,12 @@ watch(date, () => {
 watch([filter, period, date], () => {
   schedule.value?.scrollTo(0, 0)
 })
+function resumeCalendar() {
+  if (!document.hidden && !loading.value && !saving.value) void load()
+}
 onMounted(() => {
+  window.addEventListener('focus', resumeCalendar)
+  window.addEventListener('online', resumeCalendar)
   void load()
   timer = window.setInterval(() => {
     if (!day.value) return
@@ -154,6 +165,8 @@ onMounted(() => {
 })
 onUnmounted(() => {
   generation++
+  window.removeEventListener('focus', resumeCalendar)
+  window.removeEventListener('online', resumeCalendar)
   window.clearInterval(timer)
 })
 async function select(table: CalendarDay['tables'][number], part: Part) {
@@ -185,6 +198,16 @@ async function reserve() {
     problem.value = 'Choose a future start and a later end.'
     return
   }
+  if (
+    !withinHours(
+      day.value?.operatingHours ?? null,
+      from.getTime(),
+      to.getTime(),
+    )
+  ) {
+    problem.value = outsideHours
+    return
+  }
   const command: BookingCommand = {
     action: 'reserve',
     tableId: selection.value.id,
@@ -206,9 +229,11 @@ async function reserve() {
     await load()
   } catch (e) {
     problem.value =
-      e instanceof ApiError && e.status === 409
-        ? 'This time is no longer available. Close to see the updated calendar.'
-        : 'Could not confirm this reservation. Check your bookings before retrying.'
+      e instanceof ApiError && e.status === 422
+        ? outsideHours
+        : e instanceof ApiError && e.status === 409
+          ? 'This time is no longer available. Close to see the updated calendar.'
+          : 'Could not confirm this reservation. Check your bookings before retrying.'
     await load()
   } finally {
     saving.value = false
@@ -221,6 +246,10 @@ async function reserve() {
       <div>
         <h2>Table calendar</h2>
         <p>Manila time · Select an available slot to reserve it.</p>
+        <p v-if="day" class="day-hours" aria-live="polite">
+          {{ branch.name }} · {{ format.format(dayStart(date)) }} {{ date }} ·
+          <strong>{{ openings.label }}</strong>
+        </p>
       </div>
       <div class="controls">
         <button @click="goToday">Today</button>
@@ -634,6 +663,10 @@ td button:focus-visible {
 ) {
   color: var(--amber);
   background: color-mix(in srgb, var(--amber) 13%, var(--surface));
+}
+.block[data-state='Closed'] {
+  color: var(--muted);
+  background: var(--paper);
 }
 .block[data-state='Maintenance'] {
   color: var(--red);

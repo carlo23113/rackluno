@@ -235,7 +235,9 @@ onUnmounted(() => {
                 ? 'Ready to play'
                 : t.status === 'Reserved'
                   ? 'Held for booking'
-                  : 'Out of service'
+                  : t.status === 'Closed'
+                    ? 'Outside operating hours'
+                    : 'Out of service'
             }}</span>
           </div>
         </article>

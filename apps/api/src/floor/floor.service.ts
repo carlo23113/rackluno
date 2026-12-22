@@ -1,3 +1,4 @@
+import { branchHours, requireHours } from '../branches/hours'
 import { billingAllowed, subscriptionRequired } from '../subscriptions/access'
 import {
   requireCapacity,
@@ -70,6 +71,7 @@ export class FloorService {
         })
         const now = new Date()
         return floorSnapshot.parse({
+          operatingHours: await branchHours(tx, scope),
           serverTime: now.getTime(),
           tableLimitReached:
             manage &&
@@ -481,8 +483,10 @@ export class FloorService {
         cmd.minutes,
         cmd.packageName,
       )
-      if (!booking)
+      if (!booking) {
+        await requireHours(tx, scope, now, price.plannedEnd)
         await requireWindow(table.id, price.overtime ? null : price.plannedEnd)
+      }
       const customerId = booking?.customerId ?? cmd.customerId
       const customer = customerId
         ? await tx.membership.findFirst({
@@ -547,6 +551,7 @@ export class FloorService {
         new Date(Math.max(play.plannedEnd?.getTime() ?? 0, now.getTime())),
         cmd.minutes,
       )
+      await requireHours(tx, scope, now, plannedEnd)
       await requireWindow(table.id, play.overtime ? null : plannedEnd)
       const pricing = pricingSnapshot.parse(play.pricing)
       await tx.playSession.update({

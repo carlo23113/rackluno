@@ -1,3 +1,4 @@
+import { operatingHours } from './hours'
 import { pricingRules } from './pricing'
 import { z } from 'zod'
 const id = z.uuid()
@@ -29,6 +30,7 @@ export const bookingCommand = z.discriminatedUnion('action', [
 ])
 export const bookingList = z.object({
   serverTime: z.int(),
+  operatingHours: operatingHours.nullable(),
   tables: z.array(
     z.object({
       id,
@@ -65,6 +67,7 @@ export const calendarQuery = z.strictObject({
 // Availability is visible to other customers. Keep identities and booking IDs out.
 export const calendarDay = z.strictObject({
   serverTime: z.int(),
+  operatingHours: operatingHours.nullable(),
   tables: z.array(
     z.strictObject({
       id,

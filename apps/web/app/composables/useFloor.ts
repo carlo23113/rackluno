@@ -1,6 +1,9 @@
 import { io } from 'socket.io-client'
 import {
   floorSnapshot,
+  closingTime,
+  outsideHours,
+  type OperatingHours,
   type FloorCommand,
   type FloorTable,
   type Branch,
@@ -14,6 +17,7 @@ export function useFloor(branch: Branch) {
   const access = useAccess()
   const path =
     '/businesses/' + branch.businessId + '/branches/' + branch.id + '/floor'
+  const hours = shallowRef<OperatingHours | null>(null)
   const tables = ref<FloorTable[]>([])
   const categories = ref<TableCategory[]>([])
   const archived = ref<ArchivedTable[]>([])
@@ -54,6 +58,7 @@ export function useFloor(branch: Branch) {
       anchor = (received + before) / 2
       tick.value = received
       tableLimitReached.value = snapshot.tableLimitReached
+      hours.value = snapshot.operatingHours
       tables.value = snapshot.tables
       archived.value = snapshot.archived
       categories.value = snapshot.categories
@@ -173,7 +178,11 @@ export function useFloor(branch: Branch) {
       return true
     } catch (e) {
       if (e instanceof ApiError && e.status === 422)
-        throw new Error(limitMessage)
+        throw new Error(
+          command.action === 'start' || command.action === 'extend'
+            ? outsideHours
+            : limitMessage,
+        )
       if (e instanceof ApiError && e.status === 409)
         throw new Error(
           command.action === 'add'
@@ -190,6 +199,7 @@ export function useFloor(branch: Branch) {
     }
   }
   return {
+    closes: computed(() => closingTime(hours.value, now.value)),
     now,
     tableLimitReached,
     limitMessage,

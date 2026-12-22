@@ -1,3 +1,4 @@
+import { operatingHours, hoursLabel } from './hours'
 import { z } from 'zod'
 
 const line = (max: number) =>
@@ -21,6 +22,7 @@ const contact = z.strictObject({
 const profile = contact.extend({
   name: line(80).min(1),
   settingsVersion: z.int().nonnegative(),
+  operatingHours: operatingHours.nullish(),
 })
 const locationProfile = profile.extend({ openingHours: line(120) })
 export const storeSettings = z.strictObject({
@@ -44,17 +46,20 @@ export const storeDetails = contact.extend({
   openingHours: z.string(),
 })
 
-type Contact = z.infer<typeof contact>
+type Contact = z.infer<typeof contact> & { operatingHours?: unknown }
 export function receiptDetails(
   business: Contact & { name: string },
   branch: Contact & { openingHours: string },
 ): z.infer<typeof storeDetails> {
+  const hours = branch.operatingHours ?? business.operatingHours
   return {
     businessName: business.name,
     address: branch.address || business.address,
     phone: branch.phone || business.phone,
     contactEmail: branch.contactEmail || business.contactEmail,
     receiptFooter: branch.receiptFooter || business.receiptFooter,
-    openingHours: branch.openingHours,
+    openingHours: hours
+      ? hoursLabel(operatingHours.parse(hours))
+      : branch.openingHours,
   }
 }

@@ -2,6 +2,10 @@
 import CustomerDialog from './CustomerDialog.vue'
 import {
   bookingList,
+  withinHours,
+  hoursLabel,
+  closingTime,
+  outsideHours,
   type BookingList,
   type BookingCommand,
   type FloorCommand,
@@ -62,6 +66,10 @@ const selected = computed(() => table(tableId.value))
 const active = (r: BookingList['reservations'][number]) =>
   Date.parse(r.startsAt) <= now.value && now.value < Date.parse(r.endsAt)
 const walkMinutes = ref(0)
+const afterClosing = computed(() => {
+  const close = closingTime(data.value?.operatingHours ?? null, now.value)
+  return close === null || now.value + walkMinutes.value * 60000 > close
+})
 const nextBooking = computed(
   () => upcoming.value.find((r) => r.tableId === tableId.value)?.startsAt,
 )
@@ -126,11 +134,13 @@ async function submit(
   } catch (e) {
     const status = e instanceof ApiError ? e.status : 0
     error.value =
-      status === 409
-        ? 'Table or booking unavailable. Refresh and check the time slot.'
-        : status === 400
-          ? 'Check all fields and choose a future time.'
-          : 'Could not confirm the action. Refresh and check access before retrying.'
+      status === 422
+        ? outsideHours
+        : status === 409
+          ? 'Table or booking unavailable. Refresh and check the time slot.'
+          : status === 400
+            ? 'Check all fields and choose a future time.'
+            : 'Could not confirm the action. Refresh and check access before retrying.'
     return
   } finally {
     busy.value = false
@@ -142,6 +152,16 @@ function reserve() {
     to = new Date(end.value + '+08:00')
   if (!(from.getTime() > now.value && to > from)) {
     error.value = 'Choose a future start and a later end in Manila time.'
+    return
+  }
+  if (
+    !withinHours(
+      data.value?.operatingHours ?? null,
+      from.getTime(),
+      to.getTime(),
+    )
+  ) {
+    error.value = outsideHours
     return
   }
   void submit({
@@ -187,6 +207,9 @@ function play(id: string, reservationId?: string) {
     </div>
     <p role="status">{{ busy ? 'Working…' : notice }}</p>
     <p v-if="error" role="alert">{{ error }}</p>
+    <p v-if="data?.operatingHours">
+      Manila hours · {{ hoursLabel(data.operatingHours) }}
+    </p>
     <fieldset v-if="data" :disabled="busy">
       <div class="booking-layout">
         <div class="box account-card" :class="{ personal: self }">
@@ -271,6 +294,9 @@ function play(id: string, reservationId?: string) {
               class="walk"
             >
               <h3>Member walk-in</h3>
+              <p v-if="afterClosing" role="alert">
+                Walk-ins must fit within operating hours.
+              </p>
               <PlayDuration
                 v-if="
                   selected.hourly &&
@@ -290,6 +316,7 @@ function play(id: string, reservationId?: string) {
               <button
                 type="button"
                 :disabled="
+                  afterClosing ||
                   (selected?.pricing?.overtime && !!nextBooking) ||
                   !customerId ||
                   !selected ||

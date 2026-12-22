@@ -16,6 +16,7 @@ export const displaySnapshot = z.strictObject({
       room: z.string(),
       status: z.enum([
         'Available',
+        'Closed',
         'Reserved',
         'Maintenance',
         'Playing',

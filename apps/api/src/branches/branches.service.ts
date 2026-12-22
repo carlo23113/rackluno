@@ -80,6 +80,7 @@ export class BranchService {
     await this.membership(this.db, actorId, businessId, true)
     const fields = {
       name: true,
+      operatingHours: true,
       settingsVersion: true,
       address: true,
       phone: true,
@@ -103,8 +104,12 @@ export class BranchService {
     businessId: string,
     command: SaveStoreSettings,
   ) {
-    const { settingsVersion, ...values } = command.profile
-    const data = { ...values, settingsVersion: { increment: 1 } }
+    const { settingsVersion, operatingHours, ...values } = command.profile
+    const data = {
+      ...values,
+      operatingHours: operatingHours === null ? Prisma.DbNull : operatingHours,
+      settingsVersion: { increment: 1 },
+    }
     try {
       await this.db.$transaction(async (tx) => {
         await this.membership(tx, actorId, businessId, true)

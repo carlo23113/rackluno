@@ -54,4 +54,72 @@ test('owner saves business defaults and branch overrides on mobile', async ({
       () => document.documentElement.scrollWidth <= innerWidth,
     ),
   ).toBe(true)
+  await click('Business operating hours')
+  const choose = (name: string, value: string) =>
+    dialog.getByRole('combobox', { name, exact: true }).selectOption(value)
+  await choose('Schedule', 'custom')
+  await choose('Monday', 'custom')
+  await dialog.getByLabel('Monday opens').fill('18:00')
+  await dialog.getByLabel('Monday closes').fill('02:00')
+  await click('Copy Monday to all days')
+  expect(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(
+    true,
+  )
+  await save()
+  await expect(page.getByText(/Daily 18:00–02:00/)).toHaveCount(2)
+  await click('Branch operating hours')
+  await choose('Schedule', 'custom')
+  await choose('Monday', 'closed')
+  await click('Copy Monday to all days')
+  await save()
+  await expect(page.getByText('Daily Closed')).toBeVisible()
+  await click('Floor')
+  await expect(page.getByText(/Closed · Existing sessions/)).toBeVisible()
+  await click('Calendar')
+  await expect(page.getByText('Closed all day')).toBeVisible()
+  await click('Settings')
+  await click('Branch operating hours')
+  await choose('Schedule', 'default')
+  await save()
+  await expect(page.getByText(/Daily 18:00–02:00/)).toHaveCount(2)
+  await click('Business operating hours')
+  await choose('Schedule', 'default')
+  await save()
+  await expect(page.getByText(/Open 24 hours daily/)).toHaveCount(2)
+  await click('Branch operating hours')
+  await choose('Schedule', 'custom')
+  await choose('Monday', 'custom')
+  await save()
+  await click('Calendar')
+  const monday = new Date(Date.now() + 14 * 86400000)
+  monday.setUTCDate(monday.getUTCDate() - ((monday.getUTCDay() + 6) % 7))
+  const date = (i: number) =>
+    new Date(monday.getTime() + i * 86400000).toISOString().slice(0, 10)
+  await page.getByLabel('Calendar date').fill(date(0))
+  for (const day of [0, 1, 2, 3, 4, 5, 6, 0]) {
+    await click(date(day))
+    const grid = page.getByRole('table', {
+      name: 'Table availability for ' + date(day),
+    })
+    await expect(grid).toBeVisible()
+    await expect(page.locator('.day-hours')).toContainText(
+      day === 0 ? '09:00–22:00' : 'Open 24 hours',
+    )
+    const count = await grid.locator('thead th[scope=col]').count()
+    for (let i = 0; i < 4; i++) {
+      await page
+        .getByRole('group', { name: 'Time range' })
+        .getByRole('button')
+        .nth(i)
+        .click()
+      const closed = day === 0 ? [12, 6, 0, 4][i]! : 0
+      await expect(grid.locator('td .block[data-state="Closed"]')).toHaveCount(
+        count * closed,
+      )
+    }
+  }
+  await click('Settings')
+  await click('Branch operating hours')
+  await choose('Schedule', 'default')
+  await save()
 })

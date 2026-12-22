@@ -1,6 +1,8 @@
 import { pricingRules, pricingSnapshot } from './pricing'
 export * from './pricing'
 export * from './settings'
+import { operatingHours } from './hours'
+export * from './hours'
 export * from './display'
 import { orderLine } from './pos'
 export * from './pos'
@@ -282,6 +284,7 @@ export const floorTable = z.object({
     .nullable(),
 })
 export const floorSnapshot = z.object({
+  operatingHours: operatingHours.nullable(),
   tableLimitReached: z.boolean(),
   serverTime: z.int(),
   tables: floorTable.array(),

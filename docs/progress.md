@@ -1,5 +1,17 @@
 # RackLuno progress
 
+## Calendar availability by Manila date · 2026-12-23
+
+The calendar clips opening windows to the selected Manila date and skips closure calculations on fully open days. The heading identifies the branch, date and hours. Returning to the tab or reconnecting refreshes the schedule.
+
+The original unexpected closures could not be reproduced. With Makati’s saved schedule unchanged, Chrome at mobile width showed Monday 09:00–22:00 and zero Closed blocks across all four time ranges each day from Tuesday, December 29 through Sunday, January 3. Regression tests cover all 336 half-hour slots across the week and overnight windows.
+
+## Configurable operating hours · 2026-12-22
+
+Owners can configure a Manila-time week in Settings and override it by branch. Each day supports one custom window, 24 hours or closed. Overnight windows carry into the following day. The API checks reservations, walk-in starts and extensions under the existing transaction locks. The calendar splits partial slots, the floor and public board show closures, and new receipts use the effective schedule. Existing reservations remain valid. Closing does not automatically stop timers or billing. Occupancy reporting retains its existing elapsed-time calculation.
+
+Applied `202612220024_operating_hours` locally and verified with `cd packages/database && node --env-file=../../.env node_modules/prisma/build/index.js migrate status`. No existing hours were inferred from receipt text. Passed `pnpm generate`, `pnpm --filter @rackluno/shared build`, `pnpm migrate`, `pnpm seed` (isolated databases only), `pnpm lint`, `pnpm typecheck`, `pnpm test` (47), `pnpm build`, `pnpm test:integration` (36), `TEST_MAILPIT=1 PLAYWRIGHT_CHANNEL=chrome pnpm test:e2e --workers=1` (16) and `git diff --check`. Additional isolated checks verified inherited closure, public board statuses and check-in for an existing reservation during a closed period. No production deployment.
+
 ## Business and branch settings · 2026-12-22
 
 Added owner-only Settings and a Branches shortcut. Owners can rename the business and branches and customize the address, phone, contact email and receipt footer. Blank branch fields inherit business defaults. Opening hours are informational. New POS receipts store their original details for reprinting. The API checks ownership, branch scope and edit versions, and audits each save. Applied migration `202612220023_store_settings` locally. Confirmed with `cd packages/database && node --env-file=../../.env node_modules/prisma/build/index.js migrate status`.

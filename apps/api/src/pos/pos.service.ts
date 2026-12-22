@@ -171,6 +171,7 @@ export class PosService {
                 contactEmail: true,
                 phone: true,
                 receiptFooter: true,
+                operatingHours: true,
               },
             },
           },

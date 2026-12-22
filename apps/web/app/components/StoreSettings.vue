@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import {
+  hoursLabel,
   storeSettings,
   saveStoreSettings,
   receiptDetails,
@@ -22,6 +23,7 @@ const notice = ref('')
 const error = ref('')
 const stale = ref(false)
 const dialog = ref<HTMLDialogElement>()
+const editingHours = ref(false)
 const draft = ref<SaveStoreSettings>()
 const fields = [
   { key: 'address', label: 'Address', max: 200, type: 'text' },
@@ -72,7 +74,8 @@ onMounted(() => {
   window.addEventListener('online', reconnect)
 })
 onUnmounted(() => window.removeEventListener('online', reconnect))
-function edit(location: boolean) {
+function edit(location: boolean, hours = false) {
+  editingHours.value = hours
   if (!data.value) return
   if (location) {
     if (!branch.value) return
@@ -84,6 +87,8 @@ function edit(location: boolean) {
       profile: { ...data.value.business },
       reason: '',
     }
+  draft.value.profile.operatingHours =
+    draft.value.profile.operatingHours?.map((day) => ({ ...day })) ?? null
   notice.value = error.value = ''
   stale.value = false
   nextTick(() => dialog.value?.showModal())
@@ -94,11 +99,13 @@ async function save() {
   if (!command.success) {
     const field = command.error.issues[0]?.path.at(-1)
     error.value =
-      field === 'phone'
-        ? 'Enter a phone number using digits, spaces, +, parentheses or hyphens.'
-        : field === 'contactEmail'
-          ? 'Enter a valid email address.'
-          : 'Check the name, reason and contact details.'
+      field === 'operatingHours'
+        ? 'Select valid opening and closing times. Choose 24 hours for a full day.'
+        : field === 'phone'
+          ? 'Enter a phone number using digits, spaces, +, parentheses or hyphens.'
+          : field === 'contactEmail'
+            ? 'Enter a valid email address.'
+            : 'Check the name, reason and contact details.'
     return
   }
   saving.value = true
@@ -138,7 +145,7 @@ async function save() {
     </p>
     <template v-else-if="data">
       <p>
-        Business details apply to all branches. Use the branch selector above to
+        Business details apply to all branches. Use the branch selector to
         customize a location.
       </p>
       <div class="profiles">
@@ -170,13 +177,28 @@ async function save() {
                 >
               </dd>
             </div>
-            <div v-if="card.title === 'Branch'">
-              <dt>Opening hours</dt>
-              <dd>{{ branch?.openingHours || 'Not set' }}</dd>
+            <div>
+              <dt>Operating hours · Manila</dt>
+              <dd>
+                {{
+                  card.profile.operatingHours
+                    ? hoursLabel(card.profile.operatingHours)
+                    : data.business.operatingHours
+                      ? hoursLabel(data.business.operatingHours)
+                      : 'Open 24 hours daily'
+                }}
+                <small
+                  v-if="card.title === 'Branch' && !card.profile.operatingHours"
+                  >Business default</small
+                >
+              </dd>
             </div>
           </dl>
           <button @click="edit(card.title === 'Branch')">
             Edit {{ card.title.toLowerCase() }} settings
+          </button>
+          <button @click="edit(card.title === 'Branch', true)">
+            <UIcon name="i-lucide-clock" />{{ card.title }} operating hours
           </button>
         </article>
         <article v-if="!branch">
@@ -186,7 +208,8 @@ async function save() {
       </div>
       <p>
         Contact details and hours appear on new receipts. Earlier receipts keep
-        their original details. Opening hours do not restrict bookings.
+        their original details. Operating hours apply to new reservations and
+        walk-ins.
       </p>
     </template>
     <dialog
@@ -199,71 +222,96 @@ async function save() {
         <fieldset :disabled="saving">
           <h3 id="settings-title">
             {{
-              draft.scope === 'business'
-                ? 'Edit business settings'
-                : 'Edit branch settings'
+              editingHours
+                ? 'Operating hours · ' + draft.profile.name
+                : draft.scope === 'business'
+                  ? 'Edit business settings'
+                  : 'Edit branch settings'
             }}
           </h3>
-          <p v-if="draft.scope === 'branch'">
-            Leave contact details and the footer blank to use business defaults.
-          </p>
-          <p v-else>
-            These defaults appear on receipts unless a branch overrides them.
-          </p>
-          <div class="editor">
-            <div class="fields">
-              <label
-                >{{
-                  draft.scope === 'business' ? 'Business name' : 'Branch name'
-                }}<input
-                  v-model="draft.profile.name"
-                  required
-                  maxlength="80"
-                  autofocus
-              /></label>
-              <label v-for="field in fields" :key="field.key"
-                >{{ field.label }}
-                <input
-                  v-model="draft.profile[field.key]"
-                  :type="field.type"
-                  :maxlength="field.max"
-                  :placeholder="
-                    draft.scope === 'branch'
-                      ? data.business[field.key] || 'Optional'
-                      : 'Optional'
+          <template v-if="editingHours">
+            <OperatingHoursEditor
+              v-model="draft.profile.operatingHours"
+              :branch="draft.scope === 'branch'"
+              :defaults="data.business.operatingHours"
+            />
+            <label
+              >Reason for change<input
+                v-model.trim="draft.reason"
+                maxlength="160"
+                required
+            /></label>
+          </template>
+          <template v-else>
+            <p v-if="draft.scope === 'branch'">
+              Leave contact details and the footer blank to use business
+              defaults.
+            </p>
+            <p v-else>
+              These defaults appear on receipts unless a branch overrides them.
+            </p>
+            <div class="editor">
+              <div class="fields">
+                <label
+                  >{{
+                    draft.scope === 'business'
+                      ? 'Business name'
+                      : 'Branch name'
+                  }}<input
+                    v-model="draft.profile.name"
+                    required
+                    maxlength="80"
+                    autofocus
+                /></label>
+                <label v-for="field in fields" :key="field.key"
+                  >{{ field.label }}
+                  <input
+                    v-model="draft.profile[field.key]"
+                    :type="field.type"
+                    :maxlength="field.max"
+                    :placeholder="
+                      draft.scope === 'branch'
+                        ? data.business[field.key] || 'Optional'
+                        : 'Optional'
+                    "
+                  />
+                </label>
+                <label
+                  v-if="
+                    draft.scope === 'branch' &&
+                    !draft.profile.operatingHours &&
+                    !data.business.operatingHours
                   "
-                />
-              </label>
-              <label v-if="draft.scope === 'branch'"
-                >Opening hours<input
-                  v-model="draft.profile.openingHours"
-                  placeholder="Daily, 10 AM – 2 AM"
-                  maxlength="120"
-              /></label>
-              <label
-                >Reason for change<input
-                  v-model.trim="draft.reason"
-                  maxlength="160"
-                  required
-              /></label>
+                  >Opening hours on receipts only<input
+                    v-model="draft.profile.openingHours"
+                    placeholder="Daily, 10 AM – 2 AM"
+                    maxlength="120"
+                /></label>
+                <label
+                  >Reason for change<input
+                    v-model.trim="draft.reason"
+                    maxlength="160"
+                    required
+                /></label>
+              </div>
+              <aside v-if="preview">
+                <small>Receipt preview</small>
+                <strong>{{ preview.businessName }}</strong>
+                <span>{{ preview.branchName }}</span>
+                <span
+                  v-for="(line, i) in [
+                    preview.address,
+                    preview.phone,
+                    preview.contactEmail,
+                    preview.openingHours,
+                  ].filter(Boolean)"
+                  :key="i"
+                  >{{ line }}</span
+                >
+                <p v-if="preview.receiptFooter">{{ preview.receiptFooter }}</p>
+              </aside>
             </div>
-            <aside v-if="preview">
-              <small>Receipt preview</small>
-              <strong>{{ preview.businessName }}</strong>
-              <span>{{ preview.branchName }}</span>
-              <span
-                v-for="(line, i) in [
-                  preview.address,
-                  preview.phone,
-                  preview.contactEmail,
-                  preview.openingHours,
-                ].filter(Boolean)"
-                :key="i"
-                >{{ line }}</span
-              >
-              <p v-if="preview.receiptFooter">{{ preview.receiptFooter }}</p>
-            </aside>
-          </div>
+          </template>
           <p v-if="error" role="alert">{{ error }}</p>
           <div class="commands">
             <button type="button" @click="dialog?.close()">Cancel</button>
@@ -309,7 +357,7 @@ dialog {
   box-shadow: var(--shadow);
 }
 article {
-  grid-template-rows: auto auto 1fr auto;
+  grid-template-rows: auto auto 1fr auto auto;
 }
 .scope,
 small {

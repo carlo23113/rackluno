@@ -1,6 +1,16 @@
 import { it, expect } from 'vitest'
-import { calendarQuery, type CalendarDay } from '@rackluno/shared'
 import {
+  allDayHours,
+  closingTime,
+  openRanges,
+  withinHours,
+  operatingHours,
+  hoursLabel,
+  calendarQuery,
+  type CalendarDay,
+} from '@rackluno/shared'
+import {
+  calendarHours,
   minute,
   manilaTime,
   moveDay,
@@ -91,4 +101,85 @@ it('splits exact walk-ins across half hours and preserves the remaining gap', ()
       now,
     )[0]?.label,
   ).toBe('Walk-in')
+})
+
+it('handles overnight Manila hours on weekly boundaries and adjacent openings', () => {
+  const monday = dayStart('2027-01-04')
+  const week = allDayHours()
+  expect(closingTime(week, monday)).toBe(Infinity)
+  expect(closingTime(null, monday)).toBe(Infinity)
+  week[6] = { mode: 'custom', opens: '18:00', closes: '02:00' }
+  week[0] = { mode: 'closed' }
+  expect(closingTime(week, monday)).toBe(monday + 120 * minute)
+  expect(closingTime(week, monday + 120 * minute)).toBeNull()
+  expect(withinHours(week, monday - 360 * minute, monday + 120 * minute)).toBe(
+    true,
+  )
+  expect(
+    withinHours(week, monday - 360 * minute, monday + 120 * minute + 1),
+  ).toBe(false)
+  week[0] = { mode: 'custom', opens: '02:00', closes: '05:00' }
+  expect(withinHours(week, monday - minute, monday + 300 * minute)).toBe(true)
+  expect(hoursLabel(week)).toContain('Sun 18:00–02:00 (+1 day)')
+  expect(withinHours(week, monday, monday + 1441 * minute)).toBe(false)
+})
+it('splits partial slots at opening, closing and held reservations', () => {
+  const hours = allDayHours()
+  hours[3] = { mode: 'custom', opens: '00:07', closes: '00:23' }
+  const ranges = openRanges(hours, start)
+  const parts = slotParts(
+    { ...table, reservations: [{ startsAt: iso(24), endsAt: iso(27) }] },
+    start,
+    start - minute,
+    ranges,
+  )
+  expect(
+    parts.map((p) => [
+      p.label,
+      (p.start - start) / minute,
+      (p.end - start) / minute,
+    ]),
+  ).toEqual([
+    ['Closed', 0, 7],
+    ['Available', 7, 23],
+    ['Closed', 23, 24],
+    ['Reserved', 24, 27],
+    ['Closed', 27, 30],
+  ])
+})
+it('rejects malformed schedules and ambiguous full-day windows', () => {
+  const week = allDayHours()
+  expect(operatingHours.safeParse(week.slice(1)).success).toBe(false)
+  for (const closes of ['09:00', '24:01', '9:10', '12:60']) {
+    week[0] = { mode: 'custom', opens: '09:00', closes }
+    expect(operatingHours.safeParse(week).success).toBe(false)
+  }
+})
+
+it('limits Monday closures to Monday across all 336 half-hour slots', () => {
+  const hours = allDayHours()
+  hours[0] = { mode: 'custom', opens: '09:00', closes: '22:00' }
+  for (let day = 0; day < 7; day++) {
+    const date = moveDay('2026-12-28', day)
+    const { label, ranges } = calendarHours(hours, date)
+    expect(label).toBe(day === 0 ? '09:00–22:00' : 'Open 24 hours')
+    for (let slot = 0; slot < 48; slot++) {
+      const from = dayStart(date) + slot * 30 * minute
+      const end = from + 30 * minute
+      const open = day !== 0 || (slot >= 18 && slot < 44)
+      expect(slotParts(table, from, start - 7 * 86400000, ranges)).toEqual([
+        { label: open ? 'Available' : 'Closed', start: from, end },
+      ])
+      expect(withinHours(hours, from, end)).toBe(open)
+    }
+  }
+})
+it('clips an overnight window to the date without hiding the next opening', () => {
+  const week = allDayHours()
+  week[6] = { mode: 'custom', opens: '18:00', closes: '02:00' }
+  week[0] = { mode: 'custom', opens: '09:00', closes: '22:00' }
+  expect(calendarHours(week, '2027-01-04').label).toBe(
+    '00:00–02:00 · 09:00–22:00',
+  )
+  expect(calendarHours(week, '2027-01-03').label).toBe('18:00–24:00')
 })

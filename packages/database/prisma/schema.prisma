@@ -110,6 +110,7 @@ model PlatformAudit {
 }
 
 model Business {
+  operatingHours  Json?
   settingsVersion Int    @default(0)
   address         String @default("")
   phone           String @default("")
@@ -171,6 +172,7 @@ model PublicDisplay {
 }
 
 model Branch {
+  operatingHours  Json?
   settingsVersion Int    @default(0)
   address         String @default("")
   phone           String @default("")

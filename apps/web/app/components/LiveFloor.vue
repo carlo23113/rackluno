@@ -23,6 +23,7 @@ const router = useRouter()
 const plan = ref(false)
 const {
   now,
+  closes,
   categories,
   tables,
   display,
@@ -62,6 +63,13 @@ const mode = ref<
   | 'stop'
   | 'externalSettlement'
 >('play')
+const afterClosing = computed(
+  () =>
+    closes.value === null ||
+    (mode.value === 'extend' ? extendFrom.value : now.value) +
+      minutes.value * 60000 >
+      closes.value,
+)
 const name = ref('')
 const category = ref('Standard')
 const rate = ref('200.00')
@@ -102,7 +110,8 @@ const stale = computed(
 function status(t: FloorTable) {
   return t.maintenance
     ? 'Maintenance'
-    : (t.play?.status ?? (held(t) ? 'Reserved' : 'Available'))
+    : (t.play?.status ??
+        (held(t) ? 'Reserved' : closes.value === null ? 'Closed' : 'Available'))
 }
 const query = ref('')
 const room = ref('')
@@ -132,6 +141,7 @@ const filters = computed(() =>
     'Paused',
     'Awaiting settlement',
     'Reserved',
+    'Closed',
     'Maintenance',
   ]
     .map((label) => ({
@@ -265,7 +275,14 @@ async function submit(
         <h2>Live floor</h2>
         <p role="status" class="connection" :class="{ online: live }">
           {{ live ? 'Connected' : loaded ? 'Reconnecting…' : 'Connecting…' }} ·
-          {{ available.length }} of {{ tables.length }} available
+          {{ closes === null ? 0 : available.length }} of
+          {{ tables.length }} available
+        </p>
+        <p v-if="loaded && closes === null" role="status">
+          Closed · Existing sessions and bookings can continue.
+        </p>
+        <p v-else-if="loaded && closes !== null && Number.isFinite(closes)">
+          Closes {{ localStamp(new Date(closes).toISOString()) }} · Manila
         </p>
       </div>
       <div class="commands">
@@ -369,6 +386,7 @@ async function submit(
       :now="now"
       :tables="tables"
       :visible="filtered"
+      :closed="closes === null"
       :live="live"
       :staff="orderOnly"
       @select="open"
@@ -542,6 +560,9 @@ async function submit(
             :play="selected.play"
             :clock="now"
           />
+          <p v-if="mode === 'extend' && afterClosing" role="alert">
+            Extensions must fit within operating hours.
+          </p>
           <p v-if="mode === 'externalSettlement'">
             Confirm payment was collected outside RackLuno. This releases the
             table without a POS receipt.
@@ -563,7 +584,8 @@ async function submit(
                 (mode === 'add' && tableLimitReached) ||
                 (mode === 'transfer' && transferConflict) ||
                 (mode === 'extend' &&
-                  (!validDuration(minutes) ||
+                  (afterClosing ||
+                    !validDuration(minutes) ||
                     conflictsWithBooking(extendFrom, minutes, nextBooking)))
               "
             >
@@ -602,6 +624,14 @@ async function submit(
               "
             >
               <h3>Start session</h3>
+              <p v-if="closes === null" role="status">Closed for walk-ins.</p>
+              <p v-else-if="afterClosing" role="alert">
+                Choose a shorter duration to finish by closing.
+              </p>
+              <p v-else-if="Number.isFinite(closes)">
+                Closes {{ localStamp(new Date(closes).toISOString()) }}. Open
+                time and overtime require a manual stop.
+              </p>
               <PlayDuration
                 v-model="minutes"
                 :from="now"
@@ -614,6 +644,7 @@ async function submit(
                 type="button"
                 class="primary"
                 :disabled="
+                  afterClosing ||
                   (selected.pricing.overtime && !!nextBooking) ||
                   (minutes !== 0 && !validDuration(minutes)) ||
                   conflictsWithBooking(now, minutes, nextBooking)
@@ -648,7 +679,11 @@ async function submit(
                   {{ elapsed(Math.ceil(remaining(selected) / 1000) * 1000) }}
                   left
                 </p>
-                <button type="button" @click="choose('extend')">
+                <button
+                  type="button"
+                  :disabled="closes === null"
+                  @click="choose('extend')"
+                >
                   <UIcon name="i-lucide-clock-3" />{{
                     selected.play.plannedEnd ? 'Extend time' : 'Set end time'
                   }}

@@ -1,3 +1,4 @@
+import { closingTime, operatingHours } from '@rackluno/shared'
 import {
   ConflictException,
   ForbiddenException,
@@ -86,8 +87,10 @@ export class DisplayService {
             branch: {
               select: {
                 name: true,
+                operatingHours: true,
                 business: {
                   select: {
+                    operatingHours: true,
                     name: true,
                     subscriptionStatus: true,
                     planId: true,
@@ -146,6 +149,10 @@ export class DisplayService {
             },
           },
         })
+        const hours = operatingHours
+          .nullable()
+          .parse(link.branch.operatingHours ?? business.operatingHours)
+        const closed = closingTime(hours, now.getTime()) === null
         const tables = rows.map(
           ({
             name,
@@ -163,7 +170,9 @@ export class DisplayService {
                   ? 'Maintenance'
                   : reservations.length
                     ? 'Reserved'
-                    : 'Available',
+                    : closed
+                      ? 'Closed'
+                      : 'Available',
                 activeMs: null,
                 endsAt: null,
                 overtime: false,

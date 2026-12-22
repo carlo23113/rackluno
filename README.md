@@ -177,12 +177,22 @@ Owners can open [Branches](http://localhost:3000/branches) from the main navigat
 As an owner, open [Settings](http://localhost:3000/settings) under Administration. You can also choose a location in **Branches** and select **Branch settings**.
 
 1. Select **Edit business settings** to rename the business or enter its customer-facing address, phone number, contact email and receipt footer. Only enter information you want printed on receipts.
-2. Choose a branch in the workspace selector and select **Edit branch settings**. Set a unique branch name within the business. Enter local contact details or a footer to override individual defaults. Clear an override to inherit the business value again. **Opening hours** is a text label for receipts. It does not limit reservations, walk-ins or billing.
+2. Choose a branch in the workspace selector and select **Edit branch settings**. Set a unique branch name within the business. Enter local contact details or a footer to override individual defaults. Clear an override to inherit the business value again. The optional **Opening hours on receipts only** label is available until a weekly schedule applies.
 3. Check the receipt preview for the selected location, enter a reason and select **Save settings**. If someone saved another edit first, reload settings and review the latest version. Other open workspaces can use **Refresh permissions** to reload branch names.
 
 New counter and table receipts retain the details effective at checkout, including when reprinted after a rename. Older receipts without these details retain their original layout. The contact email is independent of sign-in credentials. Pricing and subscription settings remain in **Billing rules** and **Subscription**.
 
 Existing checkouts need `pnpm generate`, `pnpm migrate` and `pnpm --filter @rackluno/shared build` before restarting the apps. Migration `202612220023_store_settings` preserves names and adds empty contact fields and a nullable receipt snapshot. The owner-only GET and POST endpoint is `/businesses/:businessId/settings`. Business and branch edits use independent versions. Each change records the actor, business, affected branch when applicable, time, target and reason.
+
+### Operating hours
+
+1. In **Settings**, choose **Business operating hours** to set the default. Select **Custom weekly hours** and choose **24 hours**, **Closed** or **Set times** for each weekday. Use **Copy Monday to all days** to repeat Monday’s hours before adjusting individual days.
+2. Use the branch selector and **Branch operating hours** for a location with a different week. Select **Use business hours** to remove the override. Enter a reason and save. Each override replaces the entire week.
+3. Times are in Manila time. Each day supports one opening window. An earlier closing time means the next day. For example, Friday 18:00–02:00 includes Saturday until 02:00 even when Saturday is marked closed. Adjacent windows allow uninterrupted bookings. Choose **24 hours** for an entire day.
+
+The calendar, live floor and public display show closed periods. New reservations, fixed-duration walk-ins, package durations and extensions must fit within continuous open hours. A session may end exactly at closing. Open-time walk-ins must start during open hours. **Closing does not stop active play or billing.** Staff must stop open time and overtime manually. Existing bookings remain valid for check-in or cancellation. POS, transfers, settlement and shift closeout remain accessible.
+
+For existing installations run `pnpm generate`, `pnpm migrate` and `pnpm --filter @rackluno/shared build` before restarting the apps. Migration `202612220024_operating_hours` leaves every existing business open 24/7 with branches inheriting the business schedule. Free-text receipt labels are preserved without inferring a schedule. Configured hours replace the label on new receipts. Historical receipts retain their original details.
 
 ### Users
 
@@ -344,7 +354,7 @@ The API reads one consistent PostgreSQL snapshot per `GET /businesses/:businessI
 - Net sales equal settled receipt totals on their issue date less full refunds on their refund date. Refunds reverse the original payment split. Each receipt is checked against its payments, frozen fee and non-voided order lines, even if individual discrepancies cancel out. A match covers recorded payments only. It does not verify deposits with payment providers.
 - Transfers credit table fees to the final table. Products rank by net units for each branch menu item. Employee activity counts audited actions on the action date, including expense entry even if later voided.
 - Estimated profit equals net sales less non-voided expenses by spending date and assumed product costs. Inventory tracks units without purchase prices. The default cost assumption is 0%. Choose a whole percentage up to 100 to estimate costs on product sales. Round half up to a centavo per receipt and reverse the same estimate on refund. Avoid counting purchases twice if already entered as expenses. Unrecorded costs are excluded.
-- Occupancy divides active table time by elapsed time across all current tables, including maintenance capacity. Opening hours and historical table availability are unavailable. Sessions contribute until stop or the report cutoff, excluding pauses, even when unpaid or refunded. Peak hours rank Manila clock hours by combined active table time.
+- Occupancy divides active table time by elapsed time across all current tables, including maintenance capacity. The calculation does not adjust for scheduled closing periods or historical table availability. Sessions contribute until stop or the report cutoff, excluding pauses, even when unpaid or refunded. Peak hours rank Manila clock hours by combined active table time.
 
 ### Timed walk-ins
 
@@ -364,7 +374,8 @@ Select a branch and open **Calendar**. Choose a date from the week, move between
 
 - Each row spans 30 minutes. Select an available period to open a reservation. Adjust the start on the selected day and the end as needed. The end can be on the following day. Partial bookings leave the remaining whole minutes selectable.
 - Customers reserve for themselves. Owners, assigned managers and cashiers select a customer. Use **Bookings** to cancel or check in. The calendar hides customer identities and booking IDs. Operators can also see checked-in reservations and tables in use in the current time slot.
-- The calendar refreshes about every 30 seconds while visible. Use the refresh button for an immediate update. The server checks availability again at confirmation. No opening hours are configured, so all 24 hours are shown. Walk-ins appear anonymously. Split rows show the occupied portion and the remaining available whole minutes. A 4:12:20 PM deadline makes 4:13 PM the first selectable minute. The view shows current scheduling information and omits previous table assignments after transfers.
+- The calendar shows the selected branch, Manila date and opening hours for that date. **Open 24 hours** means the branch is open all day. Individual slots can still be past, reserved, under maintenance or in use. The calendar refreshes when the tab regains focus, when the browser reconnects and about every 30 seconds while visible. Use the refresh button for an immediate update. The server checks availability again at confirmation.
+- The calendar shows all 24 hours and marks closed periods as unavailable. Walk-ins appear anonymously. Split rows show the occupied portion and the remaining available whole minutes. A 4:12:20 PM deadline makes 4:13 PM the first selectable minute. The view shows current scheduling information and omits previous table assignments after transfers.
 
 The calendar reads `GET /businesses/:businessId/branches/:branchId/bookings/calendar?date=YYYY-MM-DD` and uses the same reservation command as **Bookings**.
 
