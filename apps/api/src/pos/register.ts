@@ -1,3 +1,5 @@
+import { withStock } from '../inventory/stock'
+import { rights } from '../platform/entitlements'
 import { NotFoundException } from '@nestjs/common'
 import { type Prisma } from '@rackluno/database'
 import {
@@ -104,11 +106,15 @@ export async function readRegister(
   userId: string,
   permissions: Permission[],
 ) {
-  const menu = await tx.menuItem.findMany({
+  const items = await tx.menuItem.findMany({
     where: { ...scope, archived: false },
     omit: { photo: true },
     orderBy: { name: 'asc' },
   })
+  const tracked = (await rights(tx, scope.businessId)).features.includes(
+    'INVENTORY',
+  )
+  const menu = await withStock(tx, scope, items, tracked)
   if (!permissions.includes('OPERATIONS'))
     return register.parse({ menu, shift: null, receipts: [] })
   const shift = await currentShift(tx, scope, userId)

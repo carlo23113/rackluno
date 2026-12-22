@@ -155,6 +155,7 @@ it('restricts ordering, voids and settlement across tenants and roles', async ()
   expect((await post({ ...order, price: 1 }, staff, foreign)).status).toBe(400)
   expect((await post(order, staff, foreign)).status).toBe(200)
   expect((await post(order, staff, foreign)).status).toBe(409)
+  expect((await get(staff, foreign)).menu[0]!.reserved).toBe(menu.reserved + 1)
   const changed = await floor(id, foreign, staff)
   const line = changed.play!.items[0]!
   const voidLine = {
@@ -169,7 +170,7 @@ it('restricts ordering, voids and settlement across tenants and roles', async ()
   ).toBe(400)
   expect((await post(voidLine, other, foreign)).status).toBe(200)
   expect((await floor(id, foreign, staff)).play!.items).toEqual([])
-  expect((await get(staff, foreign)).menu[0]!.onHand).toBe(menu.onHand)
+  expect((await get(staff, foreign)).menu[0]).toEqual(menu)
   expect(
     (await post({ action: 'open', opening: 0 }, staff, foreign)).status,
   ).toBe(403)
@@ -229,6 +230,11 @@ it('settles ₱320 once across concurrent requests, reprints, reconciles and ref
   )
   const moved = await floor(dest.id)
   expect(moved.play!.items[0]!.quantity).toBe(2)
+  expect((await get()).menu.find((m) => m.id === item.id)).toMatchObject({
+    onHand: 5,
+    reserved: 2,
+    available: 3,
+  })
   expect(
     (
       await send(root(local) + '/floor', cashier.token, {
@@ -558,7 +564,7 @@ it('lets assigned managers record branch expenses once and preserves void histor
   ).toBe(2)
 })
 
-it('sells the last unit once and rolls back the other payment, receipt and stock changes', async () => {
+it('reserves the last unit once across tables and protects it from sales and removals', async () => {
   for (const [name, openingStock] of [
     ['Snack', 4],
     ['Juice', 1],
@@ -572,20 +578,46 @@ it('sells the last unit once and rolls back the other payment, receipt and stock
   const juice = items.find((m) => m.name === 'Juice')!
   expect((await post({ action: 'open', opening: 0 })).status).toBe(200)
   const shiftId = (await get()).shift!.id
-  async function prepare() {
-    const id = await fixture()
-    for (const item of [snack, snack, juice]) {
-      expect(
-        (
-          await post({
-            action: 'order',
-            ...target(await floor(id)),
-            itemId: item.id,
-            quantity: 1,
-          })
-        ).status,
-      ).toBe(200)
-    }
+  const basket = [
+    { itemId: snack.id, quantity: 2 },
+    { itemId: juice.id, quantity: 1 },
+  ]
+  const tables = await Promise.all([fixture(), fixture()])
+  const orders = await Promise.all(
+    tables.map(async (id) => ({
+      action: 'basket',
+      ...target(await floor(id)),
+      items: basket,
+    })),
+  )
+  const results = await Promise.all(orders.map((order) => post(order)))
+  expect(results.map((r) => r.status).sort()).toEqual([200, 409])
+  const winner = orders[results.findIndex((r) => r.status === 200)]!
+  const failed = orders[results.findIndex((r) => r.status === 409)]!
+  expect((await floor(failed.tableId)).play!.items).toHaveLength(0)
+  const current = await snapshot()
+  expect(current.items.find((i) => i.id === juice.id)).toMatchObject({
+    onHand: 1,
+    reserved: 1,
+    available: 0,
+  })
+  expect(current.items.find((i) => i.id === snack.id)).toMatchObject({
+    onHand: 4,
+    reserved: 2,
+    available: 2,
+  })
+  expect(
+    (
+      await inventoryRequest({
+        action: 'adjust',
+        requestId: crypto.randomUUID(),
+        itemId: juice.id,
+        delta: -1,
+        reason,
+      })
+    ).status,
+  ).toBe(409)
+  async function stop(id: string) {
     expect(
       (
         await send(root(local) + '/floor', cashier.token, {
@@ -603,13 +635,26 @@ it('sells the last unit once and rolls back the other payment, receipt and stock
       payments: [{ method: 'CASH', amount: 28000 }],
     }
   }
-  const sales = [await prepare(), await prepare()]
-  const results = await Promise.all(sales.map((sale) => post(sale)))
-  expect(results.map((r) => r.status).sort()).toEqual([200, 409])
-  const failed = sales[results.findIndex((r) => r.status === 409)]!
-  const current = await floor(failed.tableId)
-  expect(current.play?.status).toBe('Awaiting settlement')
-  expect(current.version).toBe(failed.version)
+  const sale = await stop(winner.tableId)
+  expect(
+    (
+      await post({
+        action: 'counter',
+        items: basket,
+        shiftId,
+        checkoutKey: crypto.randomUUID(),
+        payments: [{ method: 'CASH', amount: 3000 }],
+      })
+    ).status,
+  ).toBe(409)
+  expect((await post({ ...sale, payments: [] })).status).toBe(400)
+  expect((await get()).menu.find((i) => i.id === juice.id)).toMatchObject({
+    onHand: 1,
+    reserved: 1,
+    available: 0,
+  })
+  expect(await db.receipt.count({ where: { shiftId } })).toBe(0)
+  expect((await post(sale)).status).toBe(200)
   expect(await db.receipt.count({ where: { shiftId } })).toBe(1)
   expect(await db.payment.count({ where: { receipt: { shiftId } } })).toBe(1)
   expect(
@@ -619,7 +664,11 @@ it('sells the last unit once and rolls back the other payment, receipt and stock
   ).toBe(2)
   const balances = (await get()).menu
   expect(balances.find((m) => m.id === snack.id)?.onHand).toBe(2)
-  expect(balances.find((m) => m.id === juice.id)?.onHand).toBe(0)
+  expect(balances.find((m) => m.id === juice.id)).toMatchObject({
+    onHand: 0,
+    reserved: 0,
+    available: 0,
+  })
   expect(
     (
       await inventoryRequest({
@@ -632,9 +681,83 @@ it('sells the last unit once and rolls back the other payment, receipt and stock
     ).status,
   ).toBe(200)
   expect((await post(failed)).status).toBe(200)
+  expect((await post(await stop(failed.tableId))).status).toBe(200)
   expect((await get()).menu.find((m) => m.id === snack.id)?.onHand).toBe(0)
   expect(
     (await post({ action: 'close', shiftId, counted: 56000 })).status,
+  ).toBe(200)
+})
+
+it('protects both legacy bills if their combined orders exceed stock', async () => {
+  const name = 'Legacy drink'
+  expect(
+    (await post({ action: 'menu', name, price: 1000, openingStock: 1 }, owner))
+      .status,
+  ).toBe(200)
+  const drink = (await get()).menu.find((m) => m.name === name)!
+  const first = await fixture()
+  const second = await fixture()
+  for (const id of [first, second]) {
+    const t = await floor(id)
+    await db.orderLine.create({
+      data: {
+        ...scope(local),
+        sessionId: t.play!.id,
+        itemId: drink.id,
+        name,
+        price: drink.price,
+        quantity: 1,
+      },
+    })
+  }
+  expect((await get()).menu.find((m) => m.id === drink.id)).toMatchObject({
+    onHand: 1,
+    reserved: 2,
+    available: 0,
+  })
+  expect((await post({ action: 'open', opening: 0 })).status).toBe(200)
+  const shiftId = (await get()).shift!.id
+  expect(
+    (
+      await send(root(local) + '/floor', cashier.token, {
+        action: 'stop',
+        ...target(await floor(first)),
+        reason,
+      })
+    ).status,
+  ).toBe(204)
+  const sale = {
+    action: 'checkout',
+    ...target(await floor(first)),
+    shiftId,
+    checkoutKey: crypto.randomUUID(),
+    payments: [{ method: 'CASH', amount: 26000 }],
+  }
+  expect((await post(sale)).status).toBe(409)
+  expect(await db.receipt.count({ where: { shiftId } })).toBe(0)
+  expect((await floor(first)).play?.status).toBe('Awaiting settlement')
+  const otherBill = await floor(second)
+  expect(
+    (
+      await post(
+        {
+          action: 'void',
+          ...target(otherBill),
+          lineId: otherBill.play!.items[0]!.id,
+          reason,
+        },
+        owner,
+      )
+    ).status,
+  ).toBe(200)
+  expect((await post(sale)).status).toBe(200)
+  expect((await get()).menu.find((m) => m.id === drink.id)).toMatchObject({
+    onHand: 0,
+    reserved: 0,
+    available: 0,
+  })
+  expect(
+    (await post({ action: 'close', shiftId, counted: 26000 })).status,
   ).toBe(200)
 })
 

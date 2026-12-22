@@ -185,14 +185,21 @@ async function save(cmd: InventoryCommand) {
               v-for="item in data.items"
               :key="item.id"
               class="stock-item"
-              :class="{ depleted: !item.onHand }"
+              :class="{ depleted: !item.available }"
               :aria-pressed="item.id === itemId"
               @click="select(item.id)"
             >
               <span>{{ item.name }}</span
               ><strong>{{
-                item.onHand ? item.onHand + ' units' : 'Out of stock'
+                item.onHand ? item.onHand + ' units on hand' : 'Out of stock'
               }}</strong>
+              <small
+                >{{ item.available }} available ·
+                {{ item.reserved }} reserved</small
+              >
+              <small v-if="item.reserved > item.onHand" role="alert"
+                >Short by {{ item.reserved - item.onHand }} units</small
+              >
             </button>
           </div>
           <form
@@ -233,15 +240,18 @@ async function save(cmd: InventoryCommand) {
                 required
                 maxlength="160"
             /></label>
-            <p v-if="selected.onHand + direction * units < 0" role="alert">
-              Cannot remove more than the current balance.
+            <p v-if="direction < 0 && units > selected.available" role="alert">
+              Only {{ selected.available }} units are available to remove. Void
+              reserved items on the bill first.
             </p>
             <p v-else>
               New balance · {{ selected.onHand + direction * units }}
             </p>
             <button
               class="primary"
-              :disabled="!reason || selected.onHand + direction * units < 0"
+              :disabled="
+                !reason || (direction < 0 && units > selected.available)
+              "
             >
               Save adjustment
             </button>

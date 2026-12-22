@@ -1,3 +1,4 @@
+import { stockCounts } from './inventory'
 import { storeDetails } from './settings'
 import { pricingSnapshot } from './pricing'
 import { z } from 'zod'
@@ -112,7 +113,7 @@ export const receipt = z.object({
 })
 const menuEntry = menuItem.extend({
   thumbnail: productThumbnail,
-  onHand: z.int().nonnegative(),
+  ...stockCounts.shape,
   category: z.string(),
   version: z.int().nonnegative(),
 })

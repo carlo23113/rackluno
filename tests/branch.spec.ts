@@ -286,7 +286,23 @@ test('record, print and refund a split sale, then reconcile the drawer', async (
   await modal.getByLabel('Quantity').fill('2')
   await click('Add to bill')
   await expect(modal).toContainText('₱70.00')
+  await expect(modal.getByLabel('Menu item')).toContainText('6 available')
   await close()
+  await page
+    .getByRole('button', { name: 'Stock & expenses', exact: true })
+    .click()
+  const stock = page.getByRole('button', { name: /Iced tea/ })
+  await expect(stock).toContainText('6 available · 2 reserved')
+  await stock.click()
+  await page
+    .getByRole('combobox', { name: 'Change', exact: true })
+    .selectOption({ label: 'Remove units' })
+  await page.getByLabel('Units', { exact: true }).fill('7')
+  await page.getByLabel('Adjustment reason').fill('Test reserved balance')
+  await expect(
+    page.getByRole('button', { name: 'Save adjustment' }),
+  ).toBeDisabled()
+  await page.getByRole('button', { name: 'Floor', exact: true }).click()
   await tile.click()
   await click('Stop play')
   await modal.getByLabel('Reason', { exact: true }).fill('Finished')
@@ -1221,7 +1237,7 @@ async function manageProduct(page: Page) {
   ).toBeVisible()
   await modal.getByRole('radio', { name: 'Food' }).check()
   await click('Save product')
-  await expect(card).toContainText('8 in stock')
+  await expect(card).toContainText('8 available')
   await expect(card.locator('[data-art="food"]')).toBeVisible()
   await page.setViewportSize({ width: 390, height: 844 })
   await expect(

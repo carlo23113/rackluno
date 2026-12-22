@@ -18,7 +18,7 @@ import {
   type ProductCommand,
 } from '@rackluno/shared'
 import { balances, itemTotal, quote, expiredAt } from '@rackluno/billing'
-import { deduct, reverse, move, quantities } from '../inventory/stock'
+import { deduct, reverse, move, withStock } from '../inventory/stock'
 import { Database } from '../db'
 import { authorize, type Scope } from '../floor/access'
 import { FloorEvents } from '../floor/floor.events'
@@ -55,7 +55,10 @@ export class PosService {
           omit: { photo: true },
           orderBy: { name: 'asc' },
         })
-        return product.array().parse(rows)
+        const tracked = (await rights(tx, scope.businessId)).features.includes(
+          'INVENTORY',
+        )
+        return product.array().parse(await withStock(tx, scope, rows, tracked))
       },
       { isolationLevel: 'RepeatableRead' },
     )
@@ -312,7 +315,6 @@ export class PosService {
           tx,
           scope,
           cmd.action === 'order' ? [cmd] : cmd.items,
-          quantities(play.items),
         )
         const saved = await tx.orderLine.createManyAndReturn({
           data: lines.map((line) => ({
@@ -411,7 +413,6 @@ export class PosService {
     tx: Tx,
     scope: Scope,
     items: ReadonlyArray<{ itemId: string; quantity: number }>,
-    existing = new Map<string, number>(),
   ) {
     const menu = await tx.menuItem.findMany({
       omit: { photo: true },
@@ -424,11 +425,12 @@ export class PosService {
     const tracked = (await rights(tx, scope.businessId)).features.includes(
       'INVENTORY',
     )
-    const byId = new Map(menu.map((item) => [item.id, item]))
+    const stock = await withStock(tx, scope, menu, tracked)
+    const byId = new Map(stock.map((item) => [item.id, item]))
     return items.map(({ itemId, quantity }) => {
       const item = byId.get(itemId)
       if (!item) throw new NotFoundException()
-      if (tracked && (existing.get(itemId) ?? 0) + quantity > item.onHand)
+      if (tracked && quantity > item.available)
         throw new ConflictException('Insufficient stock')
       return { itemId, quantity, name: item.name, price: item.price }
     })

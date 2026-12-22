@@ -24,12 +24,7 @@ const selected = ref('')
 const available = computed(() =>
   props.state.menu.map((item) => ({
     ...item,
-    remaining: !tracked.value
-      ? 99
-      : item.onHand -
-        props.play.items
-          .filter((line) => line.itemId === item.id)
-          .reduce((sum, line) => sum + line.quantity, 0),
+    remaining: tracked.value ? item.available : 99,
   })),
 )
 const limit = computed(() =>
@@ -40,7 +35,12 @@ const limit = computed(() =>
 )
 const shortage = computed(() =>
   available.value
-    .filter((m) => m.remaining < 0)
+    .filter(
+      (m) =>
+        tracked.value &&
+        m.reserved > m.onHand &&
+        props.play.items.some((line) => line.itemId === m.id),
+    )
     .map((m) => m.name)
     .join(', '),
 )
@@ -147,7 +147,9 @@ function checkout(payments: { method: Tender; amount: number }[]) {
                   ? 'Available'
                   : m.remaining > 0
                     ? m.remaining + ' available'
-                    : 'Unavailable'
+                    : m.onHand
+                      ? 'Fully reserved'
+                      : 'Unavailable'
               }}
             </option>
           </select></label

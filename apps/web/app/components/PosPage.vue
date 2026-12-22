@@ -31,13 +31,10 @@ const stopped = computed(
 const draft = ref<Record<string, number>>({})
 const key = ref(crypto.randomUUID())
 const products = computed(() => {
-  const ordered = new Map<string, number>()
-  for (const line of table.value?.play?.items ?? [])
-    ordered.set(line.itemId, (ordered.get(line.itemId) ?? 0) + line.quantity)
   return (state.value?.menu ?? []).map((item) => ({
     ...item,
     quantity: draft.value[item.id] ?? 0,
-    available: !tracked.value ? 99 : item.onHand - (ordered.get(item.id) ?? 0),
+    available: tracked.value ? item.available : 99,
   }))
 })
 const matches = computed(() =>
@@ -213,7 +210,9 @@ function pay(payments: { method: Tender; amount: number }[]) {
                   ? 'Available'
                   : item.available > 0
                     ? item.available + ' available'
-                    : 'Out of stock'
+                    : item.onHand
+                      ? 'Fully reserved'
+                      : 'Out of stock'
               }}</small
               ><UIcon name="i-lucide-plus"
             /></span>

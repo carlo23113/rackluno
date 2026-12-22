@@ -1,5 +1,13 @@
 # RackLuno progress
 
+## Inventory stock reservation · 2026-12-23
+
+For Inventory-enabled plans, the API totals non-voided lines on unsettled sessions by business, branch and product. The same branch lock protects order entry, counter sales, adjustments and checkout. This includes existing bills without a backfill. Draft carts do not hold units. Pauses, transfers and stops retain reservations. Voids release units and settlement converts them into a single deduction per product. Existing stock movements and refund rules stay unchanged.
+
+POS and table menus use the branch’s available quantity. Products shows availability and any held units. Stock shows on-hand, reserved and available counts, flags pre-existing shortages and blocks removals that would consume reserved units.
+
+Passed `pnpm --filter @rackluno/shared build`, `pnpm lint`, `pnpm typecheck`, `pnpm test` (52), `pnpm build`, `pnpm migrate` and `pnpm seed` on isolated databases, `pnpm test:integration` (37), `TEST_MAILPIT=1 PLAYWRIGHT_CHANNEL=chrome pnpm test:e2e --workers=1` (16) and `git diff --check`. PostgreSQL tests covered concurrent orders for the last unit, counter sales, stock removals, transfers, voids, failed settlements and recovery from existing overbooked stock. Chrome verified that adding two of eight teas left six available and prevented removing seven. No deployment or changes to live data.
+
 ## Cash received and change · 2026-12-23
 
 Counter sales, table checkout and subscription closeout share a live cash calculator. It uses integer centavos, preserves electronic amounts when filling exact cash, and blocks settlement for short payments, invalid amounts and excess electronic payments. Only cash retained goes into the existing server-validated payment list. Gross cash received and change are transient and do not appear on reprinted receipts. No schema change is required.
@@ -471,7 +479,7 @@ Implemented and verified. The clean Phase 3 baseline passed all 26 tests before 
 ### Decisions
 
 - Each menu item tracks whole units at its branch. Existing items start at zero on migration. The development seed records 24 opening units per demo product under the demo owner once. New menu items accept an opening quantity. Custom items need an initial count.
-- Adding an order checks the units on the bill against on-hand stock. Other open sessions do not reserve units. Checkout combines all active lines per product and deducts stock in the same locked transaction as the receipt, payment, audit and settlement. A shortage rolls back the entire sale. After replenishment, the same checkout can be retried.
+- The initial per-bill availability check was superseded by branch-wide reservations on 2026-12-23. Checkout combines all active lines per product and deducts stock in the same locked transaction as the receipt, payment, audit and settlement. A shortage rolls back the entire sale. After replenishment, the same checkout can be retried.
 - Scoped foreign keys and a unique constraint per receipt, product and movement kind protect the ledger. A full refund restores only units previously deducted from that receipt. A pre-sale void or transfer changes no inventory. Record a removal separately for goods that cannot be resold.
 - Owners and assigned managers can adjust counts and enter or void branch expenses. Each adjustment and void needs a reason. Matching retries of adjustments and expense creation return the original ID. Reusing a request ID with changed data is rejected. Changes refresh authorized clients after commit.
 - Expenses use integer centavos and a calendar date defaulting to the Manila day. The audit records the actor, branch, timestamp and reason. A void preserves the original expense. Expenses do not change cash shifts or stock. The brief does not specify a funding account.

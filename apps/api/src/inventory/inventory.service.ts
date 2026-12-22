@@ -15,7 +15,7 @@ import {
 import { Database } from '../db'
 import { authorize, type Scope } from '../floor/access'
 import { FloorEvents } from '../floor/floor.events'
-import { move } from './stock'
+import { move, withStock } from './stock'
 
 type Tx = Prisma.TransactionClient
 const limit = 20
@@ -56,7 +56,7 @@ export class InventoryService {
           take: limit + 1,
         })
         return inventory.parse({
-          items,
+          items: await withStock(tx, scope, items, true),
           moreStock: rows.length > limit,
           moreExpenses: expenses.length > limit,
           movements: rows.slice(0, limit).map((r) => ({

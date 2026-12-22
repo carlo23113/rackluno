@@ -29,10 +29,13 @@ export const inventoryCommand = z.discriminatedUnion('action', [
   }),
   z.strictObject({ action: z.literal('voidExpense'), expenseId: id, reason }),
 ])
+export const stockCounts = z.object({
+  onHand: z.int().nonnegative(),
+  reserved: z.int().nonnegative(),
+  available: z.int().nonnegative(),
+})
 export const inventory = z.object({
-  items: z.array(
-    z.object({ id, name: z.string(), onHand: z.int().nonnegative() }),
-  ),
+  items: z.array(stockCounts.extend({ id, name: z.string() })),
   movements: z.array(
     z.object({
       id,

@@ -230,8 +230,11 @@ async function save() {
           <h3>{{ p.name }}</h3>
           <div class="ledger-row">
             <strong>{{ php(p.price) }}</strong
-            ><small v-if="tracked">{{ p.onHand }} in stock</small>
+            ><small v-if="tracked">{{ p.available }} available</small>
           </div>
+          <small v-if="tracked && p.reserved"
+            >{{ p.reserved }} reserved · {{ p.onHand }} on hand</small
+          >
           <div class="product-actions">
             <button v-if="p.archived" @click="open('Restore product', p)">
               <UIcon name="i-lucide-archive-restore" />Restore
