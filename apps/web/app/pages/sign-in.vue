@@ -4,6 +4,11 @@ const access = useAccess()
 const email = ref('')
 const password = ref('')
 const visible = ref(false)
+const updated = ref(false)
+onMounted(() => {
+  updated.value = sessionStorage.getItem('password-updated') === 'yes'
+  sessionStorage.removeItem('password-updated')
+})
 </script>
 <template>
   <main class="login">
@@ -49,6 +54,12 @@ const visible = ref(false)
           </button>
         </div>
       </div>
+      <NuxtLink class="password-link" to="/forgot-password"
+        >Forgot password?</NuxtLink
+      >
+      <p v-if="updated && !access.error" role="status">
+        Password updated. Sign in with your new password.
+      </p>
       <p v-if="access.error" role="alert">{{ access.error }}</p>
       <button class="primary" :disabled="access.busy">
         {{ access.busy ? 'Signing in…' : 'Sign in'

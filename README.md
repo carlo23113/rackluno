@@ -56,6 +56,26 @@ Use **Hide sidebar** in the desktop header to give the current page more room. *
 - **Customers** can check membership details and upcoming reservations in **Bookings** and choose a time from **Calendar** when available.
 - **Platform owners** can use the count beside **Invoices** and the **Awaiting review** filter to find submitted payments.
 
+### Password recovery and changes
+
+On **Sign in**, select **Forgot password?** and enter your account email. The response is the same for registered and unknown addresses. Each link works once and expires after 15 minutes. Wait one minute before requesting another email. A newly issued link replaces the previous one.
+
+When signed in, select the **Change password** key in the header and enter your current password. Both flows require a different password of 16–256 characters, revoke sessions on all devices and return you to sign-in.
+
+For an existing local checkout, stop the development servers and run the following from the repository root. Keep your existing `.env` and database.
+
+```sh
+pnpm install --frozen-lockfile
+pnpm generate
+pnpm migrate
+docker compose --env-file .env -f infrastructure/compose.yaml up -d mailpit
+pnpm dev
+```
+
+Development defaults to Mailpit on loopback port 1025. Use a disposable staff account and open the reset email in [Mailpit](http://localhost:8025). Anyone with access to that inbox can read reset links. Keep the inbox private. For browser tests with the isolated test stack and local Mailpit, run `TEST_MAILPIT=1 PLAYWRIGHT_CHANNEL=chrome pnpm test:e2e --workers=1`.
+
+For production, set `NODE_ENV=production`, an HTTPS `WEB_ORIGIN`, a verified `SMTP_FROM`, and your provider’s `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER` and `SMTP_PASSWORD` on the API. Port 465 uses implicit TLS. Other remote ports require STARTTLS. Verify delivery to a test mailbox before rollout.
+
 ### Demo accounts
 
 Read `DEMO_PASSWORD` in the local root `.env` privately. Seed only a disposable development database. Rerunning the seed preserves existing passwords and additional assignments.

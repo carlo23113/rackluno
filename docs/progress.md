@@ -1,5 +1,13 @@
 # RackLuno progress
 
+## Forgot password and change password · 2026-12-22
+
+Added email recovery from sign-in and a signed-in password dialog in the shared header. Migration `202612220021_password_recovery` adds reset digests, expiry and account-level password events. Applied locally and confirmed with `cd packages/database && node --env-file=../../.env node_modules/prisma/build/index.js migrate status`. Each successful update clears outstanding reset credentials and revokes the user’s sessions in the same transaction. Recovery links last 15 minutes with a one-minute resend interval.
+
+Passed `pnpm generate`, `pnpm migrate`, `pnpm seed` (isolated database only), `pnpm --filter @rackluno/shared build`, `pnpm lint`, `pnpm typecheck`, `pnpm test` (43), `pnpm build`, `pnpm test:integration` (32) and `git diff --check`. Verified expired and reused links, simultaneous reset submissions, incorrect current passwords and session revocation.
+
+With local Mailpit, `TEST_MAILPIT=1 PLAYWRIGHT_CHANNEL=chrome pnpm test:e2e --workers=1` passed the 13 existing journeys. After correcting the new test’s branch selector and waiting for the recovery page before entering the email, `TEST_MAILPIT=1 PLAYWRIGHT_CHANNEL=chrome pnpm test:e2e tests/password.spec.ts --workers=1` passed. This covered a disposable employee account, email recovery, password change and signing back in after each update at 390×844. Production SMTP delivery remains unconfigured and untested.
+
 ## Optional public table display · 2026-12-22
 
 Owners can enable, replace and disable a signed-out display link per branch under **Branches → Public table display**. Migration `202612220020_public_display` was applied locally with no links created. Anyone with a valid link can see that branch’s shop, room and table names, statuses and timers. The browser sends the link key from the URL fragment in a request header. Each read checks the subscription and timer entitlement and selects only the fields needed for the board. The public view shares the billing clock’s pause and deadline rules. Clocks tick locally between five-second refreshes.

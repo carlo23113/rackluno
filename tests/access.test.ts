@@ -6,6 +6,8 @@ import {
 import { expect, it } from 'vitest'
 import { branchScope } from '../apps/api/src/branches/access'
 import {
+  changePassword,
+  resetPassword,
   assignment,
   yearlyTotal,
   savePlan,
@@ -130,4 +132,29 @@ it('uses the earliest unpaid renewal and includes the entire final grace day', (
       after,
     ).state,
   ).toBe('GRACE')
+})
+
+it('validates reset credentials and keeps the sign-in policy for existing passwords', () => {
+  expect(
+    changePassword.safeParse({
+      currentPassword: 'existing',
+      newPassword: 'x'.repeat(16),
+    }).success,
+  ).toBe(true)
+  expect(
+    changePassword.safeParse({
+      currentPassword: 'existing',
+      newPassword: 'x'.repeat(15),
+    }).success,
+  ).toBe(false)
+  expect(
+    resetPassword.safeParse({ token: 'bad link', newPassword: 'x'.repeat(16) })
+      .success,
+  ).toBe(false)
+  expect(
+    resetPassword.safeParse({
+      token: 'a'.repeat(64),
+      newPassword: 'x'.repeat(257),
+    }).success,
+  ).toBe(false)
 })

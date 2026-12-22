@@ -1526,3 +1526,41 @@ button:not(.table-tile):disabled {
     display: none;
   }
 }
+.password-link {
+  color: var(--accent);
+  font-weight: 650;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+}
+.password-link:hover {
+  text-decoration: underline;
+}
+.password-dialog {
+  margin: auto;
+  width: min(94vw, 28rem);
+  max-height: 92dvh;
+  overflow: auto;
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid var(--edge);
+  padding: var(--pad);
+  border-radius: var(--radius);
+}
+.password-dialog::backdrop {
+  background: #061e238c;
+  backdrop-filter: blur(5px);
+}
+.password-dialog h1 {
+  font-size: 1.4rem;
+  font-weight: 750;
+}
+.password-dialog p:not([role]) {
+  color: var(--muted);
+}
+@media (max-width: 480px) {
+  header .identity {
+    display: none;
+  }
+}

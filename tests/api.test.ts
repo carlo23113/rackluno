@@ -521,6 +521,68 @@ it('keeps platform access independent of memberships and scopes invoice changes'
   expect((await table()).play).toBeNull()
 })
 
+it('changes and resets one account atomically and revokes all of its sessions', async () => {
+  const email = crypto.randomUUID() + '@rackluno.test'
+  const original = crypto.randomUUID()
+  const result = await send(owner.path + '/users', owner.token, {
+    email,
+    password: original,
+    role: 'STAFF',
+    branchId: owner.rows[0]!.id,
+    reason,
+  })
+  const { userId } = staff.parse(await result.json())
+  const first = await tokenFor(email)
+  const second = await tokenFor(email)
+  const change = (currentPassword: string) =>
+    send('/auth/change-password', first, {
+      currentPassword,
+      newPassword: changed,
+    })
+  const changed = crypto.randomUUID()
+  const reset = async (token: string) =>
+    send('/auth/reset-password', '', {
+      token,
+      newPassword: crypto.randomUUID(),
+    })
+  const issue = async (seconds: number) => {
+    const value = randomBytes(48).toString('base64url')
+    await db.user.update({
+      where: { id: userId },
+      data: {
+        resetDigest: createHash('sha256').update(value).digest('hex'),
+        resetExpiresAt: new Date(Date.now() + seconds * 1000),
+      },
+    })
+    return value
+  }
+  expect(
+    (
+      await send('/auth/change-password', '', {
+        currentPassword: original,
+        newPassword: changed,
+      })
+    ).status,
+  ).toBe(401)
+  expect((await change('wrong')).status).toBe(403)
+  const before = await issue(120)
+  expect((await change(original)).status).toBe(204)
+  expect((await reset(before)).status).toBe(400)
+  for (const t of [first, second])
+    expect((await send('/me', t)).status).toBe(401)
+  const next = await tokenFor(email)
+  expect((await reset(await issue(-15))).status).toBe(400)
+  const valid = await issue(120)
+  const attempts = await Promise.all([reset(valid), reset(valid)])
+  expect(attempts.map((r) => r.status).sort()).toEqual([204, 400])
+  expect((await reset(valid)).status).toBe(400)
+  expect((await send('/me', next)).status).toBe(401)
+  expect(
+    await db.authSession.count({ where: { userId, revokedAt: null } }),
+  ).toBe(0)
+  expect(await db.passwordEvent.count({ where: { userId } })).toBe(2)
+})
+
 it('allows a single rotation and revokes session on logout', async () => {
   const rotate = (cookie: string) => send('/auth/refresh', '', {}, cookie)
   const pair = await Promise.all([rotate(owner.cookie), rotate(owner.cookie)])

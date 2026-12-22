@@ -7,6 +7,13 @@ const mode = useColorMode()
 const online = ref(true)
 const folded = ref(false)
 const clock = ref(new Date())
+const passwordDialog = ref<HTMLDialogElement>()
+const changing = ref(false)
+const savingPassword = ref(false)
+function openPassword() {
+  changing.value = true
+  nextTick(() => passwordDialog.value?.showModal())
+}
 const manila = new Intl.DateTimeFormat('en-PH', {
   timeZone: 'Asia/Manila',
   weekday: 'short',
@@ -105,6 +112,15 @@ onUnmounted(() => {
           </div>
           <button
             class="icon-btn"
+            title="Change password"
+            aria-label="Change password"
+            :disabled="access.busy"
+            @click="openPassword"
+          >
+            <UIcon name="i-lucide-key-round" />
+          </button>
+          <button
+            class="icon-btn"
             aria-label="Sign out"
             title="Sign out"
             :disabled="access.busy"
@@ -118,6 +134,20 @@ onUnmounted(() => {
     <p v-if="!online && !publicScreen" class="offline" role="alert">
       Offline · Waiting for connection
     </p>
+    <dialog
+      v-if="access.user && !publicScreen"
+      ref="passwordDialog"
+      class="password-dialog"
+      aria-labelledby="password-title"
+      @close="changing = false"
+      @cancel="savingPassword && $event.preventDefault()"
+    >
+      <PasswordForm
+        v-if="changing"
+        @busy="savingPassword = $event"
+        @cancel="passwordDialog?.close()"
+      />
+    </dialog>
     <NuxtPage />
   </UApp>
 </template>

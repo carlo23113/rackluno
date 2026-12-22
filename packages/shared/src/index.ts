@@ -10,6 +10,17 @@ export const credentials = z.strictObject({
   email: z.email().max(254).toLowerCase(),
   password: z.string().min(1).max(256),
 })
+export const forgotPassword = z.strictObject({ email: credentials.shape.email })
+export const newPassword = z.string().min(16).max(256)
+export const changePassword = z.strictObject({
+  currentPassword: credentials.shape.password,
+  newPassword,
+})
+export const passwordResetToken = z.string().regex(/^[A-Za-z0-9_-]{64}$/)
+export const resetPassword = z.strictObject({
+  token: passwordResetToken,
+  newPassword,
+})
 export const session = z.object({ accessToken: z.string() })
 export const role = z.enum(['OWNER', 'MANAGER', 'CASHIER', 'STAFF', 'CUSTOMER'])
 export const permission = z.enum([

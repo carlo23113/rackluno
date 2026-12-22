@@ -4,6 +4,7 @@ import { Reflector } from '@nestjs/core'
 import { Throttle } from '@nestjs/throttler'
 import {
   Body,
+  UseGuards,
   Controller,
   createParamDecorator,
   type ExecutionContext,
@@ -17,7 +18,14 @@ import {
 } from '@nestjs/common'
 import { JwtModule } from '@nestjs/jwt'
 import type { Request, Response } from 'express'
-import { credentials, session } from '@rackluno/shared'
+import { PasswordMail } from './password-mail'
+import {
+  forgotPassword,
+  resetPassword,
+  changePassword,
+  credentials,
+  session,
+} from '@rackluno/shared'
 import { parse } from '../validation'
 import { AuthService } from './auth.service'
 
@@ -80,6 +88,37 @@ class AuthController {
     const { email, password } = parse(credentials, body)
     return this.respond(res, await this.auth.login(email, password))
   }
+  @Throttle({ default: { limit: 5, ttl: 60000 } })
+  @Post('forgot-password')
+  @HttpCode(202)
+  forgot(@Body() body: unknown) {
+    this.auth.forgot(parse(forgotPassword, body).email)
+    return { accepted: true }
+  }
+  @Throttle({ default: { limit: 10, ttl: 60000 } })
+  @Post('reset-password')
+  @HttpCode(204)
+  async reset(
+    @Body() body: unknown,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    const input = parse(resetPassword, body)
+    await this.auth.reset(input.token, input.newPassword)
+    res.clearCookie('refresh', cookie)
+  }
+  @UseGuards(SessionGuard)
+  @Throttle({ default: { limit: 10, ttl: 60000 } })
+  @Post('change-password')
+  @HttpCode(204)
+  async change(
+    @Actor() userId: string,
+    @Body() body: unknown,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    const input = parse(changePassword, body)
+    await this.auth.change(userId, input.currentPassword, input.newPassword)
+    res.clearCookie('refresh', cookie)
+  }
   @Post('refresh')
   @HttpCode(200)
   async refresh(
@@ -106,7 +145,7 @@ class AuthController {
       },
     }),
   ],
-  providers: [AuthService, SessionGuard],
+  providers: [AuthService, SessionGuard, PasswordMail],
   controllers: [AuthController],
   exports: [SessionGuard, AuthService],
 })

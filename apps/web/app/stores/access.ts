@@ -63,7 +63,11 @@ export const useAccess = defineStore('access', () => {
       },
       body: body instanceof FormData ? body : JSON.stringify(body),
     })
-    if (res.status === 401 && retry && !path.startsWith('/auth/')) {
+    if (
+      res.status === 401 &&
+      retry &&
+      (!path.startsWith('/auth/') || path === '/auth/change-password')
+    ) {
       await refresh()
       return request(path, body, false)
     }
