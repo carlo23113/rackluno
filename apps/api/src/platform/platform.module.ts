@@ -5,6 +5,8 @@ import {
   HttpCode,
   Inject,
   Module,
+  Param,
+  ParseUUIDPipe,
   Post,
   UseGuards,
 } from '@nestjs/common'
@@ -18,6 +20,10 @@ import { PlatformService } from './platform.service'
 @UseGuards(SessionGuard)
 class PlatformController {
   constructor(@Inject(PlatformService) private service: PlatformService) {}
+  @Get('proofs/:id')
+  proof(@Actor() actor: string, @Param('id', ParseUUIDPipe) id: string) {
+    return this.service.proof(actor, id)
+  }
   @Get('plans')
   plans(@Actor() actor: string) {
     return this.service.plans(actor)

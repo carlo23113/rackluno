@@ -32,9 +32,7 @@ const renewal = computed(
 const pending = computed(() =>
   data.value?.invoices.some((i) => i.status === 'OPEN'),
 )
-const suspended = computed(() =>
-  ['PAUSED', 'CANCELLED'].includes(props.member.access.state),
-)
+const suspended = computed(() => props.member.access.state === 'PAUSED')
 async function load(request = false) {
   if (busy.value) return
   busy.value = true
@@ -109,8 +107,8 @@ onMounted(() => {
           {{ data.graceDays === 1 ? 'day' : 'days' }}
         </p>
         <p v-if="pending">
-          An invoice is open. Arrange payment with the platform administrator.
-          Access updates automatically after payment is confirmed.
+          An invoice is open. See invoice history below for payment and review
+          status.
         </p>
         <form v-else-if="!suspended && plan" @submit.prevent="load(true)">
           <div class="choices">
@@ -165,9 +163,32 @@ onMounted(() => {
       <section>
         <h3>Invoice history</h3>
         <p v-if="!data.invoices.length">No invoices yet.</p>
-        <div v-for="i in data.invoices" :key="i.id" class="invoice spread">
-          <span>{{ i.plan }} · {{ i.cycle }}<br />Due {{ i.due }}</span>
-          <strong>{{ php(i.amount) }} · {{ i.status }}</strong>
+        <div v-for="i in data.invoices" :key="i.id" class="invoice">
+          <div class="spread">
+            <span>{{ i.plan }} · {{ i.cycle }}<br />Due {{ i.due }}</span>
+            <strong>{{ php(i.amount) }} · {{ i.status }}</strong>
+          </div>
+          <small>Invoice {{ i.id }}</small>
+          <p v-if="i.proof">
+            {{ i.proof.method }} · Submitted
+            {{ localStamp(i.proof.submittedAt) }}
+          </p>
+          <strong v-if="i.proof?.status === 'PENDING'" role="status"
+            >Awaiting payment review</strong
+          >
+          <template v-else>
+            <p v-if="i.proof?.rejection" role="status">
+              Payment rejected · {{ i.proof.rejection }}
+            </p>
+            <p v-if="i.paidAt">Confirmed {{ localStamp(i.paidAt) }}</p>
+            <PaymentProofForm
+              v-if="i.status === 'OPEN'"
+              :business-id="member.businessId"
+              :invoice-id="i.id"
+              :version="data.subscriptionVersion"
+              @submitted="load()"
+            />
+          </template>
         </div>
       </section>
     </template>
@@ -204,6 +225,10 @@ form {
   gap: var(--gap);
 }
 .invoice {
+  display: grid;
+  gap: 0.75rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
   border-top: 1px solid var(--edge);
   padding-top: var(--tile-gap);
 }

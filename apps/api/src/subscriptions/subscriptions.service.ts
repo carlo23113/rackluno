@@ -4,13 +4,21 @@ import {
   Inject,
   Injectable,
 } from '@nestjs/common'
-import type { Prisma } from '@rackluno/database'
+import {
+  normalizeScreenshot,
+  submitProof,
+  invoiceHistory,
+  summarizeInvoice,
+  type Screenshot,
+} from './proofs'
+import { Prisma } from '@rackluno/database'
 import {
   effectivePermissions,
   ownerBilling,
   closeout,
   yearlyTotal,
   type RenewalRequest,
+  type ProofFields,
 } from '@rackluno/shared'
 import { expiredAt, quote } from '@rackluno/billing'
 import { Database } from '../db'
@@ -35,7 +43,7 @@ export class SubscriptionsService {
     await owner(this.db, userId, businessId)
     const business = await this.db.business.findUniqueOrThrow({
       where: { id: businessId },
-      include: { invoices: { orderBy: { issuedAt: 'desc' } } },
+      include: { invoices: invoiceHistory },
     })
     const subscriptions = await this.db.plan.findMany({
       orderBy: { monthlyPrice: 'asc' },
@@ -44,11 +52,30 @@ export class SubscriptionsService {
       ...business,
       subscriptions,
       access: evaluateAccess(business, new Date()),
-      invoices: business.invoices.map((i) => ({
-        ...i,
-        paidAt: i.paidAt?.toISOString() ?? null,
-      })),
+      invoices: business.invoices.map(summarizeInvoice),
     })
+  }
+  async upload(
+    userId: string,
+    businessId: string,
+    invoiceId: string,
+    fields: ProofFields,
+    file?: Screenshot,
+  ) {
+    await owner(this.db, userId, businessId)
+    const screenshot = await normalizeScreenshot(file)
+    try {
+      await this.db.$transaction((tx) =>
+        submitProof(tx, businessId, invoiceId, userId, fields, screenshot),
+      )
+    } catch (e) {
+      if (
+        e instanceof Prisma.PrismaClientKnownRequestError &&
+        e.code === 'P2002'
+      )
+        throw new ConflictException()
+      throw e
+    }
   }
   async request(userId: string, businessId: string, input: RenewalRequest) {
     await this.db.$transaction(async (tx) => {
@@ -72,7 +99,7 @@ export class SubscriptionsService {
       const { cycle } = input
       const renewal = b.subscriptionStatus === 'ACTIVE' && !!b.planId
       if (
-        ['PAUSED', 'CANCELLED'].includes(b.subscriptionStatus) ||
+        b.subscriptionStatus === 'PAUSED' ||
         (renewal && (plan.id !== b.planId || cycle !== b.cycle))
       )
         throw new ForbiddenException()
@@ -80,7 +107,9 @@ export class SubscriptionsService {
       const today = localDate(Date.now())
       const due = renewal
         ? b.nextBill!
-        : b.subscriptionStatus === 'TRIAL' && b.nextBill && b.nextBill > today
+        : ['TRIAL', 'CANCELLED'].includes(b.subscriptionStatus) &&
+            b.nextBill &&
+            b.nextBill > today
           ? b.nextBill
           : today
       if (

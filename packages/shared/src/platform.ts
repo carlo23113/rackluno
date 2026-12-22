@@ -51,6 +51,36 @@ export type SavePlan = z.infer<typeof savePlan>
 export function yearlyTotal(plan: { yearlyPrice: number; discount: number }) {
   return Math.round((plan.yearlyPrice * (100 - plan.discount)) / 100)
 }
+export const proofSize = 5 * 1024 * 1024
+export const paymentMethods = ['GCash', 'Maya', 'Bank transfer'] as const
+export const proofFields = z.strictObject({
+  method: z.enum(paymentMethods),
+  reference: z
+    .string()
+    .trim()
+    .min(3)
+    .max(80)
+    .regex(/^[a-zA-Z0-9][a-zA-Z0-9 ._/-]*$/),
+  subscriptionVersion: z
+    .string()
+    .regex(/^\d{1,9}$/)
+    .transform(Number),
+})
+export type ProofFields = z.infer<typeof proofFields>
+export const proofImage = z.object({
+  jpeg: z.string().min(1),
+  reference: z.string(),
+  submittedBy: z.string(),
+})
+export const proofSummary = z.object({
+  id: z.uuid(),
+  status: z.enum(['PENDING', 'APPROVED', 'REJECTED']),
+  method: z.enum(paymentMethods),
+  submittedAt: z.iso.datetime(),
+  reviewedAt: z.iso.datetime().nullable(),
+  rejection: z.string().nullable(),
+})
+export type ProofSummary = z.infer<typeof proofSummary>
 const target = {
   businessId: z.uuid(),
   subscriptionVersion: z.int().nonnegative(),
@@ -101,6 +131,12 @@ export const platformCommand = z.discriminatedUnion('action', [
   z.strictObject({ ...target, action: z.literal('ISSUE') }),
   z.strictObject({
     ...target,
+    action: z.enum(['APPROVE', 'REJECT']),
+    invoiceId: z.uuid(),
+    proofId: z.uuid(),
+  }),
+  z.strictObject({
+    ...target,
     action: z.enum(['PAY', 'VOID']),
     invoiceId: z.uuid(),
   }),
@@ -126,6 +162,7 @@ export const tenants = z.array(
     invoices: z.array(
       z.object({
         id: z.uuid(),
+        proof: proofSummary.nullable(),
         requestedPlanId: z.uuid().nullable(),
         plan: label,
         cycle,

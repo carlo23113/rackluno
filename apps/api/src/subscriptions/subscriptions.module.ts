@@ -9,8 +9,13 @@ import {
   ParseUUIDPipe,
   Post,
   UseGuards,
+  UseInterceptors,
+  UploadedFile,
 } from '@nestjs/common'
-import { renewalRequest } from '@rackluno/shared'
+import { FileInterceptor } from '@nestjs/platform-express'
+import { Throttle } from '@nestjs/throttler'
+import type { Screenshot } from './proofs'
+import { renewalRequest, proofSize, proofFields } from '@rackluno/shared'
 import { Actor, AuthModule, SessionGuard } from '../auth/auth.module'
 import { parse } from '../validation'
 import { SubscriptionsService } from './subscriptions.service'
@@ -34,6 +39,35 @@ class SubscriptionsController {
     @Body() body: unknown,
   ) {
     return this.service.request(actor, id, parse(renewalRequest, body))
+  }
+  @Post('invoices/:invoiceId/proofs')
+  @Throttle({ default: { limit: 10, ttl: 60000 } })
+  @UseInterceptors(
+    FileInterceptor('screenshot', {
+      limits: {
+        fileSize: proofSize,
+        files: 1,
+        fields: 3,
+        fieldSize: 256,
+        parts: 5,
+      },
+    }),
+  )
+  @HttpCode(204)
+  upload(
+    @Actor() actor: string,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('invoiceId', ParseUUIDPipe) invoiceId: string,
+    @Body() body: unknown,
+    @UploadedFile() file?: Screenshot,
+  ) {
+    return this.service.upload(
+      actor,
+      id,
+      invoiceId,
+      parse(proofFields, body),
+      file,
+    )
   }
   @Get('closeout')
   closeout(@Actor() actor: string, @Param('id', ParseUUIDPipe) id: string) {

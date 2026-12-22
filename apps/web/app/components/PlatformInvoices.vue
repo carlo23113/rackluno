@@ -19,10 +19,15 @@ const all = computed(() =>
     )
     .sort((a, b) => b.bill.due.localeCompare(a.bill.due)),
 )
+const waiting = computed(
+  () => all.value.filter((row) => row.bill.proof?.status === 'PENDING').length,
+)
 const visible = computed(() =>
   all.value.filter(
     ({ tenant, bill, state }) =>
-      (!status.value || state === status.value) &&
+      (status.value === 'PENDING'
+        ? bill.proof?.status === 'PENDING'
+        : !status.value || state === status.value) &&
       [tenant.name, bill.id, bill.plan, ...tenant.owners]
         .join(' ')
         .toLowerCase()
@@ -37,6 +42,12 @@ const visible = computed(() =>
         Invoice history <span class="count">{{ visible.length }}</span>
       </h2>
       <div class="tools">
+        <button
+          :aria-pressed="status === 'PENDING'"
+          @click="status = status === 'PENDING' ? '' : 'PENDING'"
+        >
+          Awaiting review ({{ waiting }})
+        </button>
         <label class="lookup"
           ><span class="sr-only">Find invoice</span
           ><UIcon name="i-lucide-search" /><input
@@ -48,6 +59,7 @@ const visible = computed(() =>
           ><span class="sr-only">Invoice status</span
           ><select v-model="status">
             <option value="">All statuses</option>
+            <option value="PENDING">Awaiting review</option>
             <option
               v-for="state in ['Open', 'Overdue', 'Paid', 'Void']"
               :key="state"
@@ -72,7 +84,10 @@ const visible = computed(() =>
       >
         <span
           ><strong>{{ tenant.name }}</strong
-          ><small>{{ bill.id }}</small></span
+          ><small>{{ bill.id }}</small
+          ><small v-if="bill.proof?.status === 'PENDING'"
+            >Awaiting review</small
+          ></span
         >
         <span
           >{{ bill.plan

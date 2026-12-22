@@ -978,9 +978,28 @@ test('platform owner onboards a tenant and records a subscription payment', asyn
   await expect(tenant.getByText(/3 payment grace days/)).toBeVisible()
   await tenant.getByRole('button', { name: 'Request invoice' }).click()
   await expect(tenant.getByText(/An invoice is open/)).toBeVisible()
+  await tenant.getByLabel('Payment method').selectOption('Maya')
+  await tenant.getByLabel('Reference number').fill(crypto.randomUUID())
+  await tenant
+    .getByLabel('Payment screenshot')
+    .setInputFiles({
+      name: 'proof.png',
+      mimeType: 'image/png',
+      buffer: Buffer.from(
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
+        'base64',
+      ),
+    })
+  await tenant
+    .getByRole('button', { name: 'Submit payment for review' })
+    .click()
+  await expect(tenant.getByText('Awaiting payment review')).toBeVisible()
   await tenant.close()
   await click('Invoices')
+  await click('Refresh billing')
   await page.getByLabel('Find invoice').fill(name)
+  await page.getByLabel('Invoice status').selectOption('PENDING')
+  await expect(page.getByRole('button').filter({ hasText: name })).toBeVisible()
   await page.getByLabel('Invoice status').selectOption('PAID')
   await page.setViewportSize({ width: 390, height: 844 })
   await expect(navigation).toHaveCSS('flex-direction', 'row')
@@ -1007,4 +1026,15 @@ test('platform owner onboards a tenant and records a subscription payment', asyn
       () => document.documentElement.scrollWidth <= innerWidth,
     ),
   ).toBe(true)
+  await click('Review payment')
+  const review = page.getByRole('dialog', { name: 'Payment review' })
+  await expect(review.getByAltText('Payment screenshot')).toBeVisible()
+  await review.getByLabel('Review reason').fill('Verified receipt')
+  await expect(
+    review.getByRole('button', { name: 'Approve payment' }),
+  ).toBeDisabled()
+  await review.getByRole('checkbox').check()
+  await review.getByRole('button', { name: 'Approve payment' }).click()
+  await expect(review).toBeHidden()
+  await expect(page.getByText('PAID', { exact: true })).toHaveCount(2)
 })

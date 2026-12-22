@@ -55,11 +55,13 @@ export const useAccess = defineStore('access', () => {
       credentials: 'include',
       method: body ? 'POST' : 'GET',
       headers: {
-        'Content-Type': 'application/json',
+        ...(body instanceof FormData
+          ? {}
+          : { 'Content-Type': 'application/json' }),
         'X-RackLuno': '1',
         ...(token ? { Authorization: 'Bearer ' + token } : {}),
       },
-      body: JSON.stringify(body),
+      body: body instanceof FormData ? body : JSON.stringify(body),
     })
     if (res.status === 401 && retry && !path.startsWith('/auth/')) {
       await refresh()

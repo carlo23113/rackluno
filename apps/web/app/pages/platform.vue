@@ -8,7 +8,6 @@ import {
   states,
   billingAccess,
   type Tenant,
-  type PlatformCommand,
 } from '@rackluno/shared'
 import { useAccess, ApiError } from '../stores/access'
 import { php, localStamp } from '../utils/pos'
@@ -191,7 +190,7 @@ const titles = {
   VOID: 'Void invoice',
 }
 const dialog = ref<HTMLDialogElement>()
-const action = ref<PlatformCommand['action']>('CREATE')
+const action = ref<keyof typeof titles>('CREATE')
 const target = ref<Tenant>()
 const invoice = ref<Tenant['invoices'][number]>()
 const formError = ref('')
@@ -205,10 +204,7 @@ const graceDays = ref(0)
 const cycle = ref<Tenant['cycle']>('MONTHLY')
 const due = ref('')
 const state = ref<Tenant['subscriptionStatus']>('ACTIVE')
-function edit(
-  kind: PlatformCommand['action'],
-  bill?: Tenant['invoices'][number],
-) {
+function edit(kind: keyof typeof titles, bill?: Tenant['invoices'][number]) {
   action.value = kind
   invoice.value = bill
   const t = kind === 'CREATE' ? undefined : current.value
@@ -271,7 +267,7 @@ async function save() {
     formError.value =
       e instanceof ApiError && e.status === 409
         ? t
-          ? 'Refresh and retry. Check for duplicate invoices or unfinished sessions, shifts and bookings before removing features.'
+          ? 'Refresh and retry. Review pending payment proofs first. Check for duplicate invoices or unfinished sessions, shifts and bookings before removing features.'
           : 'Email already in use. Choose a new owner email.'
         : 'Could not save. Check the fields and your connection.'
     return
@@ -304,7 +300,10 @@ async function save() {
             <h2>{{ pageTitle }}</h2>
             <p>{{ subtitle }}</p>
           </div>
-          <div class="tools" v-if="view !== 'invoices'">
+          <div class="tools">
+            <button v-if="view !== 'plans'" :disabled="busy" @click="refresh">
+              <UIcon name="i-lucide-refresh-cw" />Refresh billing
+            </button>
             <button
               v-if="view === 'tenants'"
               class="primary"
@@ -547,7 +546,24 @@ async function save() {
                     >
                   </p>
                   <small>{{ bill.id }}</small>
-                  <div class="tools" v-if="bill.status === 'OPEN'">
+                  <div v-if="bill.proof" class="tools">
+                    <span
+                      >{{ bill.proof.method }} · {{ bill.proof.status }}</span
+                    >
+                    <PaymentReview
+                      :key="bill.proof.id"
+                      :tenant="current"
+                      :invoice="bill"
+                      :proof="bill.proof"
+                      @reviewed="refresh"
+                    />
+                  </div>
+                  <div
+                    class="tools"
+                    v-if="
+                      bill.status === 'OPEN' && bill.proof?.status !== 'PENDING'
+                    "
+                  >
                     <button :disabled="busy" @click="edit('PAY', bill)">
                       Record payment
                     </button>

@@ -539,7 +539,92 @@ it('requires confirmed payment and preserves only closeout after suspension', as
   expect((await send('/platform', actor, { ...payment, reason })).status).toBe(
     403,
   )
-  expect((await save(payment)).status).toBe(204)
+  const png = Buffer.from(
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
+    'base64',
+  )
+  const reference = crypto.randomUUID()
+  async function upload(
+    version: number,
+    token = actor,
+    bytes = png,
+    invoiceId = payment.invoiceId,
+  ) {
+    const form = new FormData()
+    form.set('reference', reference)
+    form.set('method', 'GCash')
+    form.set('subscriptionVersion', String(version))
+    form.set(
+      'screenshot',
+      new Blob([new Uint8Array(bytes)], { type: 'image/png' }),
+      'proof.png',
+    )
+    const result = await fetch(
+      base + billing + '/invoices/' + invoiceId + '/proofs',
+      {
+        method: 'POST',
+        body: form,
+        headers: {
+          Origin: process.env.WEB_ORIGIN ?? 'http://localhost:3000',
+          'X-RackLuno': '1',
+          Authorization: 'Bearer ' + token,
+        },
+      },
+    )
+    return result.status
+  }
+  const version = pending.subscriptionVersion
+  expect(await upload(version, other.token)).toBe(403)
+  expect(await upload(version, actor, Buffer.from('<svg/>'))).toBe(400)
+  expect(await upload(version, actor, Buffer.alloc(5242881))).toBe(413)
+  expect(
+    (await Promise.all([upload(version), upload(version)])).sort(),
+  ).toEqual([204, 409])
+  const submitted = await read()
+  const bill = submitted.invoices[0]!
+  expect(bill).toMatchObject({
+    status: 'OPEN',
+    proof: { status: 'PENDING', method: 'GCash' },
+  })
+  expect(submitted.access.allowed).toBe(false)
+  const proofPath = '/platform/proofs/' + bill.proof!.id
+  for (const token of [other.token, actor])
+    expect((await send(proofPath, token)).status).toBe(403)
+  const image = await (await send(proofPath, admin)).json()
+  expect(image.reference === reference).toBe(true)
+  expect(image.jpeg.startsWith('/9j/')).toBe(true)
+  const review = {
+    ...payment,
+    subscriptionVersion: submitted.subscriptionVersion,
+  }
+  expect((await save(review)).status).toBe(409)
+  expect((await save({ ...review, action: 'VOID' })).status).toBe(409)
+  const reject = { ...review, action: 'REJECT', proofId: bill.proof!.id }
+  expect((await send('/platform', actor, { ...reject, reason })).status).toBe(
+    403,
+  )
+  expect((await save(reject)).status).toBe(204)
+  const rejected = await read()
+  expect(rejected.invoices[0]).toMatchObject({
+    status: 'OPEN',
+    proof: { status: 'REJECTED', rejection: reason },
+  })
+  expect(await upload(rejected.subscriptionVersion)).toBe(204)
+  const again = await read()
+  const approve = {
+    ...review,
+    action: 'APPROVE',
+    subscriptionVersion: again.subscriptionVersion,
+    proofId: again.invoices[0]!.proof!.id,
+  }
+  expect((await save({ ...approve, proofId: reject.proofId })).status).toBe(409)
+  const results = await Promise.all([save(approve), save(approve)])
+  expect(results.map((r) => r.status).sort()).toEqual([204, 409])
+  expect((await read()).invoices[0]).toMatchObject({
+    status: 'PAID',
+    proof: { status: 'APPROVED' },
+  })
+  expect(await upload((await read()).subscriptionVersion)).toBe(409)
   const branchId = branch.parse(
     await (await send(branches, actor, { name, reason })).json(),
   ).id
@@ -647,6 +732,14 @@ it('requires confirmed payment and preserves only closeout after suspension', as
   ).toBe(204)
   const overdue = await read()
   expect(overdue.access.state).toBe('OVERDUE')
+  expect(
+    await upload(
+      overdue.subscriptionVersion,
+      actor,
+      png,
+      overdue.invoices[0]!.id,
+    ),
+  ).toBe(409)
   expect(
     (
       await save({

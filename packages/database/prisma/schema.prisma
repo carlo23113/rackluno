@@ -16,10 +16,11 @@ enum Role {
 }
 
 model User {
-  platformOwner   Boolean         @default(false)
+  reviewedProofs  SubscriptionPaymentProof[]
+  platformOwner   Boolean                    @default(false)
   platformActions PlatformAudit[]
-  id              String          @id @default(uuid())
-  email           String          @unique
+  id              String                     @id @default(uuid())
+  email           String                     @unique
   passwordHash    String
   memberships     Membership[]
   sessions        AuthSession[]
@@ -40,20 +41,43 @@ model Plan {
   actions         PlatformAudit[]
 }
 
+model SubscriptionPaymentProof {
+  id          String              @id @default(uuid())
+  invoiceId   String
+  businessId  String
+  invoice     SubscriptionInvoice @relation(fields: [businessId, invoiceId], references: [businessId, id], onDelete: Restrict)
+  submittedBy String
+  submitter   Membership          @relation(fields: [businessId, submittedBy], references: [businessId, userId], onDelete: Restrict)
+  submittedAt DateTime            @default(now()) @db.Timestamptz(3)
+  method      String
+  reference   String
+  screenshot  Bytes
+  status      String              @default("PENDING")
+  reviewedBy  String?
+  reviewer    User?               @relation(fields: [reviewedBy], references: [id], onDelete: Restrict)
+  reviewedAt  DateTime?           @db.Timestamptz(3)
+  rejection   String?
+
+  @@index([businessId, invoiceId, submittedAt])
+}
+
 model SubscriptionInvoice {
+  proofs               SubscriptionPaymentProof[]
   requestedPlanId      String?
   requestedPlanVersion Int?
-  requestedPlan        Plan?     @relation(fields: [requestedPlanId], references: [id], onDelete: Restrict)
-  cycle                String    @default("MONTHLY")
-  id                   String    @id @default(uuid())
+  requestedPlan        Plan?                      @relation(fields: [requestedPlanId], references: [id], onDelete: Restrict)
+  cycle                String                     @default("MONTHLY")
+  id                   String                     @id @default(uuid())
   businessId           String
-  business             Business  @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  business             Business                   @relation(fields: [businessId], references: [id], onDelete: Restrict)
   plan                 String
   amount               Int
   due                  String
-  issuedAt             DateTime  @default(now()) @db.Timestamptz(3)
-  status               String    @default("OPEN")
-  paidAt               DateTime? @db.Timestamptz(3)
+  issuedAt             DateTime                   @default(now()) @db.Timestamptz(3)
+  status               String                     @default("OPEN")
+  paidAt               DateTime?                  @db.Timestamptz(3)
+
+  @@unique([businessId, id])
 }
 
 model PlatformAudit {
@@ -94,21 +118,22 @@ model Business {
 }
 
 model Membership {
-  customPermissions Boolean         @default(false)
-  permissions       String[]        @default([])
-  accessVersion     Int             @default(0)
-  discountPercent   Int             @default(0)
+  submittedProofs   SubscriptionPaymentProof[]
+  customPermissions Boolean                    @default(false)
+  permissions       String[]                   @default([])
+  accessVersion     Int                        @default(0)
+  discountPercent   Int                        @default(0)
   reservations      Reservation[]
   plays             PlaySession[]
   stockEntries      StockMovement[]
-  expenses          Expense[]       @relation("ExpenseAuthor")
-  voidedExpenses    Expense[]       @relation("ExpenseVoid")
+  expenses          Expense[]                  @relation("ExpenseAuthor")
+  voidedExpenses    Expense[]                  @relation("ExpenseVoid")
   shifts            Shift[]
   businessId        String
   userId            String
   role              Role
-  business          Business        @relation(fields: [businessId], references: [id])
-  user              User            @relation(fields: [userId], references: [id])
+  business          Business                   @relation(fields: [businessId], references: [id])
+  user              User                       @relation(fields: [userId], references: [id])
   assignments       Assignment[]
   actions           Audit[]
 

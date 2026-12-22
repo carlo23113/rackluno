@@ -8,23 +8,24 @@
     "start": "node --env-file=../../.env dist/main.js"
   },
   "dependencies": {
-    "@rackluno/database": "workspace:*",
-    "@rackluno/shared": "workspace:*",
     "@nestjs/common": "11.1.13",
     "@nestjs/core": "11.1.13",
-    "@nestjs/platform-express": "11.1.13",
     "@nestjs/jwt": "11.0.2",
-    "reflect-metadata": "0.2.2",
-    "rxjs": "7.8.2",
-    "argon2": "0.44.0",
-    "cookie-parser": "1.4.7",
+    "@nestjs/platform-express": "11.1.13",
     "@nestjs/throttler": "6.5.0",
     "@rackluno/billing": "workspace:*",
+    "@rackluno/database": "workspace:*",
+    "@rackluno/shared": "workspace:*",
+    "argon2": "0.44.0",
+    "cookie-parser": "1.4.7",
+    "reflect-metadata": "0.2.2",
+    "rxjs": "7.8.2",
+    "sharp": "0.34.5",
     "socket.io": "4.8.3"
   },
   "devDependencies": {
-    "@types/express": "5.0.6",
     "@types/cookie-parser": "1.4.10",
+    "@types/express": "5.0.6",
     "tsx": "4.21.0"
   }
 }

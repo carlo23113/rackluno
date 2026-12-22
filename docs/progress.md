@@ -1,5 +1,15 @@
 # RackLuno progress
 
+## Manual subscription payment review · 2026-12-22
+
+Tenant owners can request an activation or renewal invoice, pay externally, and submit the method, reference and screenshot from **Subscription**. Cancelled tenants can request a new activation but stay restricted pending confirmation. Paused tenants still need administrator assistance. **Platform → Invoices → Awaiting review** lists submissions. Reviewers verify the deposit, then approve or reject with a reason. Approval and settlement share a transaction. Rejected attempts remain in the database and owners can correct and resubmit. The existing manual record action remains available when no proof is pending.
+
+Migration `202612220016_subscription_payment_proof` adds tenant-scoped proof records and uniqueness constraints. The API validates and re-encodes images, stores them privately and restricts retrieval to platform administrators. Automated collection, account verification, automatic retention cleanup and notifications remain outside this workflow.
+
+Verified on isolated PostgreSQL with `pnpm generate`, `pnpm migrate`, `pnpm seed`, `pnpm lint`, `pnpm typecheck`, `pnpm test` (40), `pnpm build`, `pnpm test:integration` (29), `PLAYWRIGHT_CHANNEL=chrome pnpm test:e2e` (13) and `git diff --check`. All passed. Coverage includes invalid and oversized uploads, foreign access, duplicate references, rejection, resubmission, concurrent approval and the browser flow through invoice review on a phone-sized viewport.
+
+Applied the additive migration to the shared local database and checked both portal controls in Chrome without creating billing records. The database had two tenants and zero invoices at verification. The previously recorded invoice remains in the separate preview database. No data restoration was performed.
+
 ## Shared local development database · 2026-12-22
 
 Consolidated both portals on port 3000, the API on 3001 and Studio on 5555 using the Docker database `rackluno` on port 5434. Retired the separate preview API on 3291. The former preview URL on 3290 forwards to 3000 for the current session only. Use the standard portal links after a restart.

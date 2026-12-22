@@ -1,3 +1,4 @@
+import { invoiceHistory, summarizeInvoice } from '../subscriptions/proofs'
 import { evaluateAccess } from '../subscriptions/policy'
 import { localDate } from '../reports/period'
 import { FloorEvents } from '../floor/floor.events'
@@ -36,6 +37,23 @@ export class PlatformService {
     @Inject(Database) private db: Database,
     @Inject(FloorEvents) private events: FloorEvents,
   ) {}
+  async proof(actor: string, id: string) {
+    await authorize(this.db, actor)
+    const proof = await this.db.subscriptionPaymentProof.findUnique({
+      where: { id },
+      select: {
+        screenshot: true,
+        reference: true,
+        submitter: { select: { user: { select: { email: true } } } },
+      },
+    })
+    if (!proof) throw new NotFoundException()
+    return {
+      jpeg: Buffer.from(proof.screenshot).toString('base64'),
+      reference: proof.reference,
+      submittedBy: proof.submitter.user.email,
+    }
+  }
   async plans(actor: string) {
     await authorize(this.db, actor)
     return catalogPlan.array().parse(
@@ -111,7 +129,7 @@ export class PlatformService {
           where: { role: 'OWNER' },
           select: { user: { select: { email: true } } },
         },
-        invoices: { orderBy: { issuedAt: 'desc' } },
+        invoices: invoiceHistory,
         platformActions: {
           orderBy: { at: 'desc' },
           take: 10,
@@ -129,10 +147,7 @@ export class PlatformService {
             ? yearlyTotal(row.catalogPlan)
             : row.monthlyPrice,
         owners: row.members.map((m) => m.user.email),
-        invoices: row.invoices.map((i) => ({
-          ...i,
-          paidAt: i.paidAt?.toISOString() ?? null,
-        })),
+        invoices: row.invoices.map(summarizeInvoice),
         history: row.platformActions.map((a) => ({
           ...a,
           actor: a.actor.email,
@@ -175,7 +190,7 @@ export class PlatformService {
         if (cmd.action === 'SUBSCRIBE')
           await tx.$queryRaw`SELECT id FROM "Plan" WHERE id=${cmd.planId} FOR SHARE`
         // Lock an activation plan before the tenant, in the same order as plan edits.
-        if (cmd.action === 'PAY') {
+        if (cmd.action === 'PAY' || cmd.action === 'APPROVE') {
           const pending = await tx.subscriptionInvoice.findFirst({
             where: { id: cmd.invoiceId, businessId, status: 'OPEN' },
             select: { requestedPlanId: true },
@@ -191,6 +206,17 @@ export class PlatformService {
         const where = { id: businessId }
         if (cmd.action === 'SUBSCRIBE') {
           const { planId, cycle, nextBill, subscriptionStatus } = cmd
+          if (
+            await tx.subscriptionPaymentProof.findFirst({
+              where: {
+                businessId,
+                status: 'PENDING',
+                invoice: { requestedPlanId: { not: null } },
+              },
+              select: { id: true },
+            })
+          )
+            throw new ConflictException('Review activation proof first')
           // A pending activation must never override a later platform decision.
           const stale = await tx.subscriptionInvoice.updateMany({
             where: {
@@ -268,7 +294,32 @@ export class PlatformService {
         })
         if (!invoice) throw new NotFoundException()
         if (invoice.status !== 'OPEN') throw new ConflictException()
-        const paid = cmd.action === 'PAY'
+        const proof = await tx.subscriptionPaymentProof.findFirst({
+          where: { businessId, invoiceId: invoice.id, status: 'PENDING' },
+          select: { id: true, submittedBy: true },
+        })
+        if (cmd.action === 'APPROVE' || cmd.action === 'REJECT') {
+          if (!proof || proof.id !== cmd.proofId) throw new ConflictException()
+          if (proof.submittedBy === actorId) throw new ForbiddenException()
+          const rejected = cmd.action === 'REJECT'
+          await tx.subscriptionPaymentProof.update({
+            where: { id: proof.id },
+            data: {
+              status: rejected ? 'REJECTED' : 'APPROVED',
+              reviewedBy: actorId,
+              reviewedAt: new Date(),
+              rejection: rejected ? cmd.reason : null,
+            },
+            select: { id: true },
+          })
+          await audit(
+            businessId,
+            (rejected ? 'Rejected' : 'Approved') + ' proof ' + proof.id,
+          )
+          if (rejected) return
+        } else if (proof)
+          throw new ConflictException('Review payment proof first')
+        const paid = cmd.action === 'PAY' || cmd.action === 'APPROVE'
         await tx.subscriptionInvoice.update({
           where: { id: invoice.id, businessId },
           data: {
@@ -293,7 +344,7 @@ export class PlatformService {
             const tenant = await tx.business.findUniqueOrThrow({ where })
             if (
               plan.version !== invoice.requestedPlanVersion ||
-              ['PAUSED', 'CANCELLED'].includes(tenant.subscriptionStatus) ||
+              tenant.subscriptionStatus === 'PAUSED' ||
               (tenant.subscriptionStatus === 'ACTIVE' && tenant.planId)
             )
               throw new ConflictException(
