@@ -1,6 +1,7 @@
 import { createHash, randomBytes } from 'node:crypto'
 import {
   storeSettings,
+  auditPage,
   directoryUser,
   ownerBilling,
   closeout,
@@ -319,6 +320,19 @@ it('restricts the directory and creates only branch-scoped employee accounts', a
   expect((await send(pos, token, item)).status).toBe(403)
   expect((await edit({ version: 3, branchIds: [] })).status).toBe(204)
   expect(await db.assignment.count({ where: { userId: user.userId } })).toBe(0)
+  const audit = owner.path + '/audit'
+  expect((await send(audit, token)).status).toBe(403)
+  expect((await edit({ version: 4, permissions: ['AUDIT'] })).status).toBe(204)
+  const visible = auditPage.parse(await (await send(audit, token)).json())
+  expect(visible.events.length).toBeGreaterThan(0)
+  expect(visible.events.every((e) => e.scope === owner.rows[0]!.name)).toBe(
+    true,
+  )
+  for (const scope of ['global', owner.rows[1]!.id, other.rows[0]!.id]) {
+    expect((await send(audit + '?scope=' + scope, token)).status).toBe(403)
+  }
+  expect((await edit({ version: 5, permissions: [] })).status).toBe(204)
+  expect((await send(audit, token)).status).toBe(403)
 })
 it('keeps platform access independent of memberships and scopes invoice changes', async () => {
   const path = '/platform'
@@ -1069,4 +1083,73 @@ it('requires confirmed payment and preserves only closeout after suspension', as
     ).status,
   ).toBe(204)
   expect((await send(root + '/floor', actor)).status).toBe(200)
+})
+
+it('keeps business audit pages scoped, ordered and distinct from platform activity', async () => {
+  const ownerToken = await tokenFor('owner@rackluno.test')
+  const url = owner.path + '/audit'
+  for (const actor of [cashier, manager, other])
+    expect((await send(url, actor.token)).status).toBe(403)
+  expect(
+    (await send(url, await tokenFor('customer@rackluno.test'))).status,
+  ).toBe(403)
+  expect(
+    (await send(url + '?scope=' + other.rows[0]!.id, ownerToken)).status,
+  ).toBe(403)
+  expect((await send(url + '?from=2026-02-30', ownerToken)).status).toBe(400)
+  expect((await send(url, ownerToken, {})).status).toBe(404)
+  const { businessId, id: branchId } = owner.rows[0]!
+  const actorId = (
+    await db.user.findUniqueOrThrow({ where: { email: 'owner@rackluno.test' } })
+  ).id
+  const marker = crypto.randomUUID()
+  const record = {
+    businessId,
+    actorId,
+    branchId,
+    action: 'TEST_AUDIT',
+    reason: marker,
+    at: new Date('2026-02-28T16:00:00.000Z'),
+  }
+  const ids = Array.from({ length: 27 }, () => crypto.randomUUID())
+    .sort()
+    .reverse()
+  await db.audit.createMany({
+    data: [
+      ...ids.map((id) => ({ ...record, id })),
+      { ...record, branchId: null },
+      { ...record, at: new Date('2026-02-28T15:59:59.999Z') },
+      { ...record, at: new Date('2026-03-01T16:00:00.000Z') },
+      { ...record, action: 'TESTXAUDIT' },
+    ],
+  })
+  const read = async (params: Record<string, string>) => {
+    const query = new URLSearchParams({
+      scope: branchId,
+      actor: 'OWNER@',
+      action: 'test_audit',
+      search: marker,
+      from: '2026-03-01',
+      to: '2026-03-01',
+      ...params,
+    })
+    return auditPage.parse(
+      await (await send(url + '?' + query, ownerToken)).json(),
+    )
+  }
+  const first = await read({})
+  expect(first.more).toBe(true)
+  expect(first.events).toHaveLength(25)
+  const last = first.events.at(-1)!
+  const second = await read({ before: last.at, beforeId: last.id })
+  expect(second.more).toBe(false)
+  expect([...first.events, ...second.events].map((e) => e.id)).toEqual(ids)
+  expect((await read({ scope: 'global' })).events).toHaveLength(1)
+  const platform = '/platform/audit'
+  expect((await send(platform, ownerToken)).status).toBe(403)
+  const admin = await tokenFor('platform@rackluno.test')
+  const data = auditPage.parse(
+    await (await send(platform + '?search=' + marker, admin)).json(),
+  )
+  expect(data.events).toEqual([])
 })

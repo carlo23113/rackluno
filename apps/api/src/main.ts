@@ -3,6 +3,7 @@ import { SubscriptionsModule } from './subscriptions/subscriptions.module'
 import { PlatformModule } from './platform/platform.module'
 import { PricingModule } from './pricing/pricing.module'
 import { BookingsModule } from './bookings/bookings.module'
+import { AuditModule } from './audit/audit.module'
 import { ReportsModule } from './reports/reports.module'
 import { InventoryModule } from './inventory/inventory.module'
 import { PosModule } from './pos/pos.module'
@@ -37,6 +38,7 @@ class HealthController {
     PosModule,
     InventoryModule,
     ReportsModule,
+    AuditModule,
     BookingsModule,
     ThrottlerModule.forRoot([{ ttl: 60000, limit: 120 }]),
   ],
@@ -48,7 +50,10 @@ class AppModule {}
 async function main() {
   const origin = process.env.WEB_ORIGIN
   if (!origin) throw new Error('Set WEB_ORIGIN')
-  const app = await NestFactory.create(AppModule)
+  const app = await NestFactory.create(AppModule, {
+    // A polling client can keep an old watch process alive across a rebuild.
+    forceCloseConnections: process.env.NODE_ENV !== 'production',
+  })
   app.enableCors({ origin, credentials: true })
   app.use(cookieParser())
   app.use((req: Request, res: Response, next: NextFunction) => {

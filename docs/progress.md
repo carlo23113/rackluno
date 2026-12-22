@@ -1,5 +1,13 @@
 # RackLuno progress
 
+## Dedicated audit log viewer · 2026-12-23
+
+Business owners can review the existing business and branch audit events at `/audit`. The new `AUDIT` employee permission is opt-in and limited to assigned branches. Platform owners review platform events at `/platform?view=audit`. The two authenticated feeds stay separate. Personal account events remain private. The viewer adds no write operations, migration or new event collection.
+
+Both views support scope, actor, action, reason or ID and inclusive Manila dates. Results use a descending timestamp and event ID cursor. Open an event to see its recorded action, IDs and UTC timestamp. Names and emails come from the current related records.
+
+Passed `pnpm --filter @rackluno/shared build`, `pnpm lint`, `pnpm typecheck`, `pnpm test` (53), `pnpm build`, `pnpm migrate` and `pnpm seed` on disposable databases, `pnpm test:integration` (38), `TEST_MAILPIT=1 PLAYWRIGHT_CHANNEL=chrome pnpm test:e2e --workers=1 --global-timeout=240000` (16) and `git diff --check`. PostgreSQL tests covered denied cross-tenant and unassigned branch access, permission revocation, Manila midnight boundaries and 27 events at the same timestamp. Chrome covered employee grants, mobile filtering in both portals, keyboard expansion and empty results. Additional isolated Chrome checks covered reload, older and newer pages and dark mode at 390 pixels. Earlier tests reused a logged-out session and queried dropdowns or results before the expected state. The corrected suite passed in full. No live data changes or deployment.
+
 ## Reservation conflict improvements · 2026-12-23
 
 Calendar and Bookings check the complete interval before enabling confirmation. The branch-scoped preview identifies the first conflicting booking, maintenance or walk-in and offers up to three other tables without exposing customer details. Confirmation repeats the checks under the existing branch lock. Adjacent bookings remain valid. No database migration is required.

@@ -22,14 +22,7 @@ import {
 } from '@rackluno/shared'
 import { Database } from '../db'
 
-type Tx = Prisma.TransactionClient
-async function authorize(tx: Tx, id: string) {
-  const user = await tx.user.findUnique({
-    where: { id },
-    select: { platformOwner: true },
-  })
-  if (!user?.platformOwner) throw new ForbiddenException()
-}
+import { authorizePlatform } from './access'
 
 @Injectable()
 export class PlatformService {
@@ -38,7 +31,7 @@ export class PlatformService {
     @Inject(FloorEvents) private events: FloorEvents,
   ) {}
   async proof(actor: string, id: string) {
-    await authorize(this.db, actor)
+    await authorizePlatform(this.db, actor)
     const proof = await this.db.subscriptionPaymentProof.findUnique({
       where: { id },
       select: {
@@ -55,7 +48,7 @@ export class PlatformService {
     }
   }
   async plans(actor: string) {
-    await authorize(this.db, actor)
+    await authorizePlatform(this.db, actor)
     return catalogPlan.array().parse(
       await this.db.plan.findMany({
         orderBy: [{ monthlyPrice: 'asc' }, { name: 'asc' }],
@@ -66,7 +59,7 @@ export class PlatformService {
     try {
       const subscribers = await this.db.$transaction(async (tx) => {
         let businessIds: string[] = []
-        await authorize(tx, actorId)
+        await authorizePlatform(tx, actorId)
         const plan = existing
           ? await tx.plan.update({
               where: existing,
@@ -111,7 +104,7 @@ export class PlatformService {
     }
   }
   async list(actor: string) {
-    await authorize(this.db, actor)
+    await authorizePlatform(this.db, actor)
     const rows = await this.db.business.findMany({
       orderBy: [{ name: 'asc' }, { id: 'asc' }],
       select: {
@@ -159,14 +152,14 @@ export class PlatformService {
     )
   }
   async execute(actorId: string, cmd: PlatformCommand) {
-    await authorize(this.db, actorId)
+    await authorizePlatform(this.db, actorId)
     const passwordHash =
       cmd.action === 'CREATE'
         ? await hash(cmd.password, { type: argon2id })
         : undefined
     try {
       await this.db.$transaction(async (tx) => {
-        await authorize(tx, actorId)
+        await authorizePlatform(tx, actorId)
         const audit = async (businessId: string, action: string) =>
           tx.platformAudit.create({
             data: { businessId, actorId, action, reason: cmd.reason },

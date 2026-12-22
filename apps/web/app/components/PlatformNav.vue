@@ -5,6 +5,7 @@ const tabs = [
   { id: 'tenants', label: 'Tenants', icon: 'i-lucide-building-2' },
   { id: 'plans', label: 'Plans', icon: 'i-lucide-layers' },
   { id: 'invoices', label: 'Invoices', icon: 'i-lucide-receipt-text' },
+  { id: 'audit', label: 'Audit log', icon: 'i-lucide-history' },
 ]
 const current = computed(
   () => tabs.find((tab) => tab.id === route.query.view)?.id ?? 'tenants',

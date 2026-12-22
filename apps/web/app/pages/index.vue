@@ -8,6 +8,7 @@ definePageMeta({
     '/branches',
     '/users',
     '/tables',
+    '/audit',
     '/settings',
     '/billing',
     '/subscription',
@@ -31,6 +32,7 @@ function showWorkspace(
     | '/branches'
     | '/users'
     | '/tables'
+    | '/audit'
     | '/settings'
     | '/billing'
     | '/subscription',
@@ -73,6 +75,11 @@ const manage = computed(() => permissions.value.includes('TABLES'))
 const inventory = computed(
   () => access.enabled('INVENTORY') && permissions.value.includes('INVENTORY'),
 )
+const audit = computed(
+  () =>
+    permissions.value.includes('AUDIT') &&
+    (owner.value || access.branches.length > 0),
+)
 const reports = computed(
   () => access.enabled('REPORTS') && permissions.value.includes('REPORTS'),
 )
@@ -84,12 +91,14 @@ const view = computed<
   | 'branches'
   | 'users'
   | 'tables'
+  | 'audit'
   | 'settings'
   | 'billing'
   | 'subscription'
 >({
   get() {
     if (route.path === '/subscription' && owner.value) return 'subscription'
+    if (route.path === '/audit' && audit.value) return 'audit'
     if (route.path === '/settings' && owner.value) return 'settings'
     if (route.path === '/billing' && owner.value) return 'billing'
     if (route.path === '/tables' && manage.value) return 'tables'
@@ -102,6 +111,7 @@ const view = computed<
   },
   set(next) {
     if (next === 'subscription') showWorkspace('/subscription')
+    else if (next === 'audit') showWorkspace('/audit')
     else if (next === 'settings') showWorkspace('/settings')
     else if (next === 'billing') showWorkspace('/billing')
     else if (next === 'tables') showWorkspace('/tables')
@@ -156,7 +166,7 @@ watchEffect(() => {
     !access.busy &&
     !access.error &&
     !access.branches.length &&
-    !['/branches', '/settings', '/billing'].includes(route.path)
+    !['/branches', '/settings', '/billing', '/audit'].includes(route.path)
   ) {
     showWorkspace('/branches', true)
     return
@@ -164,6 +174,7 @@ watchEffect(() => {
   if (
     (['/users', '/branches', '/settings', '/billing'].includes(route.path) &&
       !owner.value) ||
+    (route.path === '/audit' && !access.busy && !audit.value) ||
     (route.path === '/tables' && !manage.value) ||
     (route.path === '/inventory' && !inventory.value) ||
     (route.path === '/products' && !products.value) ||
@@ -213,7 +224,10 @@ function choice(event: Event) {
           {{ access.membership.access.through }} Manila time.
         </p>
         <div class="workspace">
-          <section v-if="view !== 'reports'" class="branch-switch">
+          <section
+            v-if="view !== 'reports' && view !== 'audit'"
+            class="branch-switch"
+          >
             <UIcon name="i-lucide-map-pin" />
             <div class="branch-label">
               <small>Branch</small>
@@ -301,6 +315,13 @@ function choice(event: Event) {
                 <UIcon name="i-lucide-chart-no-axes-combined" />Reports
               </button>
             </template>
+            <button
+              v-if="audit"
+              :aria-current="view === 'audit' ? 'page' : undefined"
+              @click="view = 'audit'"
+            >
+              <UIcon name="i-lucide-history" />Audit log
+            </button>
             <span v-if="owner" class="nav-label admin-start"
               >Administration</span
             >
@@ -348,6 +369,19 @@ function choice(event: Event) {
           v-if="view === 'subscription' && owner"
           :key="access.membership.businessId"
           :member="access.membership"
+        />
+        <LazyAuditLog
+          v-else-if="view === 'audit' && audit"
+          :key="
+            [
+              access.membership.businessId,
+              role,
+              ...access.branches.map((b) => b.id),
+            ].join('/')
+          "
+          :business-id="access.membership.businessId"
+          :locations="access.branches"
+          :global-access="owner"
         />
         <LazyStoreSettings
           v-else-if="view === 'settings' && owner"

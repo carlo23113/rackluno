@@ -1,6 +1,7 @@
 import { pricingRules, pricingSnapshot } from './pricing'
 export * from './pricing'
 export * from './settings'
+export * from './audit'
 import { operatingHours } from './hours'
 export * from './hours'
 export * from './display'
@@ -33,6 +34,7 @@ export const permission = z.enum([
   'REGISTER_ADMIN',
   'INVENTORY',
   'REPORTS',
+  'AUDIT',
 ])
 export type Permission = z.infer<typeof permission>
 export const permissionLabels: Record<Permission, string> = {
@@ -42,9 +44,11 @@ export const permissionLabels: Record<Permission, string> = {
   REGISTER_ADMIN: 'Manage voids, refunds and branch receipts',
   INVENTORY: 'Manage stock and expenses',
   REPORTS: 'View business reports for assigned branches',
+  AUDIT: 'View audit logs for assigned branches',
 }
 export function rolePermissions(job: z.infer<typeof role>): Permission[] {
-  if (job === 'OWNER' || job === 'MANAGER') return [...permission.options]
+  if (job === 'OWNER') return [...permission.options]
+  if (job === 'MANAGER') return permission.options.filter((p) => p !== 'AUDIT')
   return job === 'CASHIER' ? ['OPERATIONS'] : []
 }
 const permissions = z.array(permission).max(permission.options.length)

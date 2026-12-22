@@ -21,11 +21,14 @@ const view = computed(() =>
     ? 'plans'
     : route.query.view === 'invoices'
       ? 'invoices'
-      : 'tenants',
+      : route.query.view === 'audit'
+        ? 'audit'
+        : 'tenants',
 )
 const pageTitle = computed(
   () =>
     ({
+      audit: 'Audit log',
       tenants: 'Tenant overview',
       plans: 'Subscription plans',
       invoices: 'Invoices',
@@ -34,6 +37,7 @@ const pageTitle = computed(
 const subtitle = computed(
   () =>
     ({
+      audit: 'Review tenant, subscription, invoice and plan changes.',
       tenants: 'Manage businesses, subscriptions and billing.',
       plans: 'Compare pricing, limits and features across your catalog.',
       invoices:
@@ -304,7 +308,11 @@ async function save() {
             <p>{{ subtitle }}</p>
           </div>
           <div class="tools">
-            <button v-if="view !== 'plans'" :disabled="busy" @click="refresh">
+            <button
+              v-if="view !== 'plans' && view !== 'audit'"
+              :disabled="busy"
+              @click="refresh"
+            >
               <UIcon name="i-lucide-refresh-cw" />Refresh billing
             </button>
             <button
@@ -331,8 +339,9 @@ async function save() {
             <UIcon name="i-lucide-x" />
           </button>
         </div>
+        <LazyAuditLog v-if="view === 'audit'" :locations="rows" global-access />
         <PlanCatalog
-          v-if="view === 'plans'"
+          v-else-if="view === 'plans'"
           ref="catalog"
           :plans="plans"
           :busy="busy"

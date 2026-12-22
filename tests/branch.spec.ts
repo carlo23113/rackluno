@@ -876,6 +876,7 @@ test('owner creates a staff account and grants a second branch from Users', asyn
   await products.check()
   await expect(modal.getByLabel('Manage voids')).not.toBeChecked()
   await modal.getByLabel('View business reports').check()
+  await modal.getByLabel('View audit logs').check()
   await modal.getByLabel('Pasig', { exact: true }).uncheck()
   await modal.getByLabel('Reason').fill('New duties')
   await modal.getByRole('button', { name: 'Save access' }).click()
@@ -888,6 +889,7 @@ test('owner creates a staff account and grants a second branch from Users', asyn
   await row.getByRole('button', { name: 'Roles & permissions' }).click()
   await expect(products).toBeChecked()
   await expect(modal.getByLabel('View business reports')).toBeChecked()
+  await expect(modal.getByLabel('View audit logs')).toBeChecked()
   await modal.getByLabel('Run sessions').uncheck()
   await expect(products).toBeChecked()
   await expect(modal.getByLabel('Manage voids')).toBeDisabled()
@@ -940,6 +942,34 @@ test('owner creates a staff account and grants a second branch from Users', asyn
   await status.selectOption('active')
   await expect(row).toContainText('Makati')
   await expect(row).toContainText('Cashier')
+  await page.getByRole('button', { name: 'Audit log', exact: true }).click()
+  await expect(page).toHaveURL(/\/audit$/)
+  const audit = page.getByRole('region', { name: 'Audit log' })
+  await audit
+    .getByRole('combobox', { name: 'Branch', exact: true })
+    .selectOption('global')
+  await audit.getByLabel('Actor email').fill('owner@')
+  await audit.getByLabel('Action', { exact: true }).fill('account_activated')
+  await audit.getByLabel('Reason or ID').fill('Back from leave')
+  await audit.getByRole('button', { name: 'Apply filters' }).click()
+  await expect(audit.getByRole('status')).toContainText('1 event ·')
+  const event = audit
+    .locator('summary')
+    .filter({ hasText: 'Back from leave' })
+    .first()
+  await expect(event).toContainText('Business-wide')
+  await event.press('Enter')
+  await expect(audit.getByText('Event ID').first()).toBeVisible()
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  ).toBe(true)
+  await audit.getByLabel('Reason or ID').fill(crypto.randomUUID())
+  await audit.getByRole('button', { name: 'Apply filters' }).click()
+  await expect(audit.getByText(/No matching activity/)).toBeVisible()
+  await audit.getByRole('button', { name: 'Clear filters' }).click()
+  await expect(audit.locator('summary').first()).toBeVisible()
 })
 
 async function arrangeRoom(page: Page, branch: string) {
@@ -1250,6 +1280,21 @@ test('platform owner onboards a tenant and records a subscription payment', asyn
   await review.getByRole('button', { name: 'Approve payment' }).click()
   await expect(review).toBeHidden()
   await expect(page.getByText('PAID', { exact: true })).toHaveCount(2)
+  await click('Audit log')
+  const log = page.getByRole('region', { name: 'Audit log' })
+  await log
+    .getByRole('combobox', { name: 'Tenant', exact: true })
+    .selectOption({ label: name })
+  await log.getByLabel('Action', { exact: true }).fill('Approved proof')
+  await click('Apply filters')
+  await expect(log.locator('summary')).toHaveCount(1)
+  await expect(log.locator('summary')).toContainText('Verified receipt')
+  await expect(log.locator('summary')).toContainText(name)
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  ).toBe(true)
 })
 async function manageProduct(page: Page) {
   const click = (name: string) =>

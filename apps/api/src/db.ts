@@ -2,13 +2,14 @@ import {
   Global,
   Module,
   Injectable,
-  type OnModuleDestroy,
+  type OnApplicationShutdown,
 } from '@nestjs/common'
 import { PrismaClient } from '@rackluno/database'
 
 @Injectable()
-export class Database extends PrismaClient implements OnModuleDestroy {
-  async onModuleDestroy() {
+export class Database extends PrismaClient implements OnApplicationShutdown {
+  // Keep Prisma available until Nest has closed the HTTP listener.
+  async onApplicationShutdown() {
     await this.$disconnect()
   }
 }

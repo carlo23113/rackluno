@@ -11,6 +11,7 @@ import {
   changePassword,
   resetPassword,
   assignment,
+  auditQuery,
   yearlyTotal,
   savePlan,
   rolePermissions,
@@ -202,4 +203,19 @@ it('validates reset credentials and keeps the sign-in policy for existing passwo
       newPassword: 'x'.repeat(257),
     }).success,
   ).toBe(false)
+})
+
+it('requires explicit audit grants and complete, ordered audit filters', () => {
+  expect(rolePermissions('OWNER')).toContain('AUDIT')
+  for (const role of ['MANAGER', 'CASHIER', 'STAFF', 'CUSTOMER'] as const)
+    expect(rolePermissions(role)).not.toContain('AUDIT')
+  for (const query of [
+    { from: '2026-02-30' },
+    { from: '2026-01-02', to: '2026-01-01' },
+    { beforeId: crypto.randomUUID() },
+    { scope: 'all' },
+    { businessId: crypto.randomUUID() },
+    { search: 'a'.repeat(161) },
+  ])
+    expect(auditQuery.safeParse(query).success).toBe(false)
 })

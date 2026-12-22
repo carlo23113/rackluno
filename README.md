@@ -229,6 +229,7 @@ All employees can view the floor and add table orders at assigned branches. The 
 | Voids, refunds and branch receipts | Manager |
 | Stock and expenses | Manager |
 | Reports for assigned branches | Manager |
+| Audit logs for assigned branches | No employee role by default |
 
 **Manage products** grants access to Products on POS-enabled plans, including opening stock when Inventory is enabled. You can assign it to staff without granting shifts, checkout, refunds or voids. Subsequent stock adjustments require **Manage stock and expenses**. Operators also need **Manage products** to use the Register shortcut. Migration `202612220019_product_permission` preserves product access for employees previously granted register administration.
 
@@ -237,6 +238,18 @@ Table and register administration require session and checkout access. Close aff
 The server checks saved access on subsequent requests. Employees can select **Refresh permissions** to update their menus and branch list without signing out. For an existing installation run `pnpm generate` and `pnpm migrate`, then restart the API and web app. Existing memberships start with their role defaults.
 
 The owner-only endpoint at `/businesses/:businessId/users` supports GET for the directory and POST for staff creation. Customer changes use the existing branch booking commands. Creating a staff account records the membership, first branch assignment and audit entry in one transaction. Existing email addresses cannot be added to another business through this form.
+
+### Audit log
+
+Open **Audit log** in the workspace sidebar or visit [the business audit log](http://localhost:3000/audit). Business owners see all branch activity and business-wide changes. To delegate access, select **Users → Roles & permissions → View audit logs for assigned branches** and save. The employee can then select **Refresh permissions**. Even with this permission, employees only see events from their assigned branches. Customers have no audit access.
+
+Platform owners have a separate [platform audit log](http://localhost:3000/platform?view=audit) for tenant, plan, invoice, subscription and payment review activity. **Platform-wide only** includes plan changes with no tenant. Both pages are read-only and show existing recorded events. Personal password and sign-out events stay in the separate account log.
+
+1. Select a branch or tenant, or leave the scope on all accessible activity. **From** and **Through** include the full dates in Manila time.
+2. Filter by actor email, recorded action such as `POS_REFUND` or `Approved proof`, and reason or ID. Partial, case-insensitive matches work. Select **Apply filters**, or **Clear filters** to restart.
+3. Expand an event with a click or Enter to see the recorded action, event ID, target ID when present and exact UTC timestamp. Names and actor emails use the current linked records. Use **Older events** and **Newer events** to move through pages of 25. **Refresh log** returns to the newest matching events.
+
+The authenticated endpoints are `GET /businesses/:businessId/audit` and `GET /platform/audit`. The optional filters are `from`, `to`, `actor`, `action`, `search` and `scope` (branch or tenant UUID, or `global`). Pass the last row’s `at` and `id` together as `before` and `beforeId` for the next page. Existing installations can rebuild `@rackluno/shared` and restart the API and web app. No migration or backfill is required.
 
 ### Manage tables
 
@@ -450,7 +463,7 @@ A business is a tenant. A business owns branches. Users gain access through memb
 | --- | --- |
 | Super Admin | Platform administration with audited access |
 | Business Owner | All branches of their business |
-| Branch Manager | All five employee permissions at assigned branches |
+| Branch Manager | Operations, tables, products, register administration, inventory and reports at assigned branches |
 | Cashier | Table sessions, orders, checkout, own shift and branch bookings |
 | Staff | Orders and table assistance, no settlement |
 | Customer | Own reservations and membership |
