@@ -105,7 +105,8 @@ test('owner saves business defaults and branch overrides on mobile', async ({
     await expect(page.locator('.day-hours')).toContainText(
       day === 0 ? '09:00–22:00' : 'Open 24 hours',
     )
-    const count = await grid.locator('thead th[scope=col]').count()
+    const count = await grid.locator('tbody tr').first().locator('td').count()
+    expect(count).toBeGreaterThan(0)
     for (let i = 0; i < 4; i++) {
       await page
         .getByRole('group', { name: 'Time range' })

@@ -1,10 +1,18 @@
 # RackLuno progress
 
+## Cash received and change · 2026-12-23
+
+Counter sales, table checkout and subscription closeout share a live cash calculator. It uses integer centavos, preserves electronic amounts when filling exact cash, and blocks settlement for short payments, invalid amounts and excess electronic payments. Only cash retained goes into the existing server-validated payment list. Gross cash received and change are transient and do not appear on reprinted receipts. No schema change is required.
+
+Passed `pnpm lint`, `pnpm typecheck`, `pnpm test` (52), `pnpm build`, `pnpm migrate` and `pnpm seed` on an isolated database, `pnpm test:integration` (36), `TEST_MAILPIT=1 PLAYWRIGHT_CHANNEL=chrome pnpm test:e2e --workers=1` (16) and `git diff --check`. Chrome covered table change, counter split payments, short cash, exact cash and receipt totals. Subscription closeout uses the same form and had no separate calculator journey.
+
 ## Calendar availability by Manila date · 2026-12-23
 
 The calendar clips opening windows to the selected Manila date and skips closure calculations on fully open days. The heading identifies the branch, date and hours. Returning to the tab or reconnecting refreshes the schedule.
 
 The original unexpected closures could not be reproduced. With Makati’s saved schedule unchanged, Chrome at mobile width showed Monday 09:00–22:00 and zero Closed blocks across all four time ranges each day from Tuesday, December 29 through Sunday, January 3. Regression tests cover all 336 half-hour slots across the week and overnight windows.
+
+The first mobile regression run counted the Time header as an extra table. The corrected test counts table cells in the first time row and passed in the full checkout verification run above.
 
 ## Configurable operating hours · 2026-12-22
 

@@ -1,3 +1,4 @@
+import { calculateTender } from '../apps/web/app/utils/pos'
 import { displayClock } from '../apps/web/app/utils/displayClock'
 import { it, expect } from 'vitest'
 import {
@@ -252,4 +253,44 @@ it('ticks public table clocks without counting pauses or extending a fixed deadl
     status: 'Playing',
     remaining: null,
   })
+})
+
+const emptyTender = { CASH: '', GCASH: '', MAYA: '', CARD: '' }
+it('returns change in centavos and settles only the cash retained', () => {
+  expect(calculateTender(7025, { ...emptyTender, CASH: '100' })).toEqual({
+    cashDue: 7025,
+    remaining: 0,
+    change: 2975,
+    payments: [{ method: 'CASH', amount: 7025 }],
+  })
+  const split = calculateTender(7025, {
+    CASH: '100',
+    GCASH: '10',
+    MAYA: '5.25',
+    CARD: '5',
+  })
+  expect(split.change).toBe(5000)
+  expect(split.cashDue).toBe(5000)
+  expect(balances(7025, split.payments!)).toBe(true)
+})
+it('keeps short payments outstanding and accepts exact or zero bills', () => {
+  expect(calculateTender(100, { ...emptyTender, CASH: '0.99' })).toMatchObject({
+    remaining: 1,
+    change: 0,
+  })
+  expect(calculateTender(100, { ...emptyTender, CASH: '1' })).toMatchObject({
+    remaining: 0,
+    change: 0,
+  })
+  expect(calculateTender(0, emptyTender).payments).toEqual([])
+})
+it('rejects invalid amounts and never converts electronic payments to cash change', () => {
+  for (const CASH of ['-1', '1.005', '1e3', 'NaN', '99999999999999999'])
+    expect(calculateTender(100, { ...emptyTender, CASH }).error).toBeTruthy()
+  expect(
+    calculateTender(100, { ...emptyTender, CARD: '1.01' }).error,
+  ).toBeTruthy()
+  expect(
+    calculateTender(100, { ...emptyTender, MAYA: '1', CASH: '1' }).error,
+  ).toBeTruthy()
 })

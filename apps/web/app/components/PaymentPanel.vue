@@ -11,62 +11,75 @@ const amounts = reactive<Record<Tender, string>>({
   MAYA: '',
   CARD: '',
 })
-const payments = computed(() =>
-  tender.options
-    .filter((m) => amounts[m] !== '' && centavos(amounts[m]) !== 0)
-    .map((method) => ({ method, amount: centavos(amounts[method]) })),
+const result = computed(() => calculateTender(props.due, amounts))
+const ready = computed(
+  () =>
+    !props.shortage &&
+    !!result.value.payments &&
+    balances(props.due, result.value.payments),
 )
-const remaining = computed(
-  () => props.due - payments.value.reduce((sum, p) => sum + p.amount, 0),
-)
+function exactCash() {
+  const { cashDue } = result.value
+  if (cashDue) amounts.CASH = (cashDue / 100).toFixed(2)
+}
 function checkout() {
-  if (!props.shortage && balances(props.due, payments.value))
-    emit('pay', payments.value)
+  if (ready.value && result.value.payments) emit('pay', result.value.payments)
 }
 </script>
 <template>
   <form class="pos-stack payment" @submit.prevent="checkout">
     <h3>Record payment</h3>
     <p>Enter amounts in PHP. Verify electronic payments separately.</p>
-    <button
-      v-if="due"
-      type="button"
-      @click="
-        tender.options.forEach(
-          (m) => (amounts[m] = m === 'CASH' ? (due / 100).toFixed(2) : ''),
-        )
-      "
-    >
-      Exact cash
-    </button>
     <div class="tenders">
       <label v-for="method in tender.options" :key="method"
-        >{{ methodNames[method] }}
+        >{{ method === 'CASH' ? 'Cash received' : methodNames[method] }}
         <input
           v-model="amounts[method]"
           inputmode="decimal"
-          type="number"
-          min="0"
-          step="0.01"
+          type="text"
           placeholder="0.00"
         />
       </label>
     </div>
-    <p class="balance" role="status">
-      {{
-        Number.isFinite(remaining)
-          ? 'Remaining ' + php(remaining)
-          : 'Check payment amounts'
-      }}
-    </p>
-    <button class="primary" :disabled="!!shortage || !balances(due, payments)">
-      Settle {{ php(due) }}
+    <button
+      v-if="due"
+      type="button"
+      :disabled="!result.cashDue"
+      @click="exactCash"
+    >
+      Exact cash
     </button>
+    <div class="balance" role="status" aria-atomic="true">
+      <span v-if="result.error">{{ result.error }}</span>
+      <template v-else>
+        <div
+          v-if="result.cashDue && result.remaining !== result.cashDue"
+          class="ledger-row"
+        >
+          <span>Cash due</span><span>{{ php(result.cashDue) }}</span>
+        </div>
+        <div v-if="result.remaining" class="ledger-row">
+          <span>Remaining</span><span>{{ php(result.remaining) }}</span>
+        </div>
+        <div v-else-if="result.cashDue" class="ledger-row change">
+          <span>Change</span><span>{{ php(result.change) }}</span>
+        </div>
+        <span v-else>Remaining {{ php(0) }}</span>
+      </template>
+    </div>
+    <button class="primary" :disabled="!ready">Settle {{ php(due) }}</button>
   </form>
 </template>
 
 <style scoped>
 .payment {
   padding: 0;
+}
+.change {
+  color: var(--accent);
+  font-size: 1.15em;
+}
+.ledger-row + .ledger-row {
+  margin-top: 0.5rem;
 }
 </style>

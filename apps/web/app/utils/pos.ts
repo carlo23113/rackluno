@@ -1,4 +1,4 @@
-import type { Tender } from '@rackluno/shared'
+import { tender, type Tender } from '@rackluno/shared'
 export const methodNames: Record<Tender, string> = {
   CASH: 'Cash',
   GCASH: 'GCash',
@@ -25,4 +25,37 @@ export function localStamp(iso: string) {
     dateStyle: 'medium',
     timeStyle: 'short',
   })
+}
+
+// Only the portion kept in the drawer belongs in the settlement.
+export function calculateTender(due: number, amounts: Record<Tender, string>) {
+  const payments: { method: Tender; amount: number }[] = []
+  let cashDue = due
+  let received = 0
+  for (const method of tender.options) {
+    const input = amounts[method]
+    if (input === '') continue
+    const amount = centavos(input)
+    if (!Number.isSafeInteger(amount))
+      return { error: 'Check payment amounts' } as const
+    if (amount === 0) continue
+    if (method === 'CASH') {
+      received = amount
+      continue
+    }
+    if (amount > cashDue)
+      return { error: 'Electronic payments exceed the bill' } as const
+    payments.push({ method, amount })
+    cashDue -= amount
+  }
+  if (received && !cashDue)
+    return { error: 'No cash due. Clear cash received.' } as const
+  if (received)
+    payments.unshift({ method: 'CASH', amount: Math.min(received, cashDue) })
+  return {
+    payments,
+    cashDue,
+    remaining: Math.max(0, cashDue - received),
+    change: Math.max(0, received - cashDue),
+  }
 }

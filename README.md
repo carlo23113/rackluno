@@ -315,11 +315,17 @@ Select **POS** next to **Floor** or visit [the local POS](http://localhost:3000/
 4. For table service, select a playing or paused table before adding items. **Add to bill** sends the whole cart together. Stop play on **Floor** or wait for a timed walk-in to expire. Return to **POS**, choose the table marked **Awaiting settlement** and settle the full bill.
 5. If a sale is unconfirmed, check **Register → Recent receipts** before retrying. Retrying the same counter cart with the same payment amounts uses its existing checkout key. Clearing the cart starts a new sale.
 
+#### Cash received and change
+
+At counter or table checkout, enter the amount handed to you in **Cash received**. For split payments, enter the verified GCash, Maya and card amounts too. **Exact cash** fills the balance after those payments. **Remaining** shows any shortfall. Check **Change** before selecting **Settle**. Electronic payments cannot exceed the bill.
+
+For a ₱70 sale with ₱20 paid through GCash and a ₱100 note, return ₱50. The receipt shows ₱20 GCash and ₱50 cash. The drawer increases by ₱50. The calculator keeps the amount handed over and change on screen only until settlement.
+
 #### Register and floor shortcuts
 
 1. Sign in as the Makati cashier. Select **Register**, enter the opening cash in pesos and select **Open shift**. A cashier, manager or owner can have one open shift per branch.
 2. Start play. Choose **Orders & bill** to add food and drinks, including two iced teas at ₱35 each. A transfer preserves the order and original prices. Staff can select occupied tables and add items while play is running or paused.
-3. Stop play and open **Checkout**. Check the table time, rate, items and amount due. Enter the exact amounts collected across cash, GCash, Maya and card. For a ₱250 play fee plus the two drinks, enter ₱200 cash and ₱120 GCash.
+3. Stop play and open **Checkout**. Check the table time, rate, items and amount due. For a ₱250 play fee plus the two drinks, enter ₱120 GCash and select **Exact cash** if the customer hands you ₱200.
 4. Settle and select **Print receipt**. If a response is lost, look in **Register** before collecting money again. The register shows the last 30 accessible receipts and supports lookup by receipt number. Operators can reprint their own receipts. Owners and employees with register administration can access branch receipts.
 5. In **Register**, check sales, refunds and net amounts per method. Enter the counted cash and select **Close shift**. Variance equals counted cash minus opening cash and net cash sales.
 
