@@ -1,5 +1,6 @@
 import { pricingRules, pricingSnapshot } from './pricing'
 export * from './pricing'
+export * from './settings'
 export * from './display'
 import { orderLine } from './pos'
 export * from './pos'

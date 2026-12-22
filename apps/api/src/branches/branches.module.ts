@@ -12,6 +12,7 @@ import {
 } from '@nestjs/common'
 import { FloorModule } from '../floor/floor.module'
 import {
+  saveStoreSettings,
   forceLogout,
   accountStatus,
   updateAccess,
@@ -33,6 +34,23 @@ class BranchController {
   @Get('me')
   me(@Actor() actor: string) {
     return this.service.me(actor)
+  }
+  @Get('businesses/:businessId/settings')
+  settings(@Actor() actor: string, @Business() business: string) {
+    return this.service.settings(actor, business)
+  }
+  @Post('businesses/:businessId/settings')
+  @HttpCode(204)
+  saveSettings(
+    @Actor() actor: string,
+    @Business() business: string,
+    @Body() body: unknown,
+  ) {
+    return this.service.saveSettings(
+      actor,
+      business,
+      parse(saveStoreSettings, body),
+    )
   }
   @Get('businesses/:businessId/branches')
   list(@Actor() actor: string, @Business() business: string) {

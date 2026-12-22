@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { useAccess } from '../stores/access'
+const emit = defineEmits<{ settings: [] }>()
 const access = useAccess()
 const atLimit = computed(
   () =>
@@ -109,6 +110,9 @@ async function assign() {
             </li>
           </ul>
         </div>
+        <button @click="emit('settings')">
+          <UIcon name="i-lucide-settings" />Branch settings
+        </button>
         <DisplaySettings :key="access.selected.id" :branch="access.selected" />
         <form @submit.prevent="assign">
           <h3><UIcon name="i-lucide-user-plus" /> Grant branch access</h3>

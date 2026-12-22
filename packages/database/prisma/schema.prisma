@@ -110,6 +110,11 @@ model PlatformAudit {
 }
 
 model Business {
+  settingsVersion Int    @default(0)
+  address         String @default("")
+  phone           String @default("")
+  contactEmail    String @default("")
+  receiptFooter   String @default("")
   graceDays           Int                   @default(0)
   planId              String?
   catalogPlan         Plan?                 @relation(fields: [planId], references: [id], onDelete: Restrict)
@@ -166,6 +171,12 @@ model PublicDisplay {
 }
 
 model Branch {
+  settingsVersion Int    @default(0)
+  address         String @default("")
+  phone           String @default("")
+  contactEmail    String @default("")
+  receiptFooter   String @default("")
+  openingHours    String @default("")
   display     PublicDisplay?
   categories  TableCategory[]
   expenses    Expense[]
@@ -372,6 +383,7 @@ model Shift {
 }
 
 model Receipt {
+  storeDetails  Json?
   stockEntries  StockMovement[]
   id            String          @id @default(uuid())
   businessId    String

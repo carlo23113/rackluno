@@ -1,5 +1,11 @@
 # RackLuno progress
 
+## Business and branch settings · 2026-12-22
+
+Added owner-only Settings and a Branches shortcut. Owners can rename the business and branches and customize the address, phone, contact email and receipt footer. Blank branch fields inherit business defaults. Opening hours are informational. New POS receipts store their original details for reprinting. The API checks ownership, branch scope and edit versions, and audits each save. Applied migration `202612220023_store_settings` locally. Confirmed with `cd packages/database && node --env-file=../../.env node_modules/prisma/build/index.js migrate status`.
+
+Passed `pnpm generate`, `pnpm --filter @rackluno/shared build`, `pnpm migrate`, `pnpm seed` (isolated databases only), `pnpm lint`, `pnpm typecheck`, `pnpm test` (44), `pnpm build`, `pnpm test:integration` (35), `TEST_MAILPIT=1 PLAYWRIGHT_CHANNEL=chrome pnpm test:e2e --workers=1` (16) and `git diff --check`. Covered owner and tenant isolation, concurrent saves, receipt reprints after editing, default inheritance and mobile branch switching. Inspected desktop light and mobile dark layouts in Chrome, and verified renames, reload and duplicate-name handling with disposable records. Physical receipt printing and production deployment were not tested.
+
 ## Force logout from all devices · 2026-12-22
 
 The header offers local and all-device sign-out. Business owners can select **Users → Force logout** for active employees and customers whose accounts belong exclusively to the business. A reason is required. The server protects owners, platform administrators and accounts with multiple memberships. Session revocation and audit recording commit together. Live floor connections disconnect after commit. Foreground portals recheck on focus, reconnect and at 20-second intervals. Shifts and account status remain unchanged.

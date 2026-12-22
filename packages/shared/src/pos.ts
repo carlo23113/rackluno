@@ -1,3 +1,4 @@
+import { storeDetails } from './settings'
 import { pricingSnapshot } from './pricing'
 import { z } from 'zod'
 
@@ -96,6 +97,7 @@ export const receipt = z.object({
   refundedAt: z.iso.datetime().nullable(),
   cashier: z.string(),
   branchName: z.string(),
+  storeDetails: storeDetails.nullable(),
   tableName: z.string(),
   fee: cents,
   discountPercent: cents,

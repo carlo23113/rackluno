@@ -160,7 +160,7 @@ Table limits count non-archived tables across the business. At the limit, **Add 
 
 ### Navigation and table search
 
-On desktop, use the left sidebar. On smaller screens, swipe the navigation row sideways or use Tab to reach more pages. Select the branch name beside the map pin to switch branches. The navigation shows **Floor**, **POS**, **Calendar**, **Bookings**, **Stock & expenses**, **Reports**, **Branches**, **Users** and **Billing rules** according to your permissions. Customer accounts open **My bookings**. Use the header controls to refresh permissions, switch the light or dark theme, or sign out.
+On desktop, use the left sidebar. On smaller screens, swipe the navigation row sideways or use Tab to reach more pages. Select the branch name beside the map pin to switch branches. The navigation shows **Floor**, **POS**, **Calendar**, **Bookings**, **Stock & expenses**, **Reports**, **Branches**, **Users**, **Settings** and **Billing rules** according to your permissions. Customer accounts open **My bookings**. Use the header controls to refresh permissions, switch the light or dark theme, or sign out.
 
 On the floor, select a status to filter tables, or search by name or category. Status counts cover the entire branch. Table cards show the status in text and color. Idle tables show their room, and occupied tables show active time and the current or final fee. Search and status filters work together. If no tables match, choose **Clear filters**. Changing a filter leaves running sessions untouched.
 
@@ -171,6 +171,18 @@ Owners can open [Branches](http://localhost:3000/branches) from the main navigat
 - To create a location, select **Create branch** to open the dialog, enter a **Branch name** and **Creation reason**, then submit. Escape or **Close create branch** cancels the draft. The new branch becomes the selected location. Open **Floor** to add tables.
 - To grant access, select the branch, choose an existing **Staff member**, enter the **Assignment reason** and select **Grant access**. The employee can use **Refresh permissions** to see the new location. This preserves their current role.
 - Use **Refresh branches** to reload the directory and assignments. Switching branches clears unfinished assignment details.
+
+### Business and branch settings
+
+As an owner, open [Settings](http://localhost:3000/settings) under Administration. You can also choose a location in **Branches** and select **Branch settings**.
+
+1. Select **Edit business settings** to rename the business or enter its customer-facing address, phone number, contact email and receipt footer. Only enter information you want printed on receipts.
+2. Choose a branch in the workspace selector and select **Edit branch settings**. Set a unique branch name within the business. Enter local contact details or a footer to override individual defaults. Clear an override to inherit the business value again. **Opening hours** is a text label for receipts. It does not limit reservations, walk-ins or billing.
+3. Check the receipt preview for the selected location, enter a reason and select **Save settings**. If someone saved another edit first, reload settings and review the latest version. Other open workspaces can use **Refresh permissions** to reload branch names.
+
+New counter and table receipts retain the details effective at checkout, including when reprinted after a rename. Older receipts without these details retain their original layout. The contact email is independent of sign-in credentials. Pricing and subscription settings remain in **Billing rules** and **Subscription**.
+
+Existing checkouts need `pnpm generate`, `pnpm migrate` and `pnpm --filter @rackluno/shared build` before restarting the apps. Migration `202612220023_store_settings` preserves names and adds empty contact fields and a nullable receipt snapshot. The owner-only GET and POST endpoint is `/businesses/:businessId/settings`. Business and branch edits use independent versions. Each change records the actor, business, affected branch when applicable, time, target and reason.
 
 ### Users
 

@@ -15,6 +15,19 @@ const duration = computed(() => {
 <template>
   <article class="sale">
     <AppLogo />
+    <template v-if="sale.storeDetails">
+      <strong>{{ sale.storeDetails.businessName }}</strong>
+      <span v-if="sale.storeDetails.address">{{
+        sale.storeDetails.address
+      }}</span>
+      <span v-if="sale.storeDetails.phone">{{ sale.storeDetails.phone }}</span>
+      <span v-if="sale.storeDetails.contactEmail">{{
+        sale.storeDetails.contactEmail
+      }}</span>
+      <span v-if="sale.storeDetails.openingHours">{{
+        sale.storeDetails.openingHours
+      }}</span>
+    </template>
     <strong>{{ sale.branchName }} · {{ sale.tableName }}</strong>
     <p>Receipt {{ sale.id }}</p>
     <p>{{ localStamp(sale.issuedAt) }} · Manila</p>
@@ -61,5 +74,13 @@ const duration = computed(() => {
     <p v-if="sale.payments.some((p) => p.source === 'MANUAL')">
       Manual entries do not confirm a gateway transaction.
     </p>
+    <p v-if="sale.storeDetails?.receiptFooter">
+      {{ sale.storeDetails.receiptFooter }}
+    </p>
   </article>
 </template>
+<style scoped>
+.sale {
+  overflow-wrap: anywhere;
+}
+</style>

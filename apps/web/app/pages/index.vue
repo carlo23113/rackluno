@@ -8,6 +8,7 @@ definePageMeta({
     '/branches',
     '/users',
     '/tables',
+    '/settings',
     '/billing',
     '/subscription',
   ],
@@ -30,6 +31,7 @@ function showWorkspace(
     | '/branches'
     | '/users'
     | '/tables'
+    | '/settings'
     | '/billing'
     | '/subscription',
   replace = false,
@@ -82,11 +84,13 @@ const view = computed<
   | 'branches'
   | 'users'
   | 'tables'
+  | 'settings'
   | 'billing'
   | 'subscription'
 >({
   get() {
     if (route.path === '/subscription' && owner.value) return 'subscription'
+    if (route.path === '/settings' && owner.value) return 'settings'
     if (route.path === '/billing' && owner.value) return 'billing'
     if (route.path === '/tables' && manage.value) return 'tables'
     if (route.path === '/users' && owner.value) return 'users'
@@ -98,6 +102,7 @@ const view = computed<
   },
   set(next) {
     if (next === 'subscription') showWorkspace('/subscription')
+    else if (next === 'settings') showWorkspace('/settings')
     else if (next === 'billing') showWorkspace('/billing')
     else if (next === 'tables') showWorkspace('/tables')
     else if (next === 'users') showWorkspace('/users')
@@ -151,13 +156,13 @@ watchEffect(() => {
     !access.busy &&
     !access.error &&
     !access.branches.length &&
-    !['/branches', '/billing'].includes(route.path)
+    !['/branches', '/settings', '/billing'].includes(route.path)
   ) {
     showWorkspace('/branches', true)
     return
   }
   if (
-    (['/users', '/branches', '/billing'].includes(route.path) &&
+    (['/users', '/branches', '/settings', '/billing'].includes(route.path) &&
       !owner.value) ||
     (route.path === '/tables' && !manage.value) ||
     (route.path === '/inventory' && !inventory.value) ||
@@ -315,10 +320,17 @@ function choice(event: Event) {
             </button>
             <button
               v-if="owner"
+              :aria-current="view === 'settings' ? 'page' : undefined"
+              @click="view = 'settings'"
+            >
+              <UIcon name="i-lucide-settings" />Settings
+            </button>
+            <button
+              v-if="owner"
               :aria-current="view === 'billing' ? 'page' : undefined"
               @click="view = 'billing'"
             >
-              <UIcon name="i-lucide-settings" />Billing rules
+              <UIcon name="i-lucide-clock" />Billing rules
             </button>
             <button
               v-if="owner"
@@ -337,6 +349,11 @@ function choice(event: Event) {
           :key="access.membership.businessId"
           :member="access.membership"
         />
+        <LazyStoreSettings
+          v-else-if="view === 'settings' && owner"
+          :key="access.membership.businessId"
+          :business-id="access.membership.businessId"
+        />
         <LazyBillingSettings
           v-else-if="view === 'billing' && owner && access.membership"
           :key="access.membership.businessId"
@@ -353,6 +370,7 @@ function choice(event: Event) {
           :business-id="access.membership.businessId"
         />
         <LazyBranchesPage
+          @settings="view = 'settings'"
           v-else-if="view === 'branches' && owner"
           :key="access.membership?.businessId"
         />

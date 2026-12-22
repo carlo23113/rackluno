@@ -6,6 +6,8 @@ import {
 import { expect, it } from 'vitest'
 import { branchScope } from '../apps/api/src/branches/access'
 import {
+  receiptDetails,
+  saveStoreSettings,
   changePassword,
   resetPassword,
   assignment,
@@ -15,6 +17,49 @@ import {
   effectivePermissions,
 } from '@rackluno/shared'
 
+it('inherits receipt defaults field by field and rejects invalid store profiles', () => {
+  const profile = {
+    settingsVersion: 0,
+    name: 'Club',
+    phone: '+63 900 123 4567',
+    address: 'Main Road',
+    contactEmail: 'shop@example.com',
+    receiptFooter: 'Thank you',
+  }
+  const input = { scope: 'business', profile, reason: 'New location' }
+  expect(saveStoreSettings.safeParse(input).success).toBe(true)
+  for (const changes of [
+    { name: ' ' },
+    { phone: 'bad' },
+    { contactEmail: 'invalid' },
+    { pricing: {} },
+    { settingsVersion: -1 },
+    { receiptFooter: 'a'.repeat(161) },
+  ]) {
+    expect(
+      saveStoreSettings.safeParse({
+        ...input,
+        profile: { ...profile, ...changes },
+      }).success,
+    ).toBe(false)
+  }
+  expect(
+    receiptDetails(profile, {
+      address: 'South',
+      phone: '',
+      contactEmail: '',
+      openingHours: 'Daily',
+      receiptFooter: '',
+    }),
+  ).toEqual({
+    businessName: 'Club',
+    address: 'South',
+    phone: profile.phone,
+    contactEmail: profile.contactEmail,
+    receiptFooter: 'Thank you',
+    openingHours: 'Daily',
+  })
+})
 it('scopes ownership to one business', () => {
   expect(branchScope('a', 'u', 'OWNER')).toEqual({ businessId: 'a' })
 })

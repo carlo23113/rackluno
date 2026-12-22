@@ -1,5 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto'
 import {
+  storeSettings,
   directoryUser,
   ownerBilling,
   closeout,
@@ -155,6 +156,69 @@ it('enforces staff scope and logs owner changes atomically', async () => {
       })
     ).role,
   ).toBe('CASHIER')
+})
+it('isolates business and branch settings, detects stale edits and audits saves', async () => {
+  const path = owner.path + '/settings'
+  const read = async () =>
+    storeSettings.parse(await (await send(path, owner.token)).json())
+  const { business, branches } = await read()
+  const local = owner.rows[0]!
+  const profile = branches.find((b) => b.id === local.id)!
+  const save = (data: object) => send(path, owner.token, data)
+  const update = {
+    scope: 'business',
+    profile: { ...business, contactEmail: 'office@rackluno.test' },
+    reason,
+  }
+  for (const actor of [other, manager, cashier]) {
+    expect((await send(path, actor.token)).status).toBe(403)
+    expect((await send(path, actor.token, update)).status).toBe(403)
+  }
+  expect((await save({ ...update, reason: ' ' })).status).toBe(400)
+  expect((await save(update)).status).toBe(204)
+  expect((await save(update)).status).toBe(412)
+  const { id, ...fields } = profile
+  const edit = {
+    scope: 'branch',
+    branchId: id,
+    profile: { ...fields, address: 'Test Lane' },
+    reason,
+  }
+  expect((await save({ ...edit, branchId: other.rows[0]!.id })).status).toBe(
+    404,
+  )
+  expect(
+    (await save({ ...edit, profile: { ...fields, name: owner.rows[1]!.name } }))
+      .status,
+  ).toBe(409)
+  const pair = await Promise.all([save(edit), save(edit)])
+  expect(pair.map((r) => r.status).sort()).toEqual([204, 412])
+  const after = await read()
+  expect(after.business.contactEmail).toBe(update.profile.contactEmail)
+  expect(after.branches.find((b) => b.id === id)?.address).toBe('Test Lane')
+  expect(after.branches.find((b) => b.id === owner.rows[1]!.id)).toEqual(
+    branches.find((b) => b.id === owner.rows[1]!.id),
+  )
+  expect(
+    await db.audit.count({
+      where: {
+        action: 'BRANCH_SETTINGS_CHANGED',
+        businessId: local.businessId,
+        branchId: id,
+        reason,
+      },
+    }),
+  ).toBe(1)
+  expect(
+    await db.audit.count({
+      where: {
+        action: 'BUSINESS_SETTINGS_CHANGED',
+        businessId: local.businessId,
+        branchId: null,
+        reason,
+      },
+    }),
+  ).toBe(1)
 })
 it('restricts the directory and creates only branch-scoped employee accounts', async () => {
   const path = owner.path + '/users'

@@ -11,6 +11,7 @@ import {
 import { createHash } from 'node:crypto'
 import { Prisma } from '@rackluno/database'
 import {
+  receiptDetails,
   product,
   posResult,
   type PosCommand,
@@ -161,7 +162,19 @@ export class PosService {
     const shift = await tx.shift.findFirst({
       where: { ...scope, id, userId, closedAt: null },
       include: {
-        branch: true,
+        branch: {
+          include: {
+            business: {
+              select: {
+                name: true,
+                address: true,
+                contactEmail: true,
+                phone: true,
+                receiptFooter: true,
+              },
+            },
+          },
+        },
         cashier: { select: { user: { select: { email: true } } } },
       },
     })
@@ -362,6 +375,7 @@ export class PosService {
         fingerprint,
         cashier: shift.cashier.user.email,
         branchName: shift.branch.name,
+        storeDetails: receiptDetails(shift.branch.business, shift.branch),
         tableName,
         fee,
         total,

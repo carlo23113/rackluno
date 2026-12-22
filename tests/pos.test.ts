@@ -726,6 +726,8 @@ it('settles counter carts once, isolates products, reconciles and reverses stock
     data: {
       businessId: local.businessId,
       name: 'Counter ' + crypto.randomUUID(),
+      address: 'Market Road',
+      receiptFooter: 'See you soon',
     },
   })
   const run = (cmd: object) => post(cmd, owner, branch)
@@ -777,6 +779,19 @@ it('settles counter carts once, isolates products, reconciles and reverses stock
     results.map(async (r) => posResult.parse(await r.json()).receipt!),
   )
   expect(sales[0]).toEqual(sales[1])
+  expect(sales[0]?.storeDetails).toMatchObject({
+    address: 'Market Road',
+    receiptFooter: 'See you soon',
+  })
+  await db.branch.update({
+    where: { id: branch.id },
+    data: { address: 'Another Road', receiptFooter: '' },
+  })
+  const reprint = await send(
+    root(branch) + '/pos/receipts/' + sales[0]!.id,
+    owner.token,
+  )
+  expect(receipt.parse(await reprint.json())).toEqual(sales[0])
   expect(sales[0]).toMatchObject({
     sessionId: null,
     fee: 0,

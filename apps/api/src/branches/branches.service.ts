@@ -7,11 +7,14 @@ import {
   Inject,
   Injectable,
   NotFoundException,
+  PreconditionFailedException,
 } from '@nestjs/common'
 import { Prisma, type Role } from '@rackluno/database'
 import { hash, argon2id } from 'argon2'
 import {
   directoryUser,
+  storeSettings,
+  type SaveStoreSettings,
   effectivePermissions,
   type AccountStatus,
   type UpdateAccess,
@@ -72,6 +75,82 @@ export class BranchService {
     if (!member || (owner && member.role !== 'OWNER'))
       throw new ForbiddenException()
     return member.role
+  }
+  async settings(actorId: string, businessId: string) {
+    await this.membership(this.db, actorId, businessId, true)
+    const fields = {
+      name: true,
+      settingsVersion: true,
+      address: true,
+      phone: true,
+      contactEmail: true,
+      receiptFooter: true,
+    } as const
+    const { branches, ...business } = await this.db.business.findUniqueOrThrow({
+      where: { id: businessId },
+      select: {
+        ...fields,
+        branches: {
+          select: { ...fields, id: true, openingHours: true },
+          orderBy: { name: 'asc' },
+        },
+      },
+    })
+    return storeSettings.parse({ business, branches })
+  }
+  async saveSettings(
+    actorId: string,
+    businessId: string,
+    command: SaveStoreSettings,
+  ) {
+    const { settingsVersion, ...values } = command.profile
+    const data = { ...values, settingsVersion: { increment: 1 } }
+    try {
+      await this.db.$transaction(async (tx) => {
+        await this.membership(tx, actorId, businessId, true)
+        const branchId = command.scope === 'branch' ? command.branchId : null
+        if (
+          branchId &&
+          !(await tx.branch.findFirst({
+            where: { businessId, id: branchId },
+            select: { id: true },
+          }))
+        )
+          throw new NotFoundException()
+        const result = branchId
+          ? await tx.branch.updateMany({
+              where: { businessId, id: branchId, settingsVersion },
+              data,
+            })
+          : await tx.business.updateMany({
+              where: { id: businessId, settingsVersion },
+              data,
+            })
+        if (!result.count) throw new PreconditionFailedException()
+        await tx.audit.create({
+          data: {
+            actorId,
+            businessId,
+            branchId,
+            targetId: branchId ?? businessId,
+            action: branchId
+              ? 'BRANCH_SETTINGS_CHANGED'
+              : 'BUSINESS_SETTINGS_CHANGED',
+            reason: command.reason,
+          },
+        })
+      })
+    } catch (error) {
+      if (
+        error instanceof Prisma.PrismaClientKnownRequestError &&
+        error.code === 'P2002'
+      )
+        throw new ConflictException()
+      throw error
+    }
+    if (command.scope === 'branch')
+      await this.events.changed({ businessId, branchId: command.branchId })
+    else await this.events.recheckBusiness(businessId)
   }
   async list(userId: string, businessId: string) {
     const role = await this.membership(this.db, userId, businessId)
