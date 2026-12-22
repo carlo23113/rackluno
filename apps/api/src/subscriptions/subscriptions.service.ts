@@ -31,7 +31,7 @@ import { billingAllowed } from './access'
 type Tx = Prisma.TransactionClient
 async function owner(tx: Tx, userId: string, businessId: string) {
   const membership = await tx.membership.findUnique({
-    where: { businessId_userId: { businessId, userId } },
+    where: { active: true, businessId_userId: { businessId, userId } },
   })
   if (membership?.role !== 'OWNER') throw new ForbiddenException()
 }
@@ -144,7 +144,7 @@ export class SubscriptionsService {
     return this.db.$transaction(
       async (tx) => {
         const member = await tx.membership.findUnique({
-          where: { businessId_userId: { businessId, userId } },
+          where: { active: true, businessId_userId: { businessId, userId } },
         })
         if (
           !member ||

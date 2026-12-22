@@ -828,6 +828,46 @@ test('owner creates a staff account and grants a second branch from Users', asyn
       () => document.documentElement.scrollWidth <= innerWidth,
     ),
   ).toBe(true)
+  await row.getByRole('button', { name: 'Deactivate' }).click()
+  await expect(
+    modal.getByRole('button', { name: 'Deactivate account' }),
+  ).toBeDisabled()
+  await modal.getByLabel('Reason').fill('Leave of absence')
+  // A shift opened after the owner loaded the directory.
+  await page.route(
+    '**/users/status',
+    (route) => route.fulfill({ status: 409 }),
+    { times: 1 },
+  )
+  await page.route(
+    '**/businesses/*/users',
+    async (route) => {
+      const response = await route.fetch()
+      const users = await response.json()
+      const employee = users.find((u: { email: string }) => u.email === email)
+      employee.openShiftBranchIds = employee.branchIds
+      await route.fulfill({ response, json: users })
+    },
+    { times: 1 },
+  )
+  await modal.getByRole('button', { name: 'Deactivate account' }).click()
+  await expect(modal.getByRole('alert')).toContainText('open at Makati')
+  await expect(
+    modal.getByRole('button', { name: 'Deactivate account' }),
+  ).toHaveCount(0)
+  await modal.getByRole('button', { name: 'Check shifts again' }).click()
+  await expect(modal.getByLabel('Reason')).toHaveValue('Leave of absence')
+  await modal.getByRole('button', { name: 'Deactivate account' }).click()
+  await expect(row).toContainText('Inactive')
+  const status = page.getByRole('combobox', { name: 'Account status' })
+  await status.selectOption('inactive')
+  await row.getByRole('button', { name: 'Activate', exact: true }).click()
+  await modal.getByLabel('Reason').fill('Back from leave')
+  await modal.getByRole('button', { name: 'Activate account' }).click()
+  await expect(page.getByText('Account activated.')).toBeVisible()
+  await status.selectOption('active')
+  await expect(row).toContainText('Makati')
+  await expect(row).toContainText('Cashier')
 })
 
 async function arrangeRoom(page: Page, branch: string) {

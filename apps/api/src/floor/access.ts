@@ -18,7 +18,7 @@ export async function authorize(
   if (mode === 'lock')
     await db.$queryRaw`SELECT "userId" FROM "Membership" WHERE "businessId"=${businessId} AND "userId"=${userId} FOR SHARE`
   const member = await db.membership.findUnique({
-    where: { businessId_userId: { businessId, userId } },
+    where: { active: true, businessId_userId: { businessId, userId } },
   })
   if (
     !member ||

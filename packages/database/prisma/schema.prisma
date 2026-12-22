@@ -131,6 +131,7 @@ model Business {
 }
 
 model Membership {
+  active            Boolean                    @default(true)
   submittedProofs   SubscriptionPaymentProof[]
   customPermissions Boolean                    @default(false)
   permissions       String[]                   @default([])

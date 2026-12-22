@@ -82,12 +82,21 @@ export const staff = z.object({
   branchIds: z.array(id),
 })
 export const directoryUser = staff.extend({
+  openShiftBranchIds: z.array(z.string()),
+  active: z.boolean(),
   permissions,
   accessVersion: z.int().nonnegative(),
   discountPercent: z.int().min(0).max(100),
 })
 export type DirectoryUser = z.infer<typeof directoryUser>
 const reason = z.string().trim().min(1).max(160)
+export const accountStatus = z.strictObject({
+  userId: id,
+  active: z.boolean(),
+  version: z.int().nonnegative(),
+  reason,
+})
+export type AccountStatus = z.infer<typeof accountStatus>
 export const employeeRole = role.extract(['MANAGER', 'CASHIER', 'STAFF'])
 export const updateAccess = z
   .strictObject({

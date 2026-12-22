@@ -28,7 +28,10 @@ export class DisplayService {
     return this.db.$transaction(async (tx) => {
       const { businessId, branchId } = scope
       const member = await tx.membership.findUnique({
-        where: { businessId_userId: { businessId, userId: actorId } },
+        where: {
+          active: true,
+          businessId_userId: { businessId, userId: actorId },
+        },
         select: { role: true },
       })
       if (member?.role !== 'OWNER') throw new ForbiddenException()

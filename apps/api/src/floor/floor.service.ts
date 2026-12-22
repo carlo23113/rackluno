@@ -489,6 +489,7 @@ export class FloorService {
             where: {
               businessId: scope.businessId,
               userId: customerId,
+              active: true,
               role: 'CUSTOMER',
             },
           })

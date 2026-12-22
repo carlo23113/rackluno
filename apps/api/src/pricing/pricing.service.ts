@@ -21,7 +21,10 @@ export class PricingService {
     businessId: string,
   ) {
     const member = await tx.membership.findUnique({
-      where: { businessId_userId: { businessId, userId: actorId } },
+      where: {
+        active: true,
+        businessId_userId: { businessId, userId: actorId },
+      },
     })
     if (member?.role !== 'OWNER') throw new ForbiddenException()
   }

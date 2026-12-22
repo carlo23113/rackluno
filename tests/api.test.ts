@@ -1,5 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto'
 import {
+  directoryUser,
   ownerBilling,
   closeout,
   session,
@@ -521,6 +522,77 @@ it('keeps platform access independent of memberships and scopes invoice changes'
   expect((await table()).play).toBeNull()
 })
 
+it('protects owners and isolates staff and customer status changes by business', async () => {
+  const businessId = owner.path.split('/').pop()!
+  const second = other.path.split('/').pop()!
+  const email = crypto.randomUUID() + '@rackluno.test'
+  const branchId = owner.rows[0]!.id
+  const { userId } = staff.parse(
+    await (
+      await send(owner.path + '/users', owner.token, {
+        email,
+        branchId,
+        password: crypto.randomUUID(),
+        role: 'STAFF',
+        reason,
+      })
+    ).json(),
+  )
+  const change = (actor: Login, active = false, version = 0, target = userId) =>
+    send(actor.path + '/users/status', actor.token, {
+      userId: target,
+      active,
+      version,
+      reason,
+    })
+  const admin = await db.membership.findFirstOrThrow({
+    where: { businessId, role: 'OWNER' },
+  })
+  expect((await change(owner, false, 0, admin.userId)).status).toBe(404)
+  expect((await change(manager)).status).toBe(403)
+  expect((await change(other)).status).toBe(404)
+  const token = await tokenFor(email)
+  const shift = await db.shift.create({
+    data: { businessId, userId, branchId, opening: 0 },
+  })
+  const openBranches = async () =>
+    directoryUser
+      .array()
+      .parse(await (await send(owner.path + '/users', owner.token)).json())
+      .find((u) => u.userId === userId)?.openShiftBranchIds
+  expect(await openBranches()).toEqual([branchId])
+  expect((await change(owner)).status).toBe(409)
+  await db.shift.update({
+    where: { id: shift.id },
+    data: { closedAt: new Date(), counted: 0 },
+  })
+  expect(await openBranches()).toEqual([])
+  await db.membership.create({
+    data: { businessId: second, userId, role: 'CUSTOMER', discountPercent: 12 },
+  })
+  expect((await change(owner)).status).toBe(204)
+  expect((await change(owner, true)).status).toBe(409)
+  expect((await send(owner.path + '/branches', token)).status).toBe(403)
+  expect((await send(other.path + '/branches', token)).status).toBe(200)
+  expect((await (await send('/me', token)).json()).memberships).toHaveLength(1)
+  expect((await change(other)).status).toBe(204)
+  expect((await send('/me', token)).status).toBe(401)
+  expect((await change(owner, true, 1)).status).toBe(204)
+  expect((await change(other, true, 1)).status).toBe(204)
+  expect((await send('/me', token)).status).toBe(401)
+  expect(
+    await db.audit.count({
+      where: {
+        targetId: userId,
+        reason,
+        action: { in: ['ACCOUNT_ACTIVATED', 'ACCOUNT_DEACTIVATED'] },
+      },
+    }),
+  ).toBe(4)
+  expect(
+    await db.membership.findFirst({ where: { businessId: second, userId } }),
+  ).toMatchObject({ active: true, discountPercent: 12 })
+})
 it('changes and resets one account atomically and revokes all of its sessions', async () => {
   const email = crypto.randomUUID() + '@rackluno.test'
   const original = crypto.randomUUID()

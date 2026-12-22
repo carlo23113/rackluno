@@ -323,7 +323,9 @@ function play(id: string, reservationId?: string) {
                   : 'Upcoming'
             }}</strong
           >
-          <p v-if="!self">{{ member(r.customerId)?.email }}</p>
+          <p v-if="!self">
+            {{ member(r.customerId)?.email ?? 'Inactive customer' }}
+          </p>
         </div>
         <p>
           {{ localStamp(r.startsAt) }} – {{ localStamp(r.endsAt) }} · Manila
@@ -333,7 +335,7 @@ function play(id: string, reservationId?: string) {
             <button
               v-if="!self && active(r) && access.enabled('TIMERS')"
               class="primary"
-              :disabled="table(r.tableId)?.occupied"
+              :disabled="!member(r.customerId) || table(r.tableId)?.occupied"
               @click="play(r.tableId, r.id)"
             >
               {{

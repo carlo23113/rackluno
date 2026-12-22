@@ -45,6 +45,13 @@ export class AuthService {
         { id: string }[]
       >`SELECT id FROM "User" WHERE id=${user.id} AND "passwordHash"=${user.passwordHash} FOR UPDATE`
       if (!locked.length) throw new UnauthorizedException()
+      if (
+        !user.platformOwner &&
+        !(await tx.membership.findFirst({
+          where: { userId: user.id, active: true },
+        }))
+      )
+        throw new UnauthorizedException()
       return tx.authSession.create({
         data: {
           userId: user.id,
@@ -70,6 +77,12 @@ export class AuthService {
     const updated = await this.db.user.updateMany({
       where: {
         email,
+        AND: {
+          OR: [
+            { platformOwner: true },
+            { memberships: { some: { active: true } } },
+          ],
+        },
         OR: [
           { resetExpiresAt: null },
           {

@@ -12,6 +12,7 @@ import {
 } from '@nestjs/common'
 import { FloorModule } from '../floor/floor.module'
 import {
+  accountStatus,
   updateAccess,
   assignment,
   createBranch,
@@ -58,6 +59,19 @@ class BranchController {
       actor,
       business,
       parse(createEmployee, body),
+    )
+  }
+  @Post('businesses/:businessId/users/status')
+  @HttpCode(204)
+  changeStatus(
+    @Actor() actor: string,
+    @Business() business: string,
+    @Body() body: unknown,
+  ) {
+    return this.service.changeStatus(
+      actor,
+      business,
+      parse(accountStatus, body),
     )
   }
   @Post('businesses/:businessId/users/access')

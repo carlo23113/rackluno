@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import {
+  accountStatus,
   directoryUser,
   role,
   employeeRole,
@@ -18,6 +19,9 @@ const loading = ref(false)
 const failed = ref(false)
 const search = ref('')
 const filter = ref('')
+const status = ref('')
+const statusDialog = ref<HTMLDialogElement>()
+const changing = ref<DirectoryUser>()
 const notice = ref('')
 const dialog = ref<HTMLDialogElement>()
 const editing = ref<DirectoryUser>()
@@ -52,7 +56,7 @@ const tab = ref<(typeof tabs)[number]>('All users')
 const customerDialog = ref<InstanceType<typeof CustomerDialog>>()
 function switchTab(next: (typeof tabs)[number]) {
   tab.value = next
-  filter.value = search.value = notice.value = ''
+  status.value = filter.value = search.value = notice.value = ''
 }
 function customerSaved(email?: string) {
   if (email) switchTab('Customers')
@@ -66,6 +70,7 @@ const matches = computed(() =>
         (tab.value === 'Customers'
           ? u.role === 'CUSTOMER'
           : employeeRole.safeParse(u.role).success)) &&
+      (!status.value || status.value === (u.active ? 'active' : 'inactive')) &&
       (!filter.value || filter.value === u.role) &&
       u.email.toLowerCase().includes(search.value.trim().toLowerCase()),
   ),
@@ -113,6 +118,62 @@ function open(user?: DirectoryUser) {
     ''
   dialog.value?.showModal()
 }
+function confirmStatus(user: DirectoryUser) {
+  changing.value = user
+  reason.value = error.value = notice.value = ''
+  nextTick(() => statusDialog.value?.showModal())
+}
+async function recheckStatus(user: DirectoryUser) {
+  error.value = ''
+  await load()
+  if (changing.value !== user) return
+  if (failed.value) {
+    error.value = 'Could not check shifts. Try again.'
+    return
+  }
+  const latest = users.value.find((u) => u.userId === user.userId)
+  if (
+    !latest ||
+    latest.accessVersion !== user.accessVersion ||
+    latest.active !== user.active
+  ) {
+    statusDialog.value?.close()
+    notice.value =
+      'This account changed. Review the refreshed user list before trying again.'
+    return
+  }
+  changing.value = latest
+}
+async function saveStatus() {
+  const user = changing.value
+  if (saving.value || loading.value || !user || user.openShiftBranchIds.length)
+    return
+  const body = accountStatus.safeParse({
+    userId: user.userId,
+    version: user.accessVersion,
+    active: !user.active,
+    reason: reason.value,
+  })
+  if (!body.success) {
+    error.value = 'Enter a reason.'
+    return
+  }
+  saving.value = true
+  error.value = ''
+  try {
+    await access.floorRequest(path + '/users/status', body.data)
+    statusDialog.value?.close()
+    notice.value = user.active ? 'Account deactivated.' : 'Account activated.'
+    await access.reload()
+  } catch (e) {
+    if (e instanceof ApiError && e.status === 409) {
+      await recheckStatus(user)
+    } else
+      error.value = 'Status change unconfirmed. Refresh users before retrying.'
+  } finally {
+    saving.value = false
+  }
+}
 async function save() {
   if (saving.value) return
   const user = target.value
@@ -139,7 +200,7 @@ async function save() {
       body.data,
     )
     dialog.value?.close()
-    if (!user) search.value = filter.value = ''
+    if (!user) status.value = search.value = filter.value = ''
     notice.value = user ? 'Branch access granted.' : 'Staff account created.'
     await access.reload()
   } catch (e) {
@@ -219,6 +280,13 @@ async function save() {
             </option>
           </select></label
         >
+        <label
+          >Account status<select v-model="status">
+            <option value="">All statuses</option>
+            <option value="active">Active</option>
+            <option value="inactive">Inactive</option>
+          </select></label
+        >
       </div>
       <p v-if="loading" role="status">Loading users…</p>
       <p v-else-if="failed" role="alert">
@@ -234,6 +302,9 @@ async function save() {
             <div>
               <strong>{{ user.email }}</strong>
               <p>{{ scope(user) }}</p>
+              <small :class="{ inactive: !user.active }">{{
+                user.active ? 'Active' : 'Inactive'
+              }}</small>
             </div>
           </div>
           <span class="badge" :data-role="user.role">{{
@@ -241,13 +312,17 @@ async function save() {
           }}</span>
           <div class="action">
             <button
-              v-if="employeeRole.safeParse(user.role).success"
+              v-if="user.active && employeeRole.safeParse(user.role).success"
               @click="editing = user"
             >
               Roles &amp; permissions
             </button>
             <button
-              v-if="user.role === 'CUSTOMER' && access.enabled('MEMBERSHIPS')"
+              v-if="
+                user.active &&
+                user.role === 'CUSTOMER' &&
+                access.enabled('MEMBERSHIPS')
+              "
               :disabled="!access.selected"
               @click="customerDialog?.open(user)"
             >
@@ -255,6 +330,7 @@ async function save() {
             </button>
             <button
               v-else-if="
+                user.active &&
                 employeeRole.safeParse(user.role).success &&
                 access.branches.some((b) => !user.branchIds.includes(b.id))
               "
@@ -262,10 +338,89 @@ async function save() {
             >
               Grant access
             </button>
+            <button v-if="user.role !== 'OWNER'" @click="confirmStatus(user)">
+              {{ user.active ? 'Deactivate' : 'Activate' }}
+            </button>
           </div>
         </li>
       </ul>
     </div>
+    <dialog
+      ref="statusDialog"
+      aria-labelledby="status-title"
+      @cancel="saving && $event.preventDefault()"
+      @close="changing = undefined"
+    >
+      <form v-if="changing" @submit.prevent="saveStatus">
+        <fieldset :disabled="saving">
+          <h3 id="status-title">
+            {{ changing.active ? 'Deactivate' : 'Activate' }} account?
+          </h3>
+          <strong>{{ changing.email }}</strong>
+          <template v-if="changing.openShiftBranchIds.length">
+            <p role="alert">
+              Cannot deactivate this account while a shift is open at
+              <strong>{{
+                changing.openShiftBranchIds
+                  .map((id) => branches.get(id) ?? 'an unlisted branch')
+                  .join(', ')
+              }}</strong
+              >.
+            </p>
+            <p>
+              Ask this employee to select each listed branch, open
+              <strong>POS → Register</strong>, enter the counted cash and select
+              <strong>Close shift</strong>.
+            </p>
+            <p v-if="error" role="alert">{{ error }}</p>
+            <div class="commands">
+              <button type="button" @click="statusDialog?.close()">
+                Cancel
+              </button>
+              <button
+                type="button"
+                class="primary"
+                :disabled="loading"
+                @click="recheckStatus(changing)"
+              >
+                {{ loading ? 'Checking…' : 'Check shifts again' }}
+              </button>
+            </div>
+          </template>
+          <template v-else>
+            <p>
+              {{
+                changing.active
+                  ? 'Block access to this business across all branches. History and bookings will be kept.'
+                  : 'Restore access to this business with the saved role and permissions.'
+              }}
+            </p>
+            <label
+              >Reason<input
+                v-model.trim="reason"
+                autofocus
+                required
+                maxlength="160"
+            /></label>
+            <p v-if="error" role="alert">{{ error }}</p>
+            <div class="commands">
+              <button type="button" @click="statusDialog?.close()">
+                Cancel
+              </button>
+              <button class="primary" :disabled="!reason">
+                {{
+                  saving
+                    ? 'Saving…'
+                    : changing.active
+                      ? 'Deactivate account'
+                      : 'Activate account'
+                }}
+              </button>
+            </div>
+          </template>
+        </fieldset>
+      </form>
+    </dialog>
     <EmployeeAccess
       v-if="editing"
       :user="editing"
@@ -374,7 +529,7 @@ dialog {
 .filters,
 li {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(9rem, 20%);
+  grid-template-columns: minmax(0, 1fr) repeat(2, minmax(9rem, 20%));
   gap: var(--tile-gap);
   align-items: center;
 }
@@ -402,6 +557,13 @@ li:last-child {
 }
 .user-id .avatar {
   flex: none;
+}
+small {
+  font-weight: 650;
+  color: var(--accent);
+}
+.inactive {
+  color: var(--red);
 }
 .user-id p {
   font-size: 0.85rem;

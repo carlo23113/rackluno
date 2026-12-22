@@ -20,7 +20,7 @@ type Tx = Prisma.TransactionClient
 
 async function access(tx: Tx, userId: string, { businessId, branchId }: Scope) {
   const member = await tx.membership.findUnique({
-    where: { businessId_userId: { businessId, userId } },
+    where: { active: true, businessId_userId: { businessId, userId } },
   })
   if (
     !member ||
@@ -128,7 +128,12 @@ export class BookingsService {
           throw new ForbiddenException()
         const userId = role === 'CUSTOMER' ? actor : undefined
         const members = await tx.membership.findMany({
-          where: { businessId: scope.businessId, role: 'CUSTOMER', userId },
+          where: {
+            active: true,
+            businessId: scope.businessId,
+            role: 'CUSTOMER',
+            userId,
+          },
           select: {
             userId: true,
             discountPercent: true,
@@ -276,7 +281,12 @@ export class BookingsService {
     if (cmd.action === 'discount') {
       if (role !== 'OWNER') throw new ForbiddenException()
       const updated = await tx.membership.updateMany({
-        where: { businessId, userId: cmd.customerId, role: 'CUSTOMER' },
+        where: {
+          active: true,
+          businessId,
+          userId: cmd.customerId,
+          role: 'CUSTOMER',
+        },
         data: { discountPercent: cmd.discountPercent },
       })
       if (!updated.count) throw new NotFoundException()
@@ -307,7 +317,7 @@ export class BookingsService {
     if (!customerId || startsAt <= now || endsAt <= startsAt)
       throw new BadRequestException()
     const customer = await tx.membership.findFirst({
-      where: { businessId, userId: customerId, role: 'CUSTOMER' },
+      where: { active: true, businessId, userId: customerId, role: 'CUSTOMER' },
     })
     const table = await tx.floorTable.findFirst({
       where: { ...scope, id: cmd.tableId, archived: false },

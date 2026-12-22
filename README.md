@@ -171,6 +171,18 @@ Owners can open [Users](http://localhost:3000/users) to search the current busin
 3. In **Customers**, select **Create customer account** or choose **Change membership** beside a customer. Enter a whole percentage from 0 to 100 and a reason. The discount applies to new table sessions across the business. Use 0% to end the benefit.
 4. Use **Refresh users** to update the directory. Password resets remain outside this workflow.
 
+### Account activation and deactivation
+
+As a business owner, open [Users](http://localhost:3000/users). Find an employee or customer by email, select **Deactivate**, enter a reason and confirm. To restore access, set **Account status** to **Inactive**, select **Activate** and enter a reason. New accounts start active.
+
+If the dialog lists open shifts, the employee must sign in at each listed branch, open **POS → Register → My shift**, enter the counted cash and select **Close shift**. The owner can then select **Check shifts again** in the dialog. Closing another employee’s shift or the owner’s own shift will not clear this warning. If another owner changed the account, the directory refreshes automatically so you can review the updated record before trying again.
+
+Status applies to every branch of the selected business. Deactivating someone preserves their role, permissions, branch assignments, discounts and records. Existing bookings remain on the calendar. Staff can cancel them or reactivate the customer through an owner before check-in. Inactive customers cannot be selected for new bookings or walk-ins.
+
+Other businesses remain accessible. When the last active membership is deactivated, RackLuno revokes existing sessions and reset links and blocks sign-in. Reactivation requires a fresh sign-in in that case. Owner and platform administrator accounts are protected.
+
+The owner-only `POST /businesses/:businessId/users/status` accepts `userId`, `active`, `version` (the directory's `accessVersion`) and `reason`. Each change records the business, actor, target, timestamp and reason. For existing checkouts, run `pnpm generate`, `pnpm migrate` and `pnpm --filter @rackluno/shared build` before restarting the development servers. Migration `202612220022_account_status` keeps all existing memberships active.
+
 ### Roles and permissions
 
 Owners can open **Users → Roles & permissions** beside an employee. Select Manager, Cashier or Staff to load that role’s defaults. Adjust permissions, check the branches the employee may access, enter a reason and select **Save access**. Use **Restore role defaults** to clear individual adjustments before saving. Owner and customer accounts are excluded.

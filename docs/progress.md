@@ -1,5 +1,21 @@
 # RackLuno progress
 
+## Deactivation troubleshooting · 2026-12-22
+
+The owner directory now returns open shift branch IDs for each account. The deactivation dialog lists the affected branches and explains how the employee can reconcile the drawer. **Check shifts again** refreshes eligibility and keeps the reason when a shift opens during editing. A stale account version refreshes the directory and asks the owner to review the account separately. No schema change was needed.
+
+An isolated Chrome check with a disposable cashier verified the branch warning, simulated closeout, recheck and stale-version message. The integration test checks open and closed shift results, and the mobile browser test simulates a shift opening during confirmation. Development shifts and account statuses were left unchanged.
+
+Passed `pnpm migrate` and `pnpm seed` on a fresh isolated database, `pnpm lint`, `pnpm typecheck`, `pnpm test` (43), `pnpm build`, `pnpm test:integration` (33), `TEST_MAILPIT=1 PLAYWRIGHT_CHANNEL=chrome pnpm test:e2e --workers=1` (14) and `git diff --check`.
+
+## Account activation and deactivation · 2026-12-22
+
+Business owners can filter by status and activate or deactivate staff and customers in Users. Changes require a reason and the current access version. They preserve branch assignments, permissions, discounts and bookings. Open cashier shifts prevent deactivation. The API protects owner and platform administrator accounts, checks active memberships and rechecks live connections after commit. Losing the last active membership revokes sessions and outstanding recovery links.
+
+Migration `202612220022_account_status` applied locally with all existing memberships active. Confirmed with `cd packages/database && node --env-file=../../.env node_modules/prisma/build/index.js migrate status`. Passed `pnpm generate`, `pnpm --filter @rackluno/shared build`, `pnpm migrate`, `pnpm seed` (isolated database only), `pnpm lint`, `pnpm typecheck`, `pnpm test` (43), `pnpm build`, `pnpm test:integration` (33), `TEST_MAILPIT=1 PLAYWRIGHT_CHANNEL=chrome pnpm test:e2e --workers=1` (14) and `git diff --check`.
+
+Tests covered owner protection, cross-business denial, retained access to another business, open shifts, stale updates, auditing and mobile staff status changes. Additional disposable-account checks verified live socket disconnection, rejected login and refresh, restored login, customer booking selection and discount preservation. No production deployment.
+
 ## Forgot password and change password · 2026-12-22
 
 Added email recovery from sign-in and a signed-in password dialog in the shared header. Migration `202612220021_password_recovery` adds reset digests, expiry and account-level password events. Applied locally and confirmed with `cd packages/database && node --env-file=../../.env node_modules/prisma/build/index.js migrate status`. Each successful update clears outstanding reset credentials and revokes the user’s sessions in the same transaction. Recovery links last 15 minutes with a one-minute resend interval.

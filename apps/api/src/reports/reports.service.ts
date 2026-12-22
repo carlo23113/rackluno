@@ -19,7 +19,7 @@ export class ReportsService {
     const { data, now } = await this.db.$transaction(
       async (tx) => {
         const member = await tx.membership.findUnique({
-          where: { businessId_userId: { businessId, userId } },
+          where: { active: true, businessId_userId: { businessId, userId } },
         })
         if (!member || !effectivePermissions(member).includes('REPORTS'))
           throw new ForbiddenException()

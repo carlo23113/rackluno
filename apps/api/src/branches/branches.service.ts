@@ -13,6 +13,7 @@ import { hash, argon2id } from 'argon2'
 import {
   directoryUser,
   effectivePermissions,
+  type AccountStatus,
   type UpdateAccess,
   profile,
   staff,
@@ -36,6 +37,7 @@ export class BranchService {
         platformOwner: true,
         email: true,
         memberships: {
+          where: { active: true },
           include: {
             business: {
               include: { catalogPlan: true, invoices: openInvoices },
@@ -63,7 +65,7 @@ export class BranchService {
     owner = false,
   ): Promise<Role> {
     const member = await db.membership.findUnique({
-      where: { businessId_userId: { businessId, userId } },
+      where: { active: true, businessId_userId: { businessId, userId } },
     })
     if (!member || (owner && member.role !== 'OWNER'))
       throw new ForbiddenException()
@@ -91,9 +93,20 @@ export class BranchService {
     const rows = await this.db.membership.findMany({
       where: {
         businessId,
+        active: employeesOnly ? true : undefined,
         role: employeesOnly ? { notIn: ['OWNER', 'CUSTOMER'] } : undefined,
       },
-      include: { user: { select: { email: true } }, assignments: true },
+      include: {
+        user: { select: { email: true } },
+        assignments: true,
+        ...(!employeesOnly && {
+          shifts: {
+            where: { businessId, closedAt: null },
+            select: { branchId: true },
+            orderBy: { openedAt: 'asc' as const },
+          },
+        }),
+      },
       orderBy: { user: { email: 'asc' } },
     })
     return (employeesOnly ? staff : directoryUser).array().parse(
@@ -101,6 +114,7 @@ export class BranchService {
         ...m,
         permissions: effectivePermissions(m),
         email: m.user.email,
+        openShiftBranchIds: m.shifts?.map((s) => s.branchId) ?? [],
         branchIds: m.assignments.map((a) => a.branchId),
       })),
     )
@@ -182,12 +196,60 @@ export class BranchService {
       throw error
     }
   }
+  async changeStatus(
+    actorId: string,
+    businessId: string,
+    input: AccountStatus,
+  ) {
+    const { userId, active, version, reason } = input
+    await this.db.$transaction(async (tx) => {
+      await this.membership(tx, actorId, businessId, true)
+      // Serialize sign-ins and status changes across this user's businesses.
+      const locked = await tx.$queryRaw<
+        { id: string }[]
+      >`SELECT u.id FROM "User" u JOIN "Membership" m ON m."userId"=u.id WHERE u.id=${userId} AND m."businessId"=${businessId} AND m.role <> 'OWNER' AND NOT u."platformOwner" FOR UPDATE OF u, m`
+      if (!locked.length) throw new NotFoundException()
+      const result = await tx.membership.updateMany({
+        where: { businessId, userId, active: !active, accessVersion: version },
+        data: { active, accessVersion: { increment: 1 } },
+      })
+      if (!result.count) throw new ConflictException()
+      if (!active) {
+        if (
+          await tx.shift.findFirst({
+            where: { businessId, userId, closedAt: null },
+          })
+        )
+          throw new ConflictException('Close affected shifts first')
+        if (!(await tx.membership.count({ where: { userId, active: true } }))) {
+          await tx.user.update({
+            where: { id: userId },
+            data: { resetDigest: null, resetExpiresAt: null },
+          })
+          await tx.authSession.updateMany({
+            where: { userId, revokedAt: null },
+            data: { revokedAt: new Date() },
+          })
+        }
+      }
+      await tx.audit.create({
+        data: {
+          businessId,
+          actorId,
+          targetId: userId,
+          reason,
+          action: active ? 'ACCOUNT_ACTIVATED' : 'ACCOUNT_DEACTIVATED',
+        },
+      })
+    })
+    await this.events.recheckBusiness(businessId)
+  }
   async updateAccess(actorId: string, businessId: string, input: UpdateAccess) {
     const { userId, role, permissions, version, branchIds, reason } = input
     const affected = await this.db.$transaction(async (tx) => {
       await this.membership(tx, actorId, businessId, true)
       await tx.$queryRaw`SELECT "userId" FROM "Membership" WHERE "businessId"=${businessId} AND "userId"=${userId} FOR UPDATE`
-      const where = { businessId_userId: { businessId, userId } }
+      const where = { active: true, businessId_userId: { businessId, userId } }
       const target = await tx.membership.findUnique({
         where,
         include: { assignments: true },
@@ -270,7 +332,12 @@ export class BranchService {
       await this.membership(tx, actorId, businessId, true)
       await tx.$queryRaw`SELECT "userId" FROM "Membership" WHERE "businessId"=${businessId} AND "userId"=${userId} FOR UPDATE`
       const target = await tx.membership.findFirst({
-        where: { businessId, userId, role: { notIn: ['OWNER', 'CUSTOMER'] } },
+        where: {
+          active: true,
+          businessId,
+          userId,
+          role: { notIn: ['OWNER', 'CUSTOMER'] },
+        },
       })
       if (
         !target ||
@@ -283,7 +350,7 @@ export class BranchService {
       })
       if (count)
         await tx.membership.update({
-          where: { businessId_userId: { businessId, userId } },
+          where: { active: true, businessId_userId: { businessId, userId } },
           data: { accessVersion: { increment: 1 } },
         })
       if (count)

@@ -86,7 +86,7 @@ export async function submitProof(
   screenshot: Uint8Array<ArrayBuffer>,
 ) {
   const member = await db.membership.findUnique({
-    where: { businessId_userId: { businessId, userId } },
+    where: { active: true, businessId_userId: { businessId, userId } },
   })
   if (member?.role !== 'OWNER') throw new ForbiddenException()
   const updated = await db.business.updateMany({

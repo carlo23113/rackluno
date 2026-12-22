@@ -13,7 +13,7 @@ export async function billingAllowed(
   businessId: string,
 ) {
   const member = await db.membership.findUnique({
-    where: { businessId_userId: { businessId, userId } },
+    where: { active: true, businessId_userId: { businessId, userId } },
     select: {
       user: { select: { platformOwner: true } },
       business: {
