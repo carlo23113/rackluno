@@ -37,6 +37,7 @@ export class InventoryService {
       async (tx) => {
         await check(tx, scope, actorId)
         const items = await tx.menuItem.findMany({
+          omit: { photo: true },
           where: scope,
           orderBy: { name: 'asc' },
         })

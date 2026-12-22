@@ -216,6 +216,17 @@ Owners and assigned managers can add tables and use **Table settings** to change
 
 The API exposes GET and POST at `/businesses/:businessId/branches/:branchId/floor`. Request and response contracts are in `packages/shared/src/index.ts`. Socket.IO uses WebSocket transport on the same API port and the configured web origin. A single API process serves the live rooms.
 
+### Products
+
+Select a branch and open [Products](http://localhost:3000/products) in the tenant sidebar. The branch must have POS enabled and you need Operations and Register Administration permissions. Owners and managers have both by default. No open shift is required.
+
+1. Select **Add product**, enter a name and unit price in pesos, then type a new category or choose an existing one. The default is **General**. Plans with Inventory can also set opening stock. Use **Stock & expenses** for subsequent adjustments.
+2. Under **Thumbnail**, keep **Auto** or select **Food**, **Drinks**, **Snacks**, **Water**, **Coffee**, **Beer** or **Other**. Auto checks common English words in the product name and category and falls back to a package illustration. Choose **Save product** to use the same thumbnail in Products and POS. When multiple categories are available, use the POS category filter to narrow the menu.
+3. **Edit** changes the name, category, thumbnail or price for future orders. **Archive** removes a product from new sales. Under **Archived**, select **Restore** to make it available again. Give a reason for each change. Stock, existing order lines and receipts are preserved. Archived names stay reserved within the branch.
+4. Use **Refresh** to see another manager’s changes. If a product in an unsent POS cart changes, the POS clears that draft on refresh and displays a notice.
+
+Existing installations need `pnpm generate` and `pnpm migrate` before restarting the apps. Migration `202612220017_products` puts existing items in General without changing balances or prices. Migration `202612220018_product_thumbnails` sets existing items to Auto. Previously uploaded photos remain stored, but product screens and the POS API no longer use them.
+
 ### Cashier POS
 
 Select **POS** next to **Floor** or visit [the local POS](http://localhost:3000/pos) while signed in as an owner, assigned manager or cashier. For an existing installation, run `pnpm generate`, `pnpm migrate` and restart `pnpm dev`. Migration `202612170008_counter_sales` preserves existing receipts. No reseeding is required.
@@ -246,7 +257,7 @@ Owners and assigned managers can select **Stock & expenses** in the main navigat
 
 Each branch counts whole units per menu item. Cashiers and staff see available quantities when adding orders. The management page is restricted to owners and assigned managers.
 
-- Set opening units in **Register → Add menu item**. Existing custom items start at zero after migration. Record their physical counts before taking orders. The development seed initializes the four demo items to 24 units each once per demo branch. Reseeding preserves later balances, including zero.
+- Set opening units in **Products → Add product** or **Register → Add menu item**. Existing custom items start at zero after migration. Record their physical counts before taking orders. The development seed initializes the four demo items to 24 units each once per demo branch. Reseeding preserves later balances, including zero.
 - In **Stock**, select an item, choose **Add units** or **Remove units**, enter the quantity and give a reason. Review the resulting count before saving. Use a compensating adjustment to correct a mistake. The history keeps the actor, timestamp, reason, change and resulting balance.
 - Orders check availability without reserving units. Transfers and pre-sale voids do not move stock. Settlement checks the active lines again. A shortage cancels the entire checkout and leaves the bill open. Restock or have an authorized operator void the unavailable items before retrying.
 - Each checkout deducts the combined quantity of each item once. A full refund restores exactly the units originally deducted. If returned goods cannot be resold, record a separate removal with a reason. Refunding an older receipt without a stock deduction does not add inventory.

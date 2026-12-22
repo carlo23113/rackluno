@@ -178,7 +178,7 @@ async function save(cmd: InventoryCommand) {
             </p>
           </div>
           <p v-if="!data.items.length">
-            Add menu items in POS → Register to start tracking stock.
+            Add items in Products to start tracking stock.
           </p>
           <div class="products" v-if="data.items.length">
             <button

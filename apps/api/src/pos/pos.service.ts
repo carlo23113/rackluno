@@ -10,7 +10,12 @@ import {
 } from '@nestjs/common'
 import { createHash } from 'node:crypto'
 import { Prisma } from '@rackluno/database'
-import { posResult, type PosCommand } from '@rackluno/shared'
+import {
+  product,
+  posResult,
+  type PosCommand,
+  type ProductCommand,
+} from '@rackluno/shared'
 import { balances, itemTotal, quote, expiredAt } from '@rackluno/billing'
 import { deduct, reverse, move, quantities } from '../inventory/stock'
 import { Database } from '../db'
@@ -38,6 +43,26 @@ export class PosService {
       { isolationLevel: 'RepeatableRead' },
     )
   }
+  products(actor: string, scope: Scope) {
+    return this.db.$transaction(
+      async (tx) => {
+        const permissions = await authorize(tx, actor, scope, 'snapshot')
+        await requireFeature(tx, scope.businessId, 'POS')
+        if (
+          !permissions.includes('OPERATIONS') ||
+          !permissions.includes('REGISTER_ADMIN')
+        )
+          throw new ForbiddenException()
+        const rows = await tx.menuItem.findMany({
+          where: scope,
+          omit: { photo: true },
+          orderBy: { name: 'asc' },
+        })
+        return product.array().parse(rows)
+      },
+      { isolationLevel: 'RepeatableRead' },
+    )
+  }
   receipt(actor: string, scope: Scope, id: string) {
     return this.db.$transaction(
       async (tx) => {
@@ -55,14 +80,20 @@ export class PosService {
     )
   }
 
-  async execute(actorId: string, scope: Scope, cmd: PosCommand) {
+  async execute(
+    actorId: string,
+    scope: Scope,
+    cmd: PosCommand | ProductCommand,
+  ) {
     try {
       const result = await this.db.$transaction(async (tx) => {
         const permissions = await authorize(tx, actorId, scope)
         if (!permissions.includes('OPERATIONS') && cmd.action !== 'order')
           throw new ForbiddenException()
         if (
-          ['void', 'refund', 'menu'].includes(cmd.action) &&
+          ['void', 'refund', 'menu', 'editProduct', 'archiveProduct'].includes(
+            cmd.action,
+          ) &&
           !permissions.includes('REGISTER_ADMIN')
         )
           throw new ForbiddenException()
@@ -86,14 +117,22 @@ export class PosService {
         const applied =
           'checkoutKey' in cmd
             ? await this.checkout(tx, scope, actorId, cmd)
-            : { id: await this.change(tx, scope, actorId, cmd), replay: false }
+            : {
+                id: await this.change(tx, scope, actorId, cmd),
+                replay: false,
+              }
         if (!applied.replay) {
           await tx.audit.create({
             data: {
               ...scope,
               actorId,
               targetId: applied.id,
-              action: 'POS_' + cmd.action.toUpperCase(),
+              action:
+                cmd.action === 'archiveProduct'
+                  ? cmd.archived
+                    ? 'POS_ARCHIVE'
+                    : 'POS_RESTORE'
+                  : 'POS_' + cmd.action.toUpperCase(),
               reason: 'reason' in cmd ? cmd.reason : 'Register ' + cmd.action,
             },
           })
@@ -155,12 +194,49 @@ export class PosService {
     tx: Tx,
     scope: Scope,
     userId: string,
-    cmd: Exclude<PosCommand, Checkout>,
+    cmd: Exclude<PosCommand, Checkout> | ProductCommand,
   ) {
     switch (cmd.action) {
+      case 'archiveProduct':
+      case 'editProduct': {
+        const item = await tx.menuItem.findFirst({
+          where: { ...scope, id: cmd.itemId },
+          select: { archived: true, version: true },
+        })
+        if (!item) throw new NotFoundException()
+        if (
+          item.version !== cmd.version ||
+          (cmd.action === 'editProduct'
+            ? item.archived
+            : item.archived === cmd.archived)
+        )
+          throw new ConflictException()
+        const changes =
+          cmd.action === 'archiveProduct'
+            ? { archived: cmd.archived }
+            : {
+                name: cmd.name,
+                category: cmd.category,
+                price: cmd.price,
+                thumbnail: cmd.thumbnail,
+              }
+        await tx.menuItem.update({
+          where: { ...scope, id: cmd.itemId },
+          data: { ...changes, version: { increment: 1 } },
+          select: { id: true },
+        })
+        return cmd.itemId
+      }
       case 'menu': {
         const item = await tx.menuItem.create({
-          data: { ...scope, name: cmd.name, price: cmd.price },
+          data: {
+            ...scope,
+            name: cmd.name,
+            price: cmd.price,
+            category: cmd.category,
+            thumbnail: cmd.thumbnail,
+          },
+          select: { id: true },
         })
         if (cmd.openingStock)
           await requireFeature(tx, scope.businessId, 'INVENTORY')
@@ -321,7 +397,12 @@ export class PosService {
     existing = new Map<string, number>(),
   ) {
     const menu = await tx.menuItem.findMany({
-      where: { ...scope, id: { in: items.map((line) => line.itemId) } },
+      omit: { photo: true },
+      where: {
+        ...scope,
+        archived: false,
+        id: { in: items.map((line) => line.itemId) },
+      },
     })
     const tracked = (await rights(tx, scope.businessId)).features.includes(
       'INVENTORY',

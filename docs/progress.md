@@ -1,5 +1,25 @@
 # RackLuno progress
 
+## Built-in product thumbnails · 2026-12-22
+
+Replaced product photo uploads with a keyboard-accessible thumbnail picker shared by the add and edit workflows. Auto previews the illustration based on common English product and category keywords. Seven manual choices override Auto. Products and POS use the same local artwork. Product changes use validated JSON, and the photo endpoint was removed. Payment proof uploads are unchanged.
+
+Applied `202612220018_product_thumbnails` to isolated PostgreSQL and then to the local development database without reseeding it. Existing and Register-created items default to Auto. Legacy product photos are preserved and excluded from catalog and register responses.
+
+Checked the picker in dark mode at desktop and phone sizes. Chrome verified automatic preview, manual selection, keyboard changes and the matching POS illustration. PostgreSQL integration tests confirmed invalid thumbnail and photo fields are rejected and the selected thumbnail survives archiving and restoration. Safari and physical devices were not tested.
+
+Passed `pnpm generate`, `pnpm migrate`, `pnpm seed` (isolated database only), `pnpm --filter @rackluno/shared build`, `pnpm lint`, `pnpm typecheck`, `pnpm test` (40), `pnpm build`, `pnpm test:integration` (30), `PLAYWRIGHT_CHANNEL=chrome pnpm test:e2e` (13) and `git diff --check`.
+
+## Products · 2026-12-22 (initial version)
+
+Added **Products** at `/products` for branch operators with Register Administration and POS access. Add or edit a product, enter a category, upload or remove a photo, then filter the menu in POS. Archive and restore preserve inventory and historical orders. The existing Register shortcut still creates products in General. Stock adjustments stay in Stock & expenses.
+
+Migration `202612220017_products` adds category, archive state, revision and optional WebP thumbnail to MenuItem. Applied on isolated PostgreSQL first and then on the local development database without reseeding it. Product edits are version checked and audited under the branch lock. The sales menu excludes archived items and POS loads active photos separately from frequent register updates.
+
+Checked desktop and phone layouts in Chrome. Verified invalid image rejection, adding a product with a PNG, changing its price, showing the photo in POS, filtering, archiving and restoring. A second dark-mode Chrome session confirmed that removing a photo restored the illustration and cleared an affected unsent cart with a warning. Integration coverage includes tenant and branch isolation, stale writes, audit records, archived sales rejection, stock and original order prices. Safari, physical devices and large photo catalogs remain untested.
+
+Passed `pnpm generate`, `pnpm --filter @rackluno/shared build`, `pnpm migrate`, `pnpm seed` (isolated databases only), `pnpm lint`, `pnpm typecheck`, `pnpm test` (40), `pnpm build`, `pnpm test:integration` (30), `PLAYWRIGHT_CHANNEL=chrome pnpm test:e2e --output=/private/tmp/rl-p2-results` (13) and `git diff --check`. The final run includes the fix for the photo removal button and waits for POS before choosing its category filter.
+
 ## Portal design refresh · 2026-12-22
 
 The tenant, customer and platform portals share responsive navigation, a collapsible desktop sidebar, a Manila clock and updated light and dark themes. The live floor shows branch occupancy, room filters and illustrated tables. Customer bookings group membership details with reservation controls. Platform billing highlights payments awaiting review. Permissions, subscription rules and billing calculations are unchanged.

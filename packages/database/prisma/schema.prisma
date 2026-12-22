@@ -288,6 +288,11 @@ model PlayPause {
 }
 
 model MenuItem {
+  category   String          @default("General")
+  archived   Boolean         @default(false)
+  version    Int             @default(0)
+  thumbnail  String          @default("auto")
+  photo      Bytes?
   onHand     Int             @default(0)
   movements  StockMovement[]
   id         String          @id @default(uuid())

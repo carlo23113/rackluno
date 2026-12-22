@@ -3,6 +3,7 @@ defineOptions({ name: 'BranchHome' })
 definePageMeta({
   alias: [
     '/pos',
+    '/products',
     '/inventory',
     '/branches',
     '/users',
@@ -24,6 +25,7 @@ function showWorkspace(
   path:
     | '/'
     | '/pos'
+    | '/products'
     | '/inventory'
     | '/branches'
     | '/users'
@@ -52,6 +54,9 @@ const customer = computed(() => role.value === 'CUSTOMER')
 const permissions = computed(() => access.membership?.permissions ?? [])
 const operator = computed(() => permissions.value.includes('OPERATIONS'))
 const pos = computed(() => operator.value && access.enabled('POS'))
+const products = computed(
+  () => pos.value && permissions.value.includes('REGISTER_ADMIN'),
+)
 const reservations = computed(
   () => access.enabled('RESERVATIONS') && (operator.value || customer.value),
 )
@@ -72,6 +77,7 @@ const reports = computed(
 const view = computed<
   | Tab
   | 'pos'
+  | 'products'
   | 'inventory'
   | 'branches'
   | 'users'
@@ -86,6 +92,7 @@ const view = computed<
     if (route.path === '/users' && owner.value) return 'users'
     if (route.path === '/branches' && owner.value) return 'branches'
     if (route.path === '/inventory' && inventory.value) return 'inventory'
+    if (route.path === '/products' && products.value) return 'products'
     if (route.path === '/pos' && pos.value) return 'pos'
     return tab.value
   },
@@ -95,6 +102,7 @@ const view = computed<
     else if (next === 'tables') showWorkspace('/tables')
     else if (next === 'users') showWorkspace('/users')
     else if (next === 'branches') showWorkspace('/branches')
+    else if (next === 'products') showWorkspace('/products')
     else if (next === 'pos') showWorkspace('/pos')
     else if (next === 'inventory') showWorkspace('/inventory')
     else {
@@ -164,6 +172,7 @@ watchEffect(() => {
       !owner.value) ||
     (route.path === '/tables' && !manage.value) ||
     (route.path === '/inventory' && !inventory.value) ||
+    (route.path === '/products' && !products.value) ||
     (route.path === '/pos' && !pos.value)
   )
     showWorkspace('/', true)
@@ -277,6 +286,13 @@ function choice(event: Event) {
                 }}
               </button>
               <button
+                v-if="products"
+                :aria-current="view === 'products' ? 'page' : undefined"
+                @click="view = 'products'"
+              >
+                <UIcon name="i-lucide-tags" />Products
+              </button>
+              <button
                 v-if="inventory"
                 :aria-current="view === 'inventory' ? 'page' : undefined"
                 @click="view = 'inventory'"
@@ -357,8 +373,13 @@ function choice(event: Event) {
           :business-id="access.membership.businessId"
         />
         <template v-else>
+          <LazyProductsPage
+            v-if="view === 'products' && products && access.selected"
+            :key="access.selected.id"
+            :branch="access.selected"
+          />
           <LazyPosPage
-            v-if="view === 'pos' && pos && access.selected"
+            v-else-if="view === 'pos' && pos && access.selected"
             :branch="access.selected"
             :key="access.selected.id"
             :manage="permissions.includes('REGISTER_ADMIN')"

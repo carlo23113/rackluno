@@ -25,7 +25,10 @@ export async function move(
   change: Change,
 ) {
   const { itemId, delta } = change
-  const item = await tx.menuItem.findFirst({ where: { ...scope, id: itemId } })
+  const item = await tx.menuItem.findFirst({
+    where: { ...scope, id: itemId },
+    select: { onHand: true },
+  })
   if (!item) throw new NotFoundException()
   const balance = item.onHand + delta
   if (balance < 0 || balance > 2147483647)
@@ -33,6 +36,7 @@ export async function move(
   await tx.menuItem.update({
     where: { ...scope, id: itemId },
     data: { onHand: balance },
+    select: { id: true },
   })
   return tx.stockMovement.create({
     data: { ...scope, actorId, ...change, balance, at: new Date() },

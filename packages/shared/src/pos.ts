@@ -15,6 +15,39 @@ const cart = z
   .refine(
     (lines) => new Set(lines.map((line) => line.itemId)).size === lines.length,
   )
+export const productThumbnail = z.enum([
+  'auto',
+  'food',
+  'drink',
+  'snacks',
+  'water',
+  'coffee',
+  'beer',
+  'item',
+])
+export type ProductThumbnail = z.infer<typeof productThumbnail>
+const details = {
+  thumbnail: productThumbnail,
+  name: z.string().trim().min(1).max(60),
+  price: z.int().positive().max(100000000),
+  category: z.string().trim().min(1).max(40),
+}
+const openingStock = z.int().min(0).max(1000000).optional()
+const productTarget = { itemId: id, version: z.int().nonnegative(), reason }
+export const productCommand = z.discriminatedUnion('action', [
+  z.strictObject({ action: z.literal('menu'), ...details, openingStock }),
+  z.strictObject({
+    action: z.literal('editProduct'),
+    ...details,
+    ...productTarget,
+  }),
+  z.strictObject({
+    action: z.literal('archiveProduct'),
+    ...productTarget,
+    archived: z.boolean(),
+  }),
+])
+export type ProductCommand = z.infer<typeof productCommand>
 export const posCommand = z.discriminatedUnion('action', [
   z.strictObject({ action: z.literal('basket'), ...target, items: cart }),
   z.strictObject({
@@ -26,9 +59,10 @@ export const posCommand = z.discriminatedUnion('action', [
   }),
   z.strictObject({
     action: z.literal('menu'),
-    name: z.string().trim().min(1).max(60),
-    openingStock: z.int().min(0).max(1000000).optional(),
-    price: z.int().positive().max(100000000),
+    ...details,
+    category: details.category.optional(),
+    thumbnail: productThumbnail.optional(),
+    openingStock,
   }),
   z.strictObject({
     action: z.literal('order'),
@@ -74,8 +108,18 @@ export const receipt = z.object({
   items: orderLine.array(),
   payments: payment.extend({ source: z.enum(['MANUAL', 'GATEWAY']) }).array(),
 })
+const menuEntry = menuItem.extend({
+  thumbnail: productThumbnail,
+  onHand: z.int().nonnegative(),
+  category: z.string(),
+  version: z.int().nonnegative(),
+})
+export const product = menuEntry.extend({
+  archived: z.boolean(),
+})
+export type Product = z.infer<typeof product>
 export const register = z.object({
-  menu: menuItem.extend({ onHand: z.int().nonnegative() }).array(),
+  menu: menuEntry.array(),
   shift: z
     .object({
       id,

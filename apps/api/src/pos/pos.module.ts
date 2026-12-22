@@ -10,7 +10,7 @@ import {
   Post,
   UseGuards,
 } from '@nestjs/common'
-import { posCommand } from '@rackluno/shared'
+import { posCommand, productCommand } from '@rackluno/shared'
 import {
   Actor,
   AuthModule,
@@ -32,6 +32,28 @@ class PosController {
     @Param('branchId', ParseUUIDPipe) branchId: string,
   ) {
     return this.pos.read(actor, { businessId, branchId })
+  }
+  @Get('products')
+  products(
+    @Actor() actor: string,
+    @Param('businessId', ParseUUIDPipe) businessId: string,
+    @Param('branchId', ParseUUIDPipe) branchId: string,
+  ) {
+    return this.pos.products(actor, { businessId, branchId })
+  }
+  @Post('products')
+  @HttpCode(200)
+  saveProduct(
+    @Actor() actor: string,
+    @Param('businessId', ParseUUIDPipe) businessId: string,
+    @Param('branchId', ParseUUIDPipe) branchId: string,
+    @Body() command: unknown,
+  ) {
+    return this.pos.execute(
+      actor,
+      { businessId, branchId },
+      parse(productCommand, command),
+    )
   }
   @Get('receipts/:id')
   receipt(

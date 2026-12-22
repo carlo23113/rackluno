@@ -829,3 +829,71 @@ it('adds the full cart to one session or leaves the bill unchanged', async () =>
   expect((await post(cmd, other, foreign)).status).toBe(409)
   expect((await floor(id, foreign, other)).play!.items).toHaveLength(2)
 })
+
+it('isolates product edits and preserves prior orders and balances when archived', async () => {
+  const path = root(local) + '/pos/products'
+  const original = 'Soda ' + crypto.randomUUID()
+  expect(
+    (
+      await post(
+        { action: 'menu', name: original, price: 3500, openingStock: 4 },
+        owner,
+      )
+    ).status,
+  ).toBe(200)
+  const item = (await get()).menu.find((i) => i.name === original)!
+  const id = await fixture()
+  const t = await floor(id)
+  const order = { action: 'order', ...target(t), itemId: item.id, quantity: 1 }
+  expect((await post(order)).status).toBe(200)
+  const edit = {
+    action: 'editProduct',
+    itemId: item.id,
+    version: 0,
+    name: 'Fresh ' + original,
+    price: 4500,
+    category: 'Cold drinks',
+    thumbnail: 'coffee',
+    reason,
+  }
+  const save = (command: object, user = owner) =>
+    send(path, user.token, command)
+  for (const u of [cashier, other, manager]) {
+    expect((await send(path, u.token)).status).toBe(403)
+    expect((await save(edit, u)).status).toBe(403)
+  }
+  expect(item.thumbnail).toBe('auto')
+  expect((await save({ ...edit, thumbnail: 'invalid' })).status).toBe(400)
+  expect((await save({ ...edit, photo: 'invalid' })).status).toBe(400)
+  const outside = (await get(other, foreign)).menu[0]!
+  expect((await save({ ...edit, itemId: outside.id })).status).toBe(404)
+  expect((await save(edit)).status).toBe(200)
+  expect((await save(edit)).status).toBe(409)
+  const archive = {
+    action: 'archiveProduct',
+    itemId: item.id,
+    version: 1,
+    archived: true,
+    reason,
+  }
+  expect((await save(archive)).status).toBe(200)
+  expect((await get()).menu.some((m) => m.id === item.id)).toBe(false)
+  const current = await floor(id)
+  expect(current.play!.items[0]).toMatchObject({ name: original, price: 3500 })
+  expect((await post({ ...order, ...target(current) })).status).toBe(404)
+  expect((await save({ ...archive, archived: false, version: 2 })).status).toBe(
+    200,
+  )
+  expect((await get()).menu.find((m) => m.id === item.id)).toMatchObject({
+    onHand: 4,
+    category: edit.category,
+    thumbnail: edit.thumbnail,
+    price: 4500,
+    version: 3,
+  })
+  expect(
+    await db.audit.count({
+      where: { ...scope(local), targetId: item.id, reason },
+    }),
+  ).toBe(3)
+})

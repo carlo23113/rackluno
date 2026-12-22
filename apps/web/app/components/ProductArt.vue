@@ -1,11 +1,27 @@
 <script setup lang="ts">
-const props = defineProps<{ name: string }>()
+import type { ProductThumbnail } from '@rackluno/shared'
+const props = defineProps<{
+  name: string
+  category: string
+  thumbnail: ProductThumbnail
+}>()
 const art = computed(() => {
-  const n = props.name.toLowerCase()
-  if (/\bwater\b/.test(n)) return 'water'
-  if (/\b(sandwich|toast)\b/.test(n)) return 'sandwich'
-  if (/\bfries\b/.test(n)) return 'fries'
-  if (/\b(tea|juice|lemonade|soda|cola)\b/.test(n)) return 'drink'
+  if (props.thumbnail !== 'auto') return props.thumbnail
+  const text = props.name + ' ' + props.category
+  if (/\bwater\b/i.test(text)) return 'water'
+  if (/\b(coffee|espresso|latte|cappuccino)\b/i.test(text)) return 'coffee'
+  if (/\b(beers?|lager|pilsner)\b/i.test(text)) return 'beer'
+  if (/\b(fries|snacks?|chips|nachos|popcorn)\b/i.test(text)) return 'snacks'
+  if (
+    /\b(tea|juice|lemonade|soda|cola|drinks?|beverages?|shakes?)\b/i.test(text)
+  )
+    return 'drink'
+  if (
+    /\b(food|meals?|sandwich|toast|burgers?|pizza|rice|chicken|pasta)\b/i.test(
+      text,
+    )
+  )
+    return 'food'
   return 'item'
 })
 </script>
@@ -29,11 +45,7 @@ const art = computed(() => {
         <path d="M39 35H73V57H39Z" fill="#fdfefe" />
         <path d="M56 38Q44 52 56 53Q68 52 56 38" fill="#2585be" />
       </g>
-      <g
-        v-else-if="art === 'sandwich'"
-        stroke-linejoin="round"
-        stroke-width="3"
-      >
+      <g v-else-if="art === 'food'" stroke-linejoin="round" stroke-width="3">
         <path
           d="M11 42L56 17L101 42V52L56 73L11 52Z"
           fill="#c4773a"
@@ -61,7 +73,7 @@ const art = computed(() => {
           stroke-linecap="round"
         />
       </g>
-      <g v-else-if="art === 'fries'">
+      <g v-else-if="art === 'snacks'">
         <path
           v-for="(y, i) in [21, 9, 16, 6, 14, 9, 20]"
           :key="i"
@@ -74,6 +86,70 @@ const art = computed(() => {
         <path d="M30 41L36 68L44 70L40 45Z" fill="#ff8361" />
         <circle cx="57" cy="56" r="10" fill="#ffdb70" />
         <path d="M52 56H62" stroke="#df4b38" stroke-width="4" />
+      </g>
+      <g v-else-if="art === 'coffee'">
+        <ellipse cx="55" cy="67" rx="42" ry="8" fill="#c49167" />
+        <ellipse cx="55" cy="65" rx="42" ry="7" fill="#ffe9c9" />
+        <path
+          d="M75 32H86C102 32 97 54 74 54"
+          stroke="#d9a978"
+          stroke-width="8"
+        />
+        <path
+          d="M21 29H81Q81 68 51 68Q21 68 21 29"
+          fill="#fff5e3"
+          stroke="#d9a978"
+          stroke-width="2"
+        />
+        <ellipse
+          cx="51"
+          cy="29"
+          rx="29"
+          ry="9"
+          fill="#703c25"
+          stroke="#ebc293"
+          stroke-width="3"
+        />
+        <path d="M51 34Q34 25 51 27Q68 25 51 34" fill="#f9d4a6" />
+        <path
+          d="M43 15C48 10 38 9 43 4M57 15C62 10 52 9 57 4"
+          stroke="#bb8658"
+          stroke-width="3"
+          stroke-linecap="round"
+        />
+      </g>
+      <g v-else-if="art === 'beer'">
+        <rect
+          x="61"
+          y="26"
+          width="32"
+          height="32"
+          rx="10"
+          stroke="#d79839"
+          stroke-width="7"
+        />
+        <rect
+          x="27"
+          y="15"
+          width="47"
+          height="57"
+          rx="6"
+          fill="#f7b52e"
+          stroke="#c57b20"
+          stroke-width="3"
+        />
+        <path
+          d="M37 36V61M50 36V61M63 36V61"
+          stroke="#ffe391"
+          stroke-linecap="round"
+          stroke-width="6"
+        />
+        <path
+          d="M26 23Q19 10 36 11Q43 -1 56 9Q72 4 77 18Q78 30 63 27H46V34Q41 40 37 34V27Q27 29 26 23"
+          fill="#fff7e0"
+          stroke="#dca452"
+          stroke-width="2"
+        />
       </g>
       <g v-else-if="art === 'drink'">
         <path
@@ -134,10 +210,12 @@ const art = computed(() => {
 [data-art='water'] {
   background: color-mix(in srgb, #62bbff 15%, var(--surface));
 }
-[data-art='fries'] {
+[data-art='snacks'] {
   background: color-mix(in srgb, #fa8666 14%, var(--surface));
 }
-[data-art='sandwich'],
+[data-art='coffee'],
+[data-art='beer'],
+[data-art='food'],
 [data-art='drink'] {
   background: color-mix(in srgb, #ffbb30 16%, var(--surface));
 }

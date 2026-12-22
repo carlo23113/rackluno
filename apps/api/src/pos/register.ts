@@ -105,7 +105,8 @@ export async function readRegister(
   permissions: Permission[],
 ) {
   const menu = await tx.menuItem.findMany({
-    where: scope,
+    where: { ...scope, archived: false },
+    omit: { photo: true },
     orderBy: { name: 'asc' },
   })
   if (!permissions.includes('OPERATIONS'))

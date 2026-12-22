@@ -13,6 +13,13 @@ const state = computed(() => panel.value?.state)
 const shift = computed(() => state.value?.shift)
 const open = computed(() => !!shift.value && !shift.value.closedAt)
 const search = ref('')
+const category = ref('')
+const categories = computed(() =>
+  [...new Set(state.value?.menu.map((i) => i.category))].sort(),
+)
+watch(categories, (values) => {
+  if (!values.includes(category.value)) category.value = ''
+})
 const session = ref('')
 const occupied = computed(() => tables.value.filter((t) => t.play))
 const table = computed(() =>
@@ -34,8 +41,10 @@ const products = computed(() => {
   }))
 })
 const matches = computed(() =>
-  products.value.filter((item) =>
-    item.name.toLowerCase().includes(search.value.trim().toLowerCase()),
+  products.value.filter(
+    (item) =>
+      (!category.value || item.category === category.value) &&
+      item.name.toLowerCase().includes(search.value.trim().toLowerCase()),
   ),
 )
 const cart = computed(() => products.value.filter((item) => item.quantity > 0))
@@ -49,13 +58,35 @@ const shortage = computed(() =>
 const blocked = computed(
   () => !!session.value && (!table.value || stopped.value),
 )
+function add(id: string, quantity: number) {
+  menuChanged.value = false
+  draft.value[id] = quantity + 1
+}
 function full(item: (typeof products.value)[number]) {
   return (
     item.quantity >= Math.min(99, item.available) ||
     (!item.quantity && cart.value.length >= 100)
   )
 }
+const menuChanged = ref(false)
+watch(
+  () => state.value?.menu,
+  (menu, previous) => {
+    if (!menu || !previous) return
+    const versions = new Map(menu.map((item) => [item.id, item.version]))
+    if (
+      previous.some(
+        (item) =>
+          draft.value[item.id] && versions.get(item.id) !== item.version,
+      )
+    ) {
+      clear()
+      menuChanged.value = true
+    }
+  },
+)
 function clear() {
+  menuChanged.value = false
   draft.value = {}
   key.value = crypto.randomUUID()
 }
@@ -118,6 +149,10 @@ function pay(payments: { method: Tender; amount: number }[]) {
     <p v-else-if="panel?.busy || panel?.notice" role="status">
       {{ panel.busy ? 'Saving…' : panel.notice }}
     </p>
+    <p v-if="menuChanged" role="alert">
+      A product in your cart changed. The draft was cleared. Review the menu
+      before adding items again.
+    </p>
     <fieldset
       v-if="state"
       class="desk"
@@ -140,6 +175,12 @@ function pay(payments: { method: Tender; amount: number }[]) {
               </option>
             </select></label
           >
+          <label v-if="categories.length > 1"
+            >Category<select v-model="category">
+              <option value="">All categories</option>
+              <option v-for="c in categories" :key="c">{{ c }}</option>
+            </select></label
+          >
           <label
             >Search products<input
               type="search"
@@ -155,7 +196,7 @@ function pay(payments: { method: Tender; amount: number }[]) {
           }}
         </p>
         <p v-else-if="!products.length">
-          No products yet. A manager can add items in Register.
+          No products yet. A manager can add items in Products.
         </p>
         <p v-else-if="!matches.length">No matching products.</p>
         <div v-else class="products">
@@ -164,7 +205,7 @@ function pay(payments: { method: Tender; amount: number }[]) {
             :key="item.id"
             :disabled="full(item)"
             :aria-label="'Add ' + item.name"
-            @click="draft[item.id] = item.quantity + 1"
+            @click="add(item.id, item.quantity)"
           >
             <span class="ledger-row"
               ><small>{{
@@ -176,7 +217,11 @@ function pay(payments: { method: Tender; amount: number }[]) {
               }}</small
               ><UIcon name="i-lucide-plus"
             /></span>
-            <ProductArt :name="item.name" />
+            <ProductArt
+              :name="item.name"
+              :category="item.category"
+              :thumbnail="item.thumbnail"
+            />
             <strong>{{ item.name }}</strong>
             <span class="price">{{ php(item.price) }}</span>
           </button>

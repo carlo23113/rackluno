@@ -25,6 +25,8 @@ test('switch branches and return signed-out visitors to sign-in', async ({
   await expect(page.getByRole('heading', { name: 'Pasig' })).toBeVisible()
   await page.reload()
   await expect(page.getByText('manager', { exact: true })).toBeVisible()
+  await test.step('Manage a product and verify its thumbnail in POS', () =>
+    manageProduct(page))
   await page.getByRole('button', { name: 'Sign out' }).click()
   await expect(page).toHaveURL(/sign-in/)
   await page.goto('/')
@@ -105,6 +107,11 @@ test('owner assigns cashier who refreshes permissions on a tablet', async ({
   ).toHaveCount(0)
   await expect(
     cashier.getByRole('button', { name: 'Branches', exact: true }),
+  ).toHaveCount(0)
+  await cashier.goto('/products')
+  await expect(cashier).toHaveURL(/\/$/)
+  await expect(
+    cashier.getByRole('button', { name: 'Products', exact: true }),
   ).toHaveCount(0)
   await cashier.goto('/users')
   await expect(cashier).toHaveURL(/\/$/)
@@ -1100,3 +1107,58 @@ test('platform owner onboards a tenant and records a subscription payment', asyn
   await expect(review).toBeHidden()
   await expect(page.getByText('PAID', { exact: true })).toHaveCount(2)
 })
+async function manageProduct(page: Page) {
+  const click = (name: string) =>
+    page.getByRole('button', { name, exact: true }).click()
+  const modal = page.getByRole('dialog')
+  const name = 'House lemonade ' + Date.now()
+  const card = page.getByRole('article', { name })
+  await click('Products')
+  await expect(page).toHaveURL(/\/products$/)
+  await click('Add product')
+  await modal.getByLabel('Product name').fill(name)
+  await modal.getByLabel('Category').fill('Drinks')
+  await modal.getByLabel('Unit price (PHP)').fill('60.25')
+  await modal.getByLabel('Opening stock').fill('8')
+  await expect(modal.locator('input[type=file]')).toHaveCount(0)
+  await expect(modal.getByRole('radio', { name: 'Auto' })).toBeChecked()
+  await expect(
+    modal
+      .locator('.thumbnails label')
+      .filter({ hasText: 'Auto' })
+      .locator('[data-art="drink"]'),
+  ).toBeVisible()
+  await modal.getByRole('radio', { name: 'Food' }).check()
+  await click('Save product')
+  await expect(card).toContainText('8 in stock')
+  await expect(card.locator('[data-art="food"]')).toBeVisible()
+  await page.setViewportSize({ width: 390, height: 844 })
+  await expect(
+    page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
+  ).resolves.toBe(true)
+  await card.getByRole('button', { name: 'Edit' }).click()
+  await expect(modal.getByRole('radio', { name: 'Food' })).toBeChecked()
+  await modal.getByRole('radio', { name: 'Food' }).press('ArrowRight')
+  await expect(modal.getByRole('radio', { name: 'Drinks' })).toBeChecked()
+  await modal.getByLabel('Unit price (PHP)').fill('65')
+  await modal.getByLabel('Reason').fill('New menu')
+  await click('Save product')
+  await expect(card).toContainText('₱65.00')
+  await click('POS')
+  await expect(
+    page.getByRole('heading', { name: 'Point of sale' }),
+  ).toBeVisible()
+  await page.getByRole('combobox', { name: 'Category' }).selectOption('Drinks')
+  const sale = page.getByRole('button', { name: 'Add ' + name, exact: true })
+  await expect(sale.locator('[data-art="drink"]')).toBeVisible()
+  await click('Products')
+  await card.getByRole('button', { name: 'Archive' }).click()
+  await modal.getByLabel('Reason').fill('Season ended')
+  await click('Archive product')
+  await expect(page.getByText('Product archived.')).toBeVisible()
+  await page.getByRole('button', { name: /^Archived/ }).click()
+  await card.getByRole('button', { name: 'Restore' }).click()
+  await modal.getByLabel('Reason').fill('Season restarted')
+  await click('Restore product')
+  await expect(card.getByRole('button', { name: 'Edit' })).toBeVisible()
+}
