@@ -65,7 +65,17 @@ export function startPricing(
   return { hourly: rate, plannedEnd, pricing, overtime: rules.overtime }
 }
 
-function activeBetween(play: Timeline, from: number, end: number) {
+type SessionClock = Pick<
+  Timeline,
+  'startedAt' | 'stoppedAt' | 'plannedEnd' | 'overtime' | 'pauses'
+>
+
+export function activeDuration(play: SessionClock, now: Date) {
+  const end = play.stoppedAt ?? expiredAt(play, now) ?? now
+  return activeBetween(play, play.startedAt.getTime(), end.getTime())
+}
+
+function activeBetween(play: SessionClock, from: number, end: number) {
   let cursor = play.startedAt.getTime()
   let activeMs = 0
   for (const pause of play.pauses) {
@@ -95,10 +105,10 @@ function numerator(
 }
 
 export function breakdown(play: Timeline, now: Date) {
-  const end = (play.stoppedAt ?? expiredAt(play, now) ?? now).getTime()
   const start = play.startedAt.getTime()
+  const end = (play.stoppedAt ?? expiredAt(play, now) ?? now).getTime()
   const pricing = pricingSnapshot.parse(play.pricing ?? {})
-  const activeMs = activeBetween(play, start, end)
+  const activeMs = activeDuration(play, now)
   validateTimeAndRate(play.hourly, activeMs)
   const boundary = pricing.includedEnd ? Date.parse(pricing.includedEnd) : end
   const grace = pricing.graceMinutes * 60000

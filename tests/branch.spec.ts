@@ -51,6 +51,28 @@ test('owner assigns cashier who refreshes permissions on a tablet', async ({
   await expect(
     page.getByRole('heading', { name: 'Staff at Pasig' }),
   ).toBeVisible()
+  await test.step('Open a branch display without signing in and revoke it', async () => {
+    await page.getByRole('button', { name: 'Enable display' }).click()
+    const link = await page.getByLabel('Display link').inputValue()
+    const screen = await browser.newPage({
+      viewport: { width: 1280, height: 720 },
+    })
+    try {
+      await screen.goto(link)
+      await expect(screen.getByRole('heading', { name: 'Pasig' })).toBeVisible()
+      await expect(screen.getByRole('article').first()).toBeVisible()
+      await expect(screen.getByRole('banner')).toHaveCount(0)
+      await expect(
+        screen.getByRole('button', { name: 'Sign out' }),
+      ).toHaveCount(0)
+      page.once('dialog', (dialog) => dialog.accept())
+      await page.getByRole('button', { name: 'Disable display' }).click()
+      await expect(screen.getByText(/Display unavailable/)).toBeVisible()
+      await expect(screen.getByRole('article')).toHaveCount(0)
+    } finally {
+      await screen.close()
+    }
+  })
   await page.getByRole('button', { name: 'Create branch', exact: true }).click()
   const creation = page.getByRole('dialog', { name: 'Create a branch' })
   await creation.getByLabel('Branch name').fill('Cancelled draft')

@@ -6,6 +6,7 @@ import { BookingsModule } from './bookings/bookings.module'
 import { ReportsModule } from './reports/reports.module'
 import { InventoryModule } from './inventory/inventory.module'
 import { PosModule } from './pos/pos.module'
+import { DisplayModule } from './display/display.module'
 import { FloorModule } from './floor/floor.module'
 import { FloorEvents } from './floor/floor.events'
 import { Controller, Get, Module } from '@nestjs/common'
@@ -26,6 +27,7 @@ class HealthController {
 @Module({
   imports: [
     DatabaseModule,
+    DisplayModule,
     PlatformModule,
     SubscriptionsModule,
     PricingModule,

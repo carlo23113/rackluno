@@ -141,7 +141,17 @@ model Membership {
   @@index([userId])
 }
 
+model PublicDisplay {
+  businessId String
+  branchId   String
+  key        String @unique @default(uuid())
+  branch     Branch @relation(fields: [businessId, branchId], references: [businessId, id], onDelete: Cascade)
+
+  @@id([businessId, branchId])
+}
+
 model Branch {
+  display     PublicDisplay?
   categories  TableCategory[]
   expenses    Expense[]
   menu        MenuItem[]

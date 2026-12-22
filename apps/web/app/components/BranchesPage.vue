@@ -109,6 +109,7 @@ async function assign() {
             </li>
           </ul>
         </div>
+        <DisplaySettings :key="access.selected.id" :branch="access.selected" />
         <form @submit.prevent="assign">
           <h3><UIcon name="i-lucide-user-plus" /> Grant branch access</h3>
           <template v-if="available.length">

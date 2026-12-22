@@ -1,3 +1,4 @@
+import { displayClock } from '../apps/web/app/utils/displayClock'
 import { it, expect } from 'vitest'
 import {
   endAfter,
@@ -219,4 +220,36 @@ it('charges explicitly extended package time and keeps legacy sessions unchanged
   }
   expect(quote(play, at(6000)).fee).toBe(20000)
   expect(quote({ ...timeline, pricing: {} }, at(5400)).fee).toBe(25000)
+})
+
+it('ticks public table clocks without counting pauses or extending a fixed deadline', () => {
+  const table = {
+    name: 'Table 1',
+    room: 'Main',
+    status: 'Playing' as const,
+    endsAt: 10500,
+    activeMs: 4000,
+    overtime: false,
+  }
+  expect(displayClock(table, 10000, 300)).toMatchObject({
+    activeMs: 4300,
+    remaining: 200,
+  })
+  expect(
+    displayClock({ ...table, status: 'Paused' }, 10000, 300),
+  ).toMatchObject({ activeMs: 4000, remaining: 200 })
+  expect(displayClock(table, 10000, 800)).toMatchObject({
+    activeMs: 4500,
+    status: 'Finishing',
+  })
+  expect(displayClock({ ...table, overtime: true }, 10000, 800)).toMatchObject({
+    activeMs: 4800,
+    status: 'Overtime',
+    remaining: -300,
+  })
+  expect(displayClock({ ...table, endsAt: null }, 10000, 800)).toMatchObject({
+    activeMs: 4800,
+    status: 'Playing',
+    remaining: null,
+  })
 })

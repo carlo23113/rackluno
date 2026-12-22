@@ -1,5 +1,11 @@
 # RackLuno progress
 
+## Optional public table display · 2026-12-22
+
+Owners can enable, replace and disable a signed-out display link per branch under **Branches → Public table display**. Migration `202612220020_public_display` was applied locally with no links created. Anyone with a valid link can see that branch’s shop, room and table names, statuses and timers. The browser sends the link key from the URL fragment in a request header. Each read checks the subscription and timer entitlement and selects only the fields needed for the board. The public view shares the billing clock’s pause and deadline rules. Clocks tick locally between five-second refreshes.
+
+Passed `pnpm generate`, `pnpm migrate`, `pnpm seed` (isolated database only), `pnpm --filter @rackluno/shared build`, `pnpm --filter @rackluno/billing build`, `pnpm lint`, `pnpm typecheck`, `pnpm test` (42), `pnpm build`, `pnpm test:integration` (31), `PLAYWRIGHT_CHANNEL=chrome pnpm test:e2e` (13) and `git diff --check`. Checked access denial, replacement, revocation, status changes and a signed-out browser. With sample data, checked layouts at 390×844, 1280×720, 1366×768 and 1920×1080, page rotation and recovery after a simulated outage. Headless Chrome denied full screen and showed the fallback. Entering and exiting full screen passed in Chromium headless shell. Physical shop monitors and separate-device networking remain untested.
+
 ## Product management permission · 2026-12-22
 
 Owners can grant **Manage products** in **Users → Roles & permissions** independently of operations and register administration. The Products page, category and thumbnail edits, archive and restore operations, opening stock and Register shortcut use this permission. Register administration still controls refunds, voids and branch receipts. Branch assignments and plan restrictions continue to apply.

@@ -209,6 +209,17 @@ Staff choose a package or metered duration in the floor start dialog or the memb
 
 With **Continue timed play into overtime** enabled, staff must stop the session to settle it. Calendar availability and occupancy reports include continued play. Overtime-enabled walk-ins require a table without current or future reservations and block new reservations until stopped. With the option disabled, timed sessions finish at their deadline. Reservation check-ins continue to require a manual stop.
 
+### Public table display
+
+Use a spare monitor or TV to show the current floor without a staff login. Each branch starts with its display off. Existing installations need `pnpm generate` and `pnpm migrate` followed by an app restart.
+
+1. Sign in as the business owner. Open **Branches**, select the location and find **Public table display**. Select **Enable display** on a plan with table timers.
+2. Use **Open display** to preview it, or **Copy link** and open the complete link in a signed-out browser profile on the shop monitor. Choose **Full screen**. A localhost link works on the same computer. A separate device needs a web address and API it can reach, with the web origin configured on the API.
+3. The screen shows the shop, branch, room, table names and availability. Time played excludes pauses. The fixed deadline continues during a pause, matching the staff floor. The countdown turns red at five minutes. Open sessions show **Open time**. **Finishing** means the table is still unavailable after play stops. Larger floors cycle every 12 seconds. The displayed availability count covers every page.
+4. Anyone with the link can view it from anywhere the app is reachable. Keep customer information out of room and table names. **Replace link** invalidates the old link. **Disable display** removes access. Both take effect on connected monitors at their next refresh. Subscription or timer restrictions also block public reads.
+
+The display checks the API every five seconds and updates the visible clocks locally each second. It clears the board and retries on connection failures. It never receives customer or employee details, order lines, rates or payment data.
+
 ### Live floor
 
 For an existing Phase 1–3 development database, run `pnpm run setup`, `pnpm migrate` and `pnpm seed` before restarting both apps. The seed adds six tables and four menu items to each demo branch. Standard tables start at ₱200 per hour and premium tables at ₱300. Existing settings are preserved. New branches start empty.

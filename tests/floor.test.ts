@@ -1,6 +1,8 @@
 import { it, expect, beforeAll, afterAll } from 'vitest'
 import { PrismaClient } from '@rackluno/database'
 import {
+  displaySettings,
+  displaySnapshot,
   businessPricing,
   bookingList,
   calendarDay,
@@ -12,7 +14,7 @@ import {
   type FloorTable,
 } from '@rackluno/shared'
 import { io } from 'socket.io-client'
-import { login, send, type Login } from './client'
+import { base, login, send, type Login } from './client'
 
 const db = new PrismaClient()
 let owner: Login, cashier: Login, other: Login, staff: Login
@@ -970,4 +972,58 @@ it('enforces custom employee permissions and revocation on an existing login', a
   expect((await update(version + 1, [], [])).status).toBe(204)
   expect((await send(path(foreign), staff.token)).status).toBe(403)
   expect((await update(version + 2, [])).status).toBe(204)
+})
+
+it('exposes a limited branch snapshot only while the owner link is valid', async () => {
+  const settings = owner.path + '/branches/' + local.id + '/display'
+  const change = (body: object) => send(settings, owner.token, body)
+  const enable = { action: 'enable', key: null }
+  const screen = (key: string) =>
+    fetch(base + '/display', { headers: { 'X-Display-Key': key } })
+  expect((await screen(local.id)).status).toBe(404)
+  expect(await (await send(settings, owner.token)).json()).toEqual({
+    key: null,
+  })
+  for (const user of [cashier, other]) {
+    expect((await send(settings, user.token)).status).toBe(403)
+    expect((await send(settings, user.token, enable)).status).toBe(403)
+  }
+  expect(
+    (
+      await send(
+        owner.path + '/branches/' + foreign.id + '/display',
+        owner.token,
+        enable,
+      )
+    ).status,
+  ).toBe(404)
+  const t = await add()
+  expect(await act({ ...command(t, 'start'), minutes: 30 })).toBe(204)
+  const key = displaySettings.parse(await (await change(enable)).json()).key!
+  const readBoard = async () =>
+    displaySnapshot.parse(await (await screen(key)).json())
+  const board = await readBoard()
+  expect(board.branch).toBe(local.name)
+  const playing = board.tables.find((row) => row.name === t.name)!
+  expect(playing.status).toBe('Playing')
+  expect(playing.endsAt).toBeGreaterThan(board.serverTime)
+  expect(await act(command(await find(t.id), 'pause'))).toBe(204)
+  expect(
+    (await readBoard()).tables.find((row) => row.name === t.name)?.status,
+  ).toBe('Paused')
+  const replacement = displaySettings.parse(
+    await (await change({ action: 'replace', key })).json(),
+  ).key!
+  expect((await screen(key)).status).toBe(404)
+  expect((await change({ action: 'disable', key })).status).toBe(409)
+  expect((await screen(replacement)).status).toBe(200)
+  expect((await change({ action: 'disable', key: replacement })).status).toBe(
+    200,
+  )
+  expect((await screen(replacement)).status).toBe(404)
+  expect(
+    await db.audit.count({
+      where: { branchId: local.id, action: { startsWith: 'DISPLAY_' } },
+    }),
+  ).toBe(3)
 })

@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { useAccess } from './stores/access'
 const access = useAccess()
+const route = useRoute()
+const publicScreen = computed(() => route.name === 'display')
 const mode = useColorMode()
 const online = ref(true)
 const folded = ref(false)
@@ -38,7 +40,7 @@ onUnmounted(() => {
 </script>
 <template>
   <UApp>
-    <header :class="{ guest: !access.user, folded }">
+    <header v-if="!publicScreen" :class="{ guest: !access.user, folded }">
       <template v-if="access.user">
         <AppLogo />
         <button
@@ -113,7 +115,7 @@ onUnmounted(() => {
         </template>
       </div>
     </header>
-    <p v-if="!online" class="offline" role="alert">
+    <p v-if="!online && !publicScreen" class="offline" role="alert">
       Offline · Waiting for connection
     </p>
     <NuxtPage />
