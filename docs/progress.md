@@ -1,5 +1,13 @@
 # RackLuno progress
 
+## Product management permission · 2026-12-22
+
+Owners can grant **Manage products** in **Users → Roles & permissions** independently of operations and register administration. The Products page, category and thumbnail edits, archive and restore operations, opening stock and Register shortcut use this permission. Register administration still controls refunds, voids and branch receipts. Branch assignments and plan restrictions continue to apply.
+
+Migration `202612220019_product_permission` preserves product access for employees with custom Operations and Register Administration grants. It increments their access versions to reject stale edits. Verified with a temporary PostgreSQL table that only the eligible record changed and a repeat run changed none. Applied locally without reseeding.
+
+Passed `pnpm generate`, `pnpm migrate`, `pnpm seed` (isolated database only), `pnpm lint`, `pnpm typecheck`, `pnpm test` (41), `pnpm build`, `pnpm test:integration` (30), `PLAYWRIGHT_CHANNEL=chrome pnpm test:e2e` (13) and `git diff --check`. Chrome covered saving the permission and restoring defaults. API tests covered product-only access, cross-business denial and removing product access while retaining register administration. Other browser engines were not tested.
+
 ## Built-in product thumbnails · 2026-12-22
 
 Replaced product photo uploads with a keyboard-accessible thumbnail picker shared by the add and edit workflows. Auto previews the illustration based on common English product and category keywords. Seven manual choices override Auto. Products and POS use the same local artwork. Product changes use validated JSON, and the photo endpoint was removed. Payment proof uploads are unchanged.

@@ -14,6 +14,7 @@ export const role = z.enum(['OWNER', 'MANAGER', 'CASHIER', 'STAFF', 'CUSTOMER'])
 export const permission = z.enum([
   'OPERATIONS',
   'TABLES',
+  'PRODUCTS',
   'REGISTER_ADMIN',
   'INVENTORY',
   'REPORTS',
@@ -22,7 +23,8 @@ export type Permission = z.infer<typeof permission>
 export const permissionLabels: Record<Permission, string> = {
   OPERATIONS: 'Run sessions, bookings, checkout and shifts',
   TABLES: 'Manage tables, rates, categories and layouts',
-  REGISTER_ADMIN: 'Manage menu, voids, refunds and branch receipts',
+  PRODUCTS: 'Manage products, categories, prices and thumbnails',
+  REGISTER_ADMIN: 'Manage voids, refunds and branch receipts',
   INVENTORY: 'Manage stock and expenses',
   REPORTS: 'View business reports for assigned branches',
 }

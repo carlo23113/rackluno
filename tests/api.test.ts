@@ -14,6 +14,20 @@ import { branch, staff } from '@rackluno/shared'
 
 import { base, login, send, type Login } from './client'
 const db = new PrismaClient()
+async function tokenFor(email: string) {
+  const cookie = randomBytes(48).toString('hex')
+  await db.authSession.create({
+    data: {
+      user: { connect: { email } },
+      digest: createHash('sha256').update(cookie).digest('hex'),
+      expiresAt: new Date(Date.now() + 60000),
+    },
+  })
+  return session.parse(
+    await (await send('/auth/refresh', '', {}, 'refresh=' + cookie)).json(),
+  ).accessToken
+}
+
 let owner: Login, other: Login, cashier: Login, manager: Login
 const reason = 'Integration test'
 beforeAll(async () => {
@@ -198,7 +212,42 @@ it('restricts the directory and creates only branch-scoped employee accounts', a
   expect(
     (await Promise.all([edit({}), edit({})])).map((r) => r.status).sort(),
   ).toEqual([204, 409])
-  expect((await edit({ version: 1, branchIds: [] })).status).toBe(204)
+  const token = await tokenFor(input.email)
+  const pos = owner.path + '/branches/' + input.branchId + '/pos'
+  const products = pos + '/products'
+  const item = {
+    action: 'menu',
+    name: crypto.randomUUID(),
+    category: 'Drinks',
+    thumbnail: 'auto',
+    price: 1000,
+  }
+  expect(
+    (await edit({ version: 1, role: 'STAFF', permissions: ['PRODUCTS'] }))
+      .status,
+  ).toBe(204)
+  expect((await send(products, token)).status).toBe(200)
+  expect((await send(products, token, item)).status).toBe(200)
+  expect(
+    (
+      await send(
+        other.path + '/branches/' + other.rows[0]!.id + '/pos/products',
+        token,
+        item,
+      )
+    ).status,
+  ).toBe(403)
+  expect((await send(pos, token, { action: 'open', opening: 0 })).status).toBe(
+    403,
+  )
+  expect(
+    (await edit({ version: 2, permissions: ['OPERATIONS', 'REGISTER_ADMIN'] }))
+      .status,
+  ).toBe(204)
+  expect((await send(products, token)).status).toBe(403)
+  expect((await send(products, token, item)).status).toBe(403)
+  expect((await send(pos, token, item)).status).toBe(403)
+  expect((await edit({ version: 3, branchIds: [] })).status).toBe(204)
   expect(await db.assignment.count({ where: { userId: user.userId } })).toBe(0)
 })
 it('keeps platform access independent of memberships and scopes invoice changes', async () => {
@@ -484,19 +533,6 @@ it('allows a single rotation and revokes session on logout', async () => {
 })
 
 it('requires confirmed payment and preserves only closeout after suspension', async () => {
-  async function tokenFor(email: string) {
-    const cookie = randomBytes(48).toString('hex')
-    await db.authSession.create({
-      data: {
-        user: { connect: { email } },
-        digest: createHash('sha256').update(cookie).digest('hex'),
-        expiresAt: new Date(Date.now() + 60000),
-      },
-    })
-    return session.parse(
-      await (await send('/auth/refresh', '', {}, 'refresh=' + cookie)).json(),
-    ).accessToken
-  }
   const admin = await tokenFor('platform@rackluno.test')
   const name = crypto.randomUUID()
   const email = name + '@rackluno.test'

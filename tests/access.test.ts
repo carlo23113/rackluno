@@ -5,7 +5,13 @@ import {
 } from '../apps/api/src/platform/renewal'
 import { expect, it } from 'vitest'
 import { branchScope } from '../apps/api/src/branches/access'
-import { assignment, yearlyTotal, savePlan } from '@rackluno/shared'
+import {
+  assignment,
+  yearlyTotal,
+  savePlan,
+  rolePermissions,
+  effectivePermissions,
+} from '@rackluno/shared'
 
 it('scopes ownership to one business', () => {
   expect(branchScope('a', 'u', 'OWNER')).toEqual({ businessId: 'a' })
@@ -19,6 +25,20 @@ it.each(['MANAGER', 'CASHIER', 'STAFF'] as const)(
     })
   },
 )
+it('keeps product management independent of register administration', () => {
+  for (const role of ['OWNER', 'MANAGER'] as const)
+    expect(rolePermissions(role)).toContain('PRODUCTS')
+  for (const role of ['CASHIER', 'STAFF', 'CUSTOMER'] as const)
+    expect(rolePermissions(role)).not.toContain('PRODUCTS')
+  expect(
+    effectivePermissions({
+      role: 'STAFF',
+      customPermissions: true,
+      permissions: ['PRODUCTS'],
+    }),
+  ).toEqual(['PRODUCTS'])
+})
+
 it('rejects extra role input', () => {
   expect(
     assignment.safeParse({

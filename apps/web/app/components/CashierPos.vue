@@ -253,7 +253,7 @@ function print() {
           :shift="state.shift"
           @command="command"
         />
-        <details v-if="manage">
+        <details v-if="access.membership?.permissions.includes('PRODUCTS')">
           <summary>Add menu item</summary>
           <form
             @submit.prevent="

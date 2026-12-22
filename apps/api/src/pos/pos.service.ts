@@ -48,11 +48,7 @@ export class PosService {
       async (tx) => {
         const permissions = await authorize(tx, actor, scope, 'snapshot')
         await requireFeature(tx, scope.businessId, 'POS')
-        if (
-          !permissions.includes('OPERATIONS') ||
-          !permissions.includes('REGISTER_ADMIN')
-        )
-          throw new ForbiddenException()
+        if (!permissions.includes('PRODUCTS')) throw new ForbiddenException()
         const rows = await tx.menuItem.findMany({
           where: scope,
           omit: { photo: true },
@@ -88,15 +84,21 @@ export class PosService {
     try {
       const result = await this.db.$transaction(async (tx) => {
         const permissions = await authorize(tx, actorId, scope)
-        if (!permissions.includes('OPERATIONS') && cmd.action !== 'order')
-          throw new ForbiddenException()
         if (
-          ['void', 'refund', 'menu', 'editProduct', 'archiveProduct'].includes(
-            cmd.action,
-          ) &&
-          !permissions.includes('REGISTER_ADMIN')
-        )
-          throw new ForbiddenException()
+          cmd.action === 'menu' ||
+          cmd.action === 'editProduct' ||
+          cmd.action === 'archiveProduct'
+        ) {
+          if (!permissions.includes('PRODUCTS')) throw new ForbiddenException()
+        } else {
+          if (!permissions.includes('OPERATIONS') && cmd.action !== 'order')
+            throw new ForbiddenException()
+          if (
+            (cmd.action === 'void' || cmd.action === 'refund') &&
+            !permissions.includes('REGISTER_ADMIN')
+          )
+            throw new ForbiddenException()
+        }
         // Use the same lock as floor changes so stop, transfer and checkout cannot race.
         await tx.$queryRaw`SELECT id FROM "Branch" WHERE id=${scope.branchId} AND "businessId"=${scope.businessId} FOR UPDATE`
         await tx.$queryRaw`SELECT id FROM "Business" WHERE id=${scope.businessId} FOR SHARE`

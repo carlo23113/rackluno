@@ -55,7 +55,7 @@ const permissions = computed(() => access.membership?.permissions ?? [])
 const operator = computed(() => permissions.value.includes('OPERATIONS'))
 const pos = computed(() => operator.value && access.enabled('POS'))
 const products = computed(
-  () => pos.value && permissions.value.includes('REGISTER_ADMIN'),
+  () => access.enabled('POS') && permissions.value.includes('PRODUCTS'),
 )
 const reservations = computed(
   () => access.enabled('RESERVATIONS') && (operator.value || customer.value),

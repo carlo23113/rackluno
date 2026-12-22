@@ -105,6 +105,10 @@ onMounted(() => dialog.value?.showModal())
               "
             />{{ permissionLabels[key] }}</label
           >
+          <p v-if="rights.includes('PRODUCTS')">
+            Product access includes opening stock on inventory plans. Later
+            stock adjustments require stock and expenses access.
+          </p>
           <p v-if="!rights.includes('OPERATIONS')">
             Enable session and checkout access to grant table or register
             administration.

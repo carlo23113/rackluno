@@ -161,9 +161,12 @@ All employees can view the floor and add table orders at assigned branches. The 
 | --- | --- |
 | Sessions, bookings, checkout and shifts | Manager, Cashier |
 | Tables, rates, categories and layouts | Manager |
-| Menu, voids, refunds and branch receipts | Manager |
+| Products, categories, prices and thumbnails | Manager |
+| Voids, refunds and branch receipts | Manager |
 | Stock and expenses | Manager |
 | Reports for assigned branches | Manager |
+
+**Manage products** grants access to Products on POS-enabled plans, including opening stock when Inventory is enabled. You can assign it to staff without granting shifts, checkout, refunds or voids. Subsequent stock adjustments require **Manage stock and expenses**. Operators also need **Manage products** to use the Register shortcut. Migration `202612220019_product_permission` preserves product access for employees previously granted register administration.
 
 Table and register administration require session and checkout access. Close affected shifts before removing that permission or unassigning a branch. Clearing all branches removes branch access while retaining the account. If another owner saved changes first, refresh the directory and review their changes before retrying.
 
@@ -218,7 +221,7 @@ The API exposes GET and POST at `/businesses/:businessId/branches/:branchId/floo
 
 ### Products
 
-Select a branch and open [Products](http://localhost:3000/products) in the tenant sidebar. The branch must have POS enabled and you need Operations and Register Administration permissions. Owners and managers have both by default. No open shift is required.
+Select a branch and open [Products](http://localhost:3000/products) in the tenant sidebar. The plan must include POS and you need **Manage products**. Owners and managers have this permission by default. No open shift is required.
 
 1. Select **Add product**, enter a name and unit price in pesos, then type a new category or choose an existing one. The default is **General**. Plans with Inventory can also set opening stock. Use **Stock & expenses** for subsequent adjustments.
 2. Under **Thumbnail**, keep **Auto** or select **Food**, **Drinks**, **Snacks**, **Water**, **Coffee**, **Beer** or **Other**. Auto checks common English words in the product name and category and falls back to a package illustration. Choose **Save product** to use the same thumbnail in Products and POS. When multiple categories are available, use the POS category filter to narrow the menu.
@@ -231,7 +234,7 @@ Existing installations need `pnpm generate` and `pnpm migrate` before restarting
 
 Select **POS** next to **Floor** or visit [the local POS](http://localhost:3000/pos) while signed in as an owner, assigned manager or cashier. For an existing installation, run `pnpm generate`, `pnpm migrate` and restart `pnpm dev`. Migration `202612170008_counter_sales` preserves existing receipts. No reseeding is required.
 
-1. Select the branch and open **Register** to start your shift. Owners and managers can use **Add menu item** to enter a product, price and initial stock.
+1. Select the branch and open **Register** to start your shift. Operators with **Manage products** can use **Add menu item** to enter a product, price and initial stock.
 2. Choose **Counter sale** under **Sale for** to sell without a table. Search products, tap to add, and adjust quantities with the minus and plus buttons. Clear or submit the cart before switching its destination. Drafts are local to this page and disappear on navigation, reload or branch change.
 3. For a counter sale, use **Exact cash** or split the amount across payment methods. Verify payment, select **Settle** and print the receipt. Products are priced by the server. Stock, payments and the receipt are saved together. Counter sales contribute to product revenue, shift totals and refunds without affecting table occupancy.
 4. For table service, select a playing or paused table before adding items. **Add to bill** sends the whole cart together. Stop play on **Floor** or wait for a timed walk-in to expire. Return to **POS**, choose the table marked **Awaiting settlement** and settle the full bill.
@@ -247,7 +250,7 @@ Select **POS** next to **Floor** or visit [the local POS](http://localhost:3000/
 
 All tenders are manually recorded. Verify electronic payments separately. The app neither processes payments nor contacts a gateway. It never needs card numbers or wallet credentials.
 
-Owners and assigned managers can add branch menu items, void a whole line before settlement and record a full refund for a settled receipt. Voids and refunds require a reason. Return the money outside the app via the original methods before recording a refund. The refund is charged to the approving operator's open shift. It leaves earlier closed shifts unchanged. Only full refunds are supported.
+Operators with register administration can void a whole line before settlement and record a full refund for a settled receipt. Voids and refunds require a reason. Return the money outside the app via the original methods before recording a refund. The refund is charged to the approving operator's open shift. It leaves earlier closed shifts unchanged. Only full refunds are supported.
 
 The register uses GET and POST at `/businesses/:businessId/branches/:branchId/pos` with receipt lookup at `/pos/receipts/:id` under the same branch. See `packages/shared/src/pos.ts` for contracts. Retry checkout with the same key and payload. The API returns the original receipt without creating another sale.
 
