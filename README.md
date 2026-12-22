@@ -387,6 +387,14 @@ Select a branch and open **Calendar**. Choose a date from the week, move between
 
 The calendar reads `GET /businesses/:businessId/branches/:branchId/bookings/calendar?date=YYYY-MM-DD` and uses the same reservation command as **Bookings**.
 
+#### Checking reservation conflicts
+
+Choose a table and enter both Manila times in **Calendar** or **Bookings**. Both forms check the full interval, including overnight stays. A booking ending at 14:00 can be followed by one starting at 14:00. Extending the first booking to 14:01 conflicts with the second.
+
+If the table is reserved, under maintenance or occupied by a walk-in during the requested time, the form explains the conflict and suggests up to three available tables at the same branch. Choose a suggestion to keep the times and customer, or edit the times and check again. Outside operating hours, choose a different time. **Reserve table** becomes available after the check passes and a customer is selected.
+
+The preview uses `GET /businesses/:businessId/branches/:branchId/bookings/availability` with `tableId`, `startsAt` and `endsAt` in UTC. It excludes customer, session and booking identifiers. A preview places no hold. Confirmation checks the interval again under the branch lock. If a competing booking wins, review the updated availability before retrying.
+
 ### Bookings and memberships
 
 For a Phase 5 demo database, run `pnpm run setup`, `pnpm migrate`, `pnpm seed` and restart with `pnpm dev`. The migration installs PostgreSQL's `btree_gist` extension, which must be available to the migration role. Existing accounts and play sessions receive a 0% discount. The development seed adds the customer above and preserves later changes.
@@ -396,7 +404,7 @@ For a Phase 5 demo database, run `pnpm run setup`, `pnpm migrate`, `pnpm seed` a
 3. Owners and assigned managers or cashiers can reserve on a customer's behalf. Use **Refresh bookings** to see changes from other users. During a reservation, select **Check in and start play**. For a customer without a reservation, select their account and table, then **Start member walk-in**. Starting directly from the floor is anonymous and receives no discount.
 4. Stop and settle through the usual register. The receipt shows the original table fee and the discount. Reports, payments, refunds and shift totals use the discounted amount.
 
-PostgreSQL prevents overlapping uncancelled reservations for the same table. Start is inclusive and end is exclusive, so consecutive bookings can meet at the same instant. An active reservation blocks unrelated starts and incoming transfers, and can be checked in once. A table with a current or upcoming booking cannot enter maintenance. The original table stays reserved through the booked end even if the group transfers or finishes early.
+PostgreSQL prevents overlapping uncancelled reservations for the same table. Start is inclusive and end is exclusive, so consecutive bookings can meet at the same instant. An active reservation blocks unrelated starts and incoming transfers, and can be checked in once. A table with a current or upcoming booking cannot enter maintenance. The original table stays reserved through the booked end even if the group transfers or finishes early. A checked-in transfer also protects the destination during the remaining booked time while the group plays there. Transfers that would overlap the destination’s next reservation are blocked.
 
 Reservation check-ins still require a manual stop and can run past the booked end. Watch the next reservation on the floor and transfer or settle the previous group before check-in. If a session overruns, check-in waits for the table to be free.
 

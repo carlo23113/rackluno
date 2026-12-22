@@ -1,5 +1,13 @@
 # RackLuno progress
 
+## Reservation conflict improvements · 2026-12-23
+
+Calendar and Bookings check the complete interval before enabling confirmation. The branch-scoped preview identifies the first conflicting booking, maintenance or walk-in and offers up to three other tables without exposing customer details. Confirmation repeats the checks under the existing branch lock. Adjacent bookings remain valid. No database migration is required.
+
+Checked-in transfers now respect upcoming bookings at the destination. The calendar and reservation checks protect the remaining booked time there while the session is active. The original booking remains in place. Manual stop and overrun policies are unchanged.
+
+Passed `pnpm --filter @rackluno/shared build`, `pnpm lint`, `pnpm typecheck`, `pnpm test` (52), `pnpm build`, `pnpm migrate` and `pnpm seed` on disposable databases, `pnpm test:integration` (37), `TEST_MAILPIT=1 PLAYWRIGHT_CHANNEL=chrome pnpm test:e2e --workers=1 --global-timeout=240000` (16) and `git diff --check`. Tests covered overnight intervals, operating hours, tenant isolation, checked-in transfers, open walk-ins, adjacent slots, alternative selection and a booking made by another user after preview. The first browser run assumed suggested tables had default names. The corrected test accepts custom names. An intermediate run required stopping a stalled worker after all assertions passed. The final run exited cleanly in 1.9 minutes.
+
 ## Inventory stock reservation · 2026-12-23
 
 For Inventory-enabled plans, the API totals non-voided lines on unsettled sessions by business, branch and product. The same branch lock protects order entry, counter sales, adjustments and checkout. This includes existing bills without a backfill. Draft carts do not hold units. Pauses, transfers and stops retain reservations. Voids release units and settlement converts them into a single deduction per product. Existing stock movements and refund rules stay unchanged.

@@ -560,12 +560,30 @@ test('owner enrolls a member who signs in, reserves and cancels on a tablet', as
   const day = new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10)
   await guest.getByLabel('Start (Manila)').fill(day + 'T17:00')
   await guest.getByLabel('End (Manila)').fill(day + 'T18:00')
+  await page.getByLabel('Booking table').selectOption({ label: tableName })
+  await page.getByLabel('Start (Manila)').fill(day + 'T17:00')
+  await page.getByLabel('End (Manila)').fill(day + 'T18:00')
+  await expect(page.getByText('Available for the selected time')).toBeVisible()
   await guest.getByRole('button', { name: 'Reserve table' }).tap()
   await expect(guest.getByText('Table reserved.')).toBeVisible()
+  await page.getByRole('button', { name: 'Reserve table' }).click()
+  await expect(page.getByText(/Already reserved from/)).toBeVisible()
+  await expect(
+    page.getByRole('button', { name: 'Reserve table' }),
+  ).toBeDisabled()
   await page.getByRole('button', { name: 'Refresh bookings' }).click()
   await expect(
     page.locator('article').filter({ hasText: email }),
   ).toContainText(tableName)
+  await guest.getByLabel('Start (Manila)').fill(day + 'T17:30')
+  await guest.getByLabel('End (Manila)').fill(day + 'T18:30')
+  await expect(guest.getByText(/Already reserved from/)).toBeVisible()
+  await expect(
+    guest.getByRole('button', { name: 'Reserve table' }),
+  ).toBeDisabled()
+  await guest.getByRole('button', { name: /^Use / }).first().tap()
+  await expect(guest.getByText('Available for the selected time')).toBeVisible()
+  await expect(guest.getByLabel('Start (Manila)')).toHaveValue(day + 'T17:30')
   await guest.reload()
   await guest.getByRole('button', { name: 'Cancel booking' }).tap()
   await guest.getByLabel('Cancellation reason').fill('Schedule changed')
@@ -665,6 +683,25 @@ test('customer reserves an open calendar slot and cancellation restores it', asy
       () => document.documentElement.scrollWidth <= innerWidth,
     ),
   ).toBe(true)
+  await page
+    .getByRole('button', { name: 'Reserve Table 02 13:30 to 14:00' })
+    .click()
+  await expect(
+    dialog.getByText('Available for the selected time'),
+  ).toBeVisible()
+  await dialog.getByLabel('End (Manila)').fill(date + 'T14:01')
+  await expect(dialog.getByText(/Already reserved from/)).toBeVisible()
+  await expect(
+    dialog.getByRole('button', { name: 'Reserve table' }),
+  ).toBeDisabled()
+  await dialog.getByRole('button', { name: 'Use Table 01' }).click()
+  await expect(
+    dialog.getByRole('heading', { name: 'Reserve Table 01' }),
+  ).toBeVisible()
+  await expect(
+    dialog.getByRole('button', { name: 'Reserve table' }),
+  ).toBeEnabled()
+  await dialog.getByRole('button', { name: 'Close reservation' }).click()
   await page.getByRole('button', { name: 'Bookings', exact: true }).click()
   const row = page.locator('article').filter({ hasText: 'Table 02' })
   await row.getByRole('button', { name: 'Cancel booking' }).click()

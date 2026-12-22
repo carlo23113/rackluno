@@ -279,6 +279,7 @@ export const floorTable = z.object({
       startedAt: z.iso.datetime(),
       plannedEnd: z.iso.datetime().nullable(),
       walkIn: z.boolean(),
+      reservedUntil: z.iso.datetime().optional(),
       discountPercent: z.int().min(0).max(100),
     })
     .nullable(),

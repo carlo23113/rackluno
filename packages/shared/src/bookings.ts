@@ -28,6 +28,30 @@ export const bookingCommand = z.discriminatedUnion('action', [
   }),
   z.strictObject({ action: z.literal('cancel'), reservationId: id, reason }),
 ])
+export const availabilityQuery = z
+  .strictObject({
+    tableId: id,
+    startsAt: stamp,
+    endsAt: stamp,
+  })
+  .refine((q) => Date.parse(q.startsAt) < Date.parse(q.endsAt))
+export type AvailabilityQuery = z.infer<typeof availabilityQuery>
+export const availabilityResult = z.strictObject({
+  conflict: z
+    .discriminatedUnion('kind', [
+      z.strictObject({ kind: z.literal('maintenance') }),
+      z.strictObject({
+        kind: z.literal('reservation'),
+        startsAt: stamp,
+        endsAt: stamp,
+      }),
+      z.strictObject({ kind: z.literal('walkIn'), endsAt: stamp.nullable() }),
+    ])
+    .nullable(),
+  alternatives: z.array(z.strictObject({ id, name: z.string() })),
+})
+export type AvailabilityResult = z.infer<typeof availabilityResult>
+
 export const bookingList = z.object({
   serverTime: z.int(),
   operatingHours: operatingHours.nullable(),

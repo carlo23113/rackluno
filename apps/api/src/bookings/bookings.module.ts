@@ -11,7 +11,11 @@ import {
   Query,
   UseGuards,
 } from '@nestjs/common'
-import { bookingCommand, calendarQuery } from '@rackluno/shared'
+import {
+  availabilityQuery,
+  bookingCommand,
+  calendarQuery,
+} from '@rackluno/shared'
 import { Actor, AuthModule, SessionGuard } from '../auth/auth.module'
 import { parse } from '../validation'
 import { BookingsService } from './bookings.service'
@@ -21,6 +25,19 @@ import { FloorModule } from '../floor/floor.module'
 @UseGuards(SessionGuard)
 class BookingsController {
   constructor(@Inject(BookingsService) private bookings: BookingsService) {}
+  @Get('availability')
+  availability(
+    @Actor() actor: string,
+    @Param('businessId', ParseUUIDPipe) businessId: string,
+    @Param('branchId', ParseUUIDPipe) branchId: string,
+    @Query() query: unknown,
+  ) {
+    return this.bookings.availability(
+      actor,
+      { businessId, branchId },
+      parse(availabilityQuery, query),
+    )
+  }
   @Get('calendar')
   calendar(
     @Actor() actor: string,

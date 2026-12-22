@@ -29,7 +29,7 @@ const include = {
   sessions: {
     where: { settledAt: null },
     include: {
-      reservation: { select: { id: true } },
+      reservation: { select: { endsAt: true } },
       items: { where: { voidedAt: null }, orderBy: { addedAt: 'asc' } },
       pauses: { orderBy: [{ startedAt: 'asc' }, { endedAt: 'asc' }] },
     },
@@ -125,6 +125,7 @@ export class FloorService {
                 startedAt: play.startedAt.toISOString(),
                 plannedEnd: play.plannedEnd?.toISOString() ?? null,
                 walkIn: !play.reservation,
+                reservedUntil: play.reservation?.endsAt.toISOString(),
                 hourly: play.hourly,
                 status,
                 items: play.items,
@@ -578,8 +579,10 @@ export class FloorService {
         to.version !== cmd.destinationVersion
       )
         throw new ConflictException()
-      if (!play.reservation)
-        await requireWindow(to.id, play.overtime ? null : play.plannedEnd)
+      if (play.reservation) {
+        if (play.reservation.endsAt > now)
+          await requireWindow(to.id, play.reservation.endsAt)
+      } else await requireWindow(to.id, play.overtime ? null : play.plannedEnd)
       await tx.floorTable.update({
         where: { ...scope, id: to.id },
         data: { version },

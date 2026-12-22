@@ -1,7 +1,7 @@
 <script setup lang="ts">
+import ReservationAvailability from './ReservationAvailability.vue'
 import {
   calendarDay,
-  withinHours,
   outsideHours,
   bookingList,
   type BookingCommand,
@@ -22,6 +22,7 @@ import {
 } from '../utils/calendar'
 const props = defineProps<{ branch: Branch; customer: boolean }>()
 const access = useAccess()
+const availability = ref<InstanceType<typeof ReservationAvailability>>()
 const path =
   '/businesses/' +
   props.branch.businessId +
@@ -183,12 +184,22 @@ async function select(table: CalendarDay['tables'][number], part: Part) {
       await access.floorRequest(path),
     ).customers
     if (!customers.value.length)
-      problem.value = 'An owner can create customer accounts in Bookings.'
+      problem.value = 'An owner can create customer accounts in Users.'
   } catch {
     problem.value = 'Could not load customers. Close and try again.'
   } finally {
     saving.value = false
   }
+}
+async function chooseAlternative(id: string) {
+  if (!day.value?.tables.some((t) => t.id === id)) await load()
+  const table = day.value?.tables.find((t) => t.id === id)
+  if (!table) {
+    problem.value = 'This table is no longer available. Check again.'
+    return
+  }
+  problem.value = ''
+  selection.value = table
 }
 async function reserve() {
   if (!selection.value || saving.value) return
@@ -198,16 +209,7 @@ async function reserve() {
     problem.value = 'Choose a future start and a later end.'
     return
   }
-  if (
-    !withinHours(
-      day.value?.operatingHours ?? null,
-      from.getTime(),
-      to.getTime(),
-    )
-  ) {
-    problem.value = outsideHours
-    return
-  }
+  if (!availability.value?.ready) return
   const command: BookingCommand = {
     action: 'reserve',
     tableId: selection.value.id,
@@ -220,6 +222,7 @@ async function reserve() {
   try {
     await access.floorRequest(path, command)
     dialog.value?.close()
+    if (filter.value) filter.value = selection.value.id
     period.value = periodAt(from.getTime())
     notice.value =
       selection.value.name +
@@ -228,11 +231,12 @@ async function reserve() {
       ' Manila.'
     await load()
   } catch (e) {
+    availability.value?.refresh()
     problem.value =
       e instanceof ApiError && e.status === 422
         ? outsideHours
         : e instanceof ApiError && e.status === 409
-          ? 'This time is no longer available. Close to see the updated calendar.'
+          ? 'Availability changed. Review the updated options.'
           : 'Could not confirm this reservation. Check your bookings before retrying.'
     await load()
   } finally {
@@ -423,6 +427,7 @@ async function reserve() {
     <dialog
       ref="dialog"
       aria-labelledby="reservation-title"
+      @close="selection = undefined"
       @cancel="saving && $event.preventDefault()"
     >
       <form @submit.prevent="reserve">
@@ -456,10 +461,22 @@ async function reserve() {
         <label
           >End (Manila)<input v-model="end" type="datetime-local" required
         /></label>
+        <ReservationAvailability
+          v-if="selection"
+          ref="availability"
+          :path="path"
+          :table-id="selection.id"
+          :start="start"
+          :end="end"
+          :now="now"
+          @choose="chooseAlternative"
+        />
         <p v-if="problem" role="alert">{{ problem }}</p>
         <button
           class="primary"
-          :disabled="saving || (!customer && !customerId)"
+          :disabled="
+            saving || !availability?.ready || (!customer && !customerId)
+          "
         >
           {{ saving ? 'Working…' : 'Reserve table' }}
         </button>

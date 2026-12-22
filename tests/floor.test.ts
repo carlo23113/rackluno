@@ -7,6 +7,7 @@ import {
   type OperatingHours,
   displaySnapshot,
   businessPricing,
+  availabilityResult,
   bookingList,
   calendarDay,
   posResult,
@@ -256,6 +257,21 @@ it('persists exactly 25000 centavos on stop and keeps the table reserved', async
 })
 
 const bookings = (b: Branch) => path(b).replace('/floor', '/bookings')
+const preview = (
+  actor: Login,
+  {
+    tableId,
+    startsAt,
+    endsAt,
+  }: { tableId: string; startsAt: string; endsAt: string },
+  branch = local,
+) =>
+  send(
+    bookings(branch) +
+      '/availability?' +
+      new URLSearchParams({ tableId, startsAt, endsAt }),
+    actor.token,
+  )
 const schedule = async (actor: Login) =>
   bookingList.parse(await (await send(bookings(local), actor.token)).json())
 const change = async (actor: Login, cmd: object, b = local) =>
@@ -410,7 +426,58 @@ it('protects customer accounts, overlapping slots and cancellation across branch
     startsAt: '2090-03-01T15:45:00.000Z',
     endsAt: '2090-03-01T16:30:00.000Z',
   }
+  expect((await preview(customer, night, foreign)).status).toBe(403)
+  expect(
+    (
+      await preview(customer, {
+        ...night,
+        tableId: (await read(foreign, other))[0]!.id,
+      })
+    ).status,
+  ).toBe(404)
+  expect(
+    (await preview(customer, { ...night, endsAt: night.startsAt })).status,
+  ).toBe(400)
+  expect(await (await preview(customer, night)).json()).toEqual({
+    conflict: null,
+    alternatives: [],
+  })
   expect(await change(customer, night)).toBe(204)
+  const result = availabilityResult.parse(
+    await (
+      await preview(customer, {
+        ...night,
+        startsAt: '2090-03-01T15:00:00.000Z',
+        endsAt: '2090-03-02T01:00:00.000Z',
+      })
+    ).json(),
+  )
+  expect(result.conflict).toEqual({
+    kind: 'reservation',
+    startsAt: night.startsAt,
+    endsAt: night.endsAt,
+  })
+  expect(result.alternatives.length).toBeGreaterThan(0)
+  for (const alternative of result.alternatives) {
+    expect(
+      (
+        await (
+          await preview(customer, { ...night, tableId: alternative.id })
+        ).json()
+      ).conflict,
+    ).toBeNull()
+  }
+  expect(
+    (
+      await (
+        await preview(customer, {
+          ...night,
+          startsAt: night.endsAt,
+          endsAt: '2090-03-01T18:00:00.000Z',
+        })
+      ).json()
+    ).conflict,
+  ).toBeNull()
   for (const d of ['2090-03-01', '2090-03-02'])
     expect(await readTimes(d)).toEqual([
       { startsAt: night.startsAt, endsAt: night.endsAt },
@@ -467,7 +534,49 @@ it('checks in once and retains the original discount through transfer, settlemen
       reason,
     }),
   ).toBe(204)
+  const blocked = await add()
+  const slot = {
+    action: 'reserve',
+    customerId,
+    tableId: blocked.id,
+    startsAt: new Date(booking.endsAt.getTime() - 60000).toISOString(),
+    endsAt: booking.endsAt.toISOString(),
+  }
+  expect(await change(owner, slot)).toBe(204)
+  expect(await act(transfer(started, blocked))).toBe(409)
   expect(await act(transfer(started, dest))).toBe(204)
+  const movedSlot = { ...slot, tableId: dest.id }
+  expect(await change(owner, movedSlot)).toBe(409)
+  const check = availabilityResult.parse(
+    await (await preview(owner, movedSlot)).json(),
+  )
+  expect(check.conflict).toMatchObject({
+    kind: 'reservation',
+    endsAt: slot.endsAt,
+  })
+  const date = new Intl.DateTimeFormat('sv-SE', {
+    timeZone: 'Asia/Manila',
+  }).format(new Date(slot.startsAt))
+  const day = calendarDay.parse(
+    await (
+      await send(bookings(local) + '/calendar?date=' + date, owner.token)
+    ).json(),
+  )
+  expect(day.tables.find((t) => t.id === dest.id)?.reservations).toContainEqual(
+    {
+      startsAt:
+        check.conflict?.kind === 'reservation' ? check.conflict.startsAt : '',
+      endsAt: slot.endsAt,
+      checkedIn: true,
+    },
+  )
+  expect(
+    await change(owner, {
+      ...movedSlot,
+      startsAt: slot.endsAt,
+      endsAt: new Date(booking.endsAt.getTime() + 3600000).toISOString(),
+    }),
+  ).toBe(204)
   const sessionId = started.play!.id
   await db.playSession.update({
     where: { id: sessionId },
@@ -574,6 +683,17 @@ it('serializes starts and bookings, protects extensions and moves the remaining 
   const open = await add()
   expect(await act(command(open, 'start'))).toBe(204)
   expect(await reserve(open.id, 60, 90)).toBe(409)
+  expect(
+    (
+      await (
+        await preview(owner, {
+          tableId: open.id,
+          startsAt: later(60),
+          endsAt: later(90),
+        })
+      ).json()
+    ).conflict,
+  ).toEqual({ kind: 'walkIn', endsAt: null })
   expect(
     await act({ ...command(await find(open.id), 'extend'), minutes: 30 }),
   ).toBe(204)
@@ -1084,6 +1204,15 @@ it('enforces operating hours for reservations and walk-ins without blocking clos
       { ...booking, endsAt: '2090-01-05T18:01:00.000Z' },
       branch,
     ),
+  ).toBe(422)
+  expect(
+    (
+      await preview(
+        owner,
+        { ...booking, endsAt: '2090-01-05T18:01:00.000Z' },
+        branch,
+      )
+    ).status,
   ).toBe(422)
   expect(await change(owner, booking, branch)).toBe(204)
   const closed = allDayHours().map(() => ({ mode: 'closed' as const }))

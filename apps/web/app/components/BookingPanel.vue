@@ -1,8 +1,8 @@
 <script setup lang="ts">
+import ReservationAvailability from './ReservationAvailability.vue'
 import CustomerDialog from './CustomerDialog.vue'
 import {
   bookingList,
-  withinHours,
   hoursLabel,
   closingTime,
   outsideHours,
@@ -19,6 +19,7 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{ started: [] }>()
 const access = useAccess()
+const availability = ref<InstanceType<typeof ReservationAvailability>>()
 const reservations = computed(() => access.enabled('RESERVATIONS'))
 const members = computed(() => access.enabled('MEMBERSHIPS'))
 const self = props.role === 'CUSTOMER'
@@ -39,6 +40,10 @@ watch(
     packageName.value = ''
   },
 )
+async function chooseAlternative(id: string) {
+  if (!table(id)) await refresh()
+  if (table(id)) tableId.value = id
+}
 const customerDialog = ref<InstanceType<typeof CustomerDialog>>()
 async function created(email: string) {
   notice.value = 'Customer account created.'
@@ -100,6 +105,7 @@ async function refresh() {
     if (!table(tableId.value)) tableId.value = ''
     receivedAt = performance.now()
     now.value = data.value.serverTime
+    availability.value?.refresh()
   } catch {
     data.value = undefined
     error.value =
@@ -133,6 +139,14 @@ async function submit(
     cancelId.value = cancelReason.value = ''
   } catch (e) {
     const status = e instanceof ApiError ? e.status : 0
+    if (command.action === 'reserve' && [409, 422, 404].includes(status)) {
+      availability.value?.refresh()
+      error.value =
+        status === 404
+          ? 'Customer or table unavailable. Refresh bookings and review your selection.'
+          : 'Reservation not saved. Review the updated availability.'
+      return
+    }
     error.value =
       status === 422
         ? outsideHours
@@ -154,16 +168,7 @@ function reserve() {
     error.value = 'Choose a future start and a later end in Manila time.'
     return
   }
-  if (
-    !withinHours(
-      data.value?.operatingHours ?? null,
-      from.getTime(),
-      to.getTime(),
-    )
-  ) {
-    error.value = outsideHours
-    return
-  }
+  if (!availability.value?.ready) return
   void submit({
     action: 'reserve',
     tableId: tableId.value,
@@ -283,8 +288,20 @@ function play(id: string, reservationId?: string) {
                     required
                 /></label>
               </div>
+              <ReservationAvailability
+                ref="availability"
+                :path="path + '/bookings'"
+                :table-id="tableId"
+                :start="start"
+                :end="end"
+                :now="now"
+                @choose="chooseAlternative"
+              />
               <div class="floor-head">
-                <button class="primary" :disabled="!customerId">
+                <button
+                  class="primary"
+                  :disabled="!customerId || !availability?.ready"
+                >
                   Reserve table
                 </button>
               </div>

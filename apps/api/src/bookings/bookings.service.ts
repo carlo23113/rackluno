@@ -11,7 +11,14 @@ import {
   NotFoundException,
 } from '@nestjs/common'
 import { Prisma, type Role } from '@rackluno/database'
-import { calendarDay, bookingList, type BookingCommand } from '@rackluno/shared'
+import {
+  availabilityResult,
+  type AvailabilityQuery,
+  type AvailabilityResult,
+  calendarDay,
+  bookingList,
+  type BookingCommand,
+} from '@rackluno/shared'
 import { hash, argon2id } from 'argon2'
 import { Database } from '../db'
 import { branchScope } from '../branches/access'
@@ -35,12 +42,107 @@ async function access(tx: Tx, userId: string, { businessId, branchId }: Scope) {
   return member.role
 }
 
+// Both preview and locked confirmation evaluate the full half-open interval.
+// A transferred check-in holds the destination for the remaining booked time.
+async function checkTables(
+  tx: Tx,
+  scope: Scope,
+  startsAt: Date,
+  endsAt: Date,
+  id?: string,
+) {
+  const tables = await tx.floorTable.findMany({
+    where: { ...scope, archived: false, id },
+    orderBy: { name: 'asc' },
+    select: {
+      id: true,
+      name: true,
+      maintenance: true,
+      reservations: {
+        where: {
+          ...scope,
+          cancelledAt: null,
+          startsAt: { lt: endsAt },
+          endsAt: { gt: startsAt },
+        },
+        orderBy: { startsAt: 'asc' },
+        take: 1,
+        select: { startsAt: true, endsAt: true },
+      },
+      sessions: {
+        where: { ...scope, settledAt: null, stoppedAt: null },
+        take: 1,
+        select: {
+          plannedEnd: true,
+          overtime: true,
+          transferredAt: true,
+          reservation: { select: { endsAt: true } },
+        },
+      },
+    },
+  })
+  return tables.map(({ id, name, maintenance, sessions, reservations }) => {
+    let conflict: AvailabilityResult['conflict'] = null
+    const booking = reservations[0]
+    const play = sessions[0]
+    if (maintenance) conflict = { kind: 'maintenance' }
+    else if (booking)
+      conflict = {
+        kind: 'reservation',
+        startsAt: booking.startsAt.toISOString(),
+        endsAt: booking.endsAt.toISOString(),
+      }
+    else if (play?.reservation) {
+      if (play.transferredAt && play.reservation.endsAt > startsAt)
+        conflict = {
+          kind: 'reservation',
+          startsAt: play.transferredAt.toISOString(),
+          endsAt: play.reservation.endsAt.toISOString(),
+        }
+    } else if (
+      play &&
+      (play.overtime || !play.plannedEnd || play.plannedEnd > startsAt)
+    ) {
+      conflict = {
+        kind: 'walkIn',
+        endsAt: play.overtime ? null : (play.plannedEnd?.toISOString() ?? null),
+      }
+    }
+    return { id, name, conflict }
+  })
+}
+
 @Injectable()
 export class BookingsService {
   constructor(
     @Inject(Database) private db: Database,
     @Inject(FloorEvents) private events: FloorEvents,
   ) {}
+  async availability(actor: string, scope: Scope, query: AvailabilityQuery) {
+    return this.db.$transaction(
+      async (tx) => {
+        await access(tx, actor, scope)
+        await requireFeature(tx, scope.businessId, 'RESERVATIONS')
+        const from = new Date(query.startsAt),
+          to = new Date(query.endsAt)
+        if (from.getTime() <= Date.now()) throw new BadRequestException()
+        await requireHours(tx, scope, from, to)
+        const tables = await checkTables(tx, scope, from, to)
+        const selected = tables.find((t) => t.id === query.tableId)
+        if (!selected) throw new NotFoundException()
+        return availabilityResult.parse({
+          conflict: selected.conflict,
+          alternatives: selected.conflict
+            ? tables
+                .filter((t) => !t.conflict)
+                .slice(0, 3)
+                .map(({ id, name }) => ({ id, name }))
+            : [],
+        })
+      },
+      { isolationLevel: 'RepeatableRead' },
+    )
+  }
   async calendar(actor: string, scope: Scope, date: string) {
     const start = new Date(date + 'T00:00:00+08:00')
     const end = new Date(start.getTime() + 86400000)
@@ -59,12 +161,13 @@ export class BookingsService {
             sessions: {
               where: { settledAt: null },
               select: {
+                id: true,
                 startedAt: true,
                 transferredAt: true,
                 plannedEnd: true,
                 overtime: true,
                 stoppedAt: true,
-                reservation: { select: { id: true } },
+                reservation: { select: { tableId: true, endsAt: true } },
               },
               take: 1,
             },
@@ -86,6 +189,24 @@ export class BookingsService {
           tables: tables.map(({ sessions, reservations, ...table }) => {
             const play = sessions[0]
             const since = play?.transferredAt ?? play?.startedAt
+            if (
+              play?.reservation &&
+              play.reservation.tableId !== table.id &&
+              play.transferredAt &&
+              !play.stoppedAt &&
+              play.transferredAt < end &&
+              play.reservation.endsAt > start &&
+              play.reservation.endsAt > play.transferredAt
+            ) {
+              reservations.unshift({
+                startsAt: play.transferredAt,
+                endsAt: play.reservation.endsAt,
+                sessionId: play.id,
+              })
+              reservations.sort(
+                (a, b) => a.startsAt.getTime() - b.startsAt.getTime(),
+              )
+            }
             const walkIn =
               play &&
               since &&
@@ -322,37 +443,13 @@ export class BookingsService {
     const customer = await tx.membership.findFirst({
       where: { active: true, businessId, userId: customerId, role: 'CUSTOMER' },
     })
-    const table = await tx.floorTable.findFirst({
-      where: { ...scope, id: cmd.tableId, archived: false },
-    })
-    if (!customer || !table) throw new NotFoundException()
+    if (!customer) throw new NotFoundException()
+    const [table] = await checkTables(tx, scope, startsAt, endsAt, cmd.tableId)
+    if (!table) throw new NotFoundException()
     await requireHours(tx, scope, startsAt, endsAt)
+    if (table.conflict)
+      throw new ConflictException('Table unavailable for the requested time')
     const target = { ...scope, tableId: table.id }
-    if (
-      table.maintenance ||
-      (await tx.playSession.findFirst({
-        where: {
-          ...target,
-          settledAt: null,
-          stoppedAt: null,
-          reservation: null,
-          OR: [
-            { overtime: true },
-            { plannedEnd: null },
-            { plannedEnd: { gt: startsAt } },
-          ],
-        },
-      })) ||
-      (await tx.reservation.findFirst({
-        where: {
-          ...target,
-          cancelledAt: null,
-          startsAt: { lt: endsAt },
-          endsAt: { gt: startsAt },
-        },
-      }))
-    )
-      throw new ConflictException()
     return (
       await tx.reservation.create({
         data: { ...target, customerId, startsAt, endsAt },

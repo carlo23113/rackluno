@@ -93,12 +93,12 @@ const target = computed(() =>
 const transferConflict = computed(() => {
   const play = current.value?.play
   const booking = target.value?.reservation
+  if (!play || !booking) return false
+  const until = play.walkIn ? play.plannedEnd : play.reservedUntil
   return (
-    play?.walkIn &&
-    booking &&
-    (play.overtime ||
-      !play.plannedEnd ||
-      Date.parse(play.plannedEnd) > Date.parse(booking.startsAt))
+    (play.walkIn && play.overtime) ||
+    !until ||
+    Date.parse(until) > Date.parse(booking.startsAt)
   )
 })
 const stale = computed(
@@ -544,7 +544,7 @@ async function submit(
               </select></label
             >
             <p v-if="transferConflict" role="alert">
-              This walk-in would overlap a reservation at
+              This session would overlap a reservation at
               {{ localStamp(target!.reservation!.startsAt) }}.
             </p>
             <p>The original rate and play status will carry over.</p>
