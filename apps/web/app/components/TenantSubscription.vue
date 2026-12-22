@@ -77,7 +77,10 @@ onMounted(() => {
           <UIcon name="i-lucide-refresh-cw" />Refresh access
         </button>
       </div>
-      <strong>{{ member.access.state }} · {{ member.name }}</strong>
+      <div class="account-state">
+        <span>{{ member.access.state }}</span
+        ><strong>{{ member.name }}</strong>
+      </div>
       <p v-if="member.access.through">
         {{ member.access.allowed ? 'Access through' : 'Access ended after' }}
         {{ member.access.through }} (Manila time)
@@ -130,7 +133,7 @@ onMounted(() => {
               </select></label
             >
           </div>
-          <p>
+          <p class="plan-features">
             {{ plan.tableLimit ?? 'Unlimited' }}
             {{ plan.tableLimit === 1 ? 'table' : 'tables' }} ·
             {{ plan.branchLimit ?? 'Unlimited' }}
@@ -161,7 +164,7 @@ onMounted(() => {
         </p>
       </section>
       <section>
-        <h3>Invoice history</h3>
+        <h3><UIcon name="i-lucide-receipt-text" />Invoice history</h3>
         <p v-if="!data.invoices.length">No invoices yet.</p>
         <div v-for="i in data.invoices" :key="i.id" class="invoice">
           <div class="spread">
@@ -173,7 +176,10 @@ onMounted(() => {
             {{ i.proof.method }} · Submitted
             {{ localStamp(i.proof.submittedAt) }}
           </p>
-          <strong v-if="i.proof?.status === 'PENDING'" role="status"
+          <strong
+            class="pending-note"
+            v-if="i.proof?.status === 'PENDING'"
+            role="status"
             >Awaiting payment review</strong
           >
           <template v-else>
@@ -216,9 +222,61 @@ form {
   justify-content: space-between;
   gap: var(--tile-gap);
 }
-.summary {
-  border-top: 4px solid var(--accent) !important;
+.subscription-page section.summary {
+  background: var(--club);
+  border: none;
+  color: white;
 }
+.summary p:not([role]) {
+  color: #d7eee9;
+}
+.summary h2 {
+  font-size: clamp(1.5rem, 2.25vw, 2rem);
+}
+.account-state,
+.subscription-page h3 {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  flex-wrap: wrap;
+  overflow-wrap: anywhere;
+}
+.subscription-page h3 {
+  font-size: 1.2rem;
+}
+.account-state span {
+  padding: 0.25rem 0.6rem;
+  color: #113832;
+  background: #aaf5cf;
+  font-size: var(--caption);
+  letter-spacing: 0.06em;
+  font-weight: 700;
+  border-radius: 0.45rem;
+}
+.summary [role='status'] {
+  color: white;
+}
+.summary [role='alert'] {
+  background: var(--surface);
+}
+.subscription-page form {
+  padding: 0;
+}
+.plan-features,
+.pending-note {
+  padding: 0.9rem 1rem;
+  border-radius: var(--control-radius);
+  background: var(--soft);
+  font-size: 0.9rem;
+}
+.pending-note {
+  color: var(--amber);
+  background: color-mix(in srgb, var(--amber) 8%, var(--surface));
+}
+.invoice small {
+  color: var(--muted);
+}
+
 .choices {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(15rem, 100%), 1fr));

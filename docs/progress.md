@@ -1,5 +1,15 @@
 # RackLuno progress
 
+## Portal design refresh · 2026-12-22
+
+The tenant, customer and platform portals share responsive navigation, a collapsible desktop sidebar, a Manila clock and updated light and dark themes. The live floor shows branch occupancy, room filters and illustrated tables. Customer bookings group membership details with reservation controls. Platform billing highlights payments awaiting review. Permissions, subscription rules and billing calculations are unchanged.
+
+Table cards use blue felt for the Premium category. POS illustrations match common English product names and use a package for unmatched items. Labels and prices remain visible independently of the artwork.
+
+Checked representative layouts in Chrome at phone, tablet and desktop widths from 390 to 1440 CSS pixels. Fixed the mobile POS grid after finding clipped prices and confirmed all four demo product cards fit. Safari and physical devices remain untested.
+
+Passed `pnpm generate`, `pnpm migrate`, `pnpm seed`, `pnpm lint`, `pnpm typecheck`, `pnpm test` (40), `pnpm build`, `pnpm test:integration` (29), `PLAYWRIGHT_CHANNEL=chrome pnpm test:e2e` (13) and `git diff --check`. After two runs overlapped on the test server ports, the integration and browser suites passed sequentially on a fresh isolated PostgreSQL database. Browser coverage includes keyboard sidebar toggling, mobile occupancy and room filtering.
+
 ## Table plan limits · 2026-12-22
 
 Live floor and Manage tables disable **Add table** when the business reaches or exceeds its plan limit. The server checks non-archived tables across every branch. Managers receive only the limit flag. Restoring an archived table uses the same capacity check. An explanation appears while capacity is exhausted. Unlimited plans skip the count.

@@ -227,11 +227,18 @@ async function save() {
       <p v-else-if="!matches.length">No users match your search.</p>
       <ul v-else>
         <li v-for="user in matches" :key="user.userId">
-          <div>
-            <strong>{{ user.email }}</strong>
-            <p>{{ scope(user) }}</p>
+          <div class="user-id">
+            <span class="avatar" aria-hidden="true">{{
+              user.email.slice(0, 1).toUpperCase()
+            }}</span>
+            <div>
+              <strong>{{ user.email }}</strong>
+              <p>{{ scope(user) }}</p>
+            </div>
           </div>
-          <span class="badge">{{ labels[user.role] }}</span>
+          <span class="badge" :data-role="user.role">{{
+            labels[user.role]
+          }}</span>
           <div class="action">
             <button
               v-if="employeeRole.safeParse(user.role).success"
@@ -386,6 +393,29 @@ li:last-child {
   font-weight: 650;
   border-radius: 1rem;
   justify-self: start;
+}
+.user-id {
+  display: flex;
+  align-items: center;
+  gap: 0.8rem;
+  min-width: 0;
+}
+.user-id .avatar {
+  flex: none;
+}
+.user-id p {
+  font-size: 0.85rem;
+}
+.badge {
+  font-size: 0.8rem;
+}
+.badge[data-role='OWNER'] {
+  background: var(--club);
+  color: white;
+}
+.badge[data-role='CUSTOMER'] {
+  color: var(--blue);
+  background: color-mix(in srgb, var(--blue) 10%, var(--surface));
 }
 .action {
   display: grid;

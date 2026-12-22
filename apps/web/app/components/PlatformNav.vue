@@ -1,4 +1,5 @@
 <script setup lang="ts">
+defineProps<{ pending: number }>()
 const route = useRoute()
 const tabs = [
   { id: 'tenants', label: 'Tenants', icon: 'i-lucide-building-2' },
@@ -12,9 +13,15 @@ const current = computed(
 <template>
   <div class="workspace">
     <nav aria-label="Platform">
+      <span class="nav-label">Platform management</span>
       <button
         v-for="tab in tabs"
         :key="tab.id"
+        :aria-description="
+          tab.id === 'invoices' && pending
+            ? pending + ' payments awaiting review'
+            : undefined
+        "
         :aria-current="current === tab.id ? 'page' : undefined"
         @click="
           navigateTo({
@@ -23,7 +30,14 @@ const current = computed(
           })
         "
       >
-        <UIcon :name="tab.icon" />{{ tab.label }}
+        <UIcon :name="tab.icon" />{{ tab.label
+        }}<span
+          v-if="tab.id === 'invoices' && pending"
+          aria-hidden="true"
+          class="pending-total"
+          :title="pending + ' awaiting review'"
+          >{{ pending }}</span
+        >
       </button>
     </nav>
   </div>

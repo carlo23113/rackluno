@@ -10,6 +10,7 @@ const visible = ref(false)
     <div class="felt"><ClubArtwork /><AppLogo /></div>
     <form @submit.prevent="access.login(email.trim(), password)">
       <div>
+        <div class="sign-in-mark"><UIcon name="i-lucide-lock-keyhole" /></div>
         <h1>Welcome back</h1>
         <p>Sign in to your RackLuno account.</p>
       </div>

@@ -1,6 +1,5 @@
 .platform {
   --panel-pad: clamp(1rem, 2vw, 1.6rem);
-  --soft: color-mix(in srgb, var(--paper) 68%, var(--surface));
   container: portal / inline-size;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -84,6 +83,61 @@
 .platform .totals .iconify {
   color: var(--accent);
 }
+.platform .totals article:nth-child(2) .iconify {
+  color: var(--blue);
+}
+.platform .totals article > div {
+  align-items: center;
+  font-weight: 650;
+}
+.platform .totals article > div::before {
+  content: '';
+  width: 2.1rem;
+  height: 2.1rem;
+  background: var(--tint);
+  border-radius: 0.7rem;
+  flex: none;
+}
+.platform .totals article:nth-child(2) > div::before {
+  background: color-mix(in srgb, var(--blue) 10%, var(--surface));
+}
+.platform .totals article:last-child > div::before {
+  background: color-mix(in srgb, var(--amber) 10%, var(--surface));
+}
+.platform .totals .revenue > div::before {
+  background: #ffffff1f;
+}
+.platform .totals article > div .iconify {
+  margin-left: -2.2rem;
+  margin-right: 0.48rem;
+}
+.platform .account {
+  background: linear-gradient(
+    125deg,
+    var(--surface) 60%,
+    color-mix(in srgb, var(--accent) 5%, var(--surface))
+  );
+}
+.platform .identity-line .terms {
+  font-size: var(--caption);
+}
+.platform .list .needs-review {
+  color: var(--amber);
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+  font-weight: 600;
+}
+.platform .list .needs-review .iconify {
+  margin: 0;
+  width: 0.86rem;
+}
+.platform .records .entry:has(.tools .primary) {
+  border-radius: 0.65rem;
+  padding: 1rem;
+  background: var(--soft);
+}
+
 .platform .totals article:last-child .iconify {
   color: var(--amber);
 }
@@ -91,10 +145,10 @@
   font-size: clamp(1.5rem, 2.1vw, 2rem);
   letter-spacing: -0.04em;
   line-height: 1.2;
-  margin-top: 0.55rem;
+  margin-top: 0.7rem;
 }
 .platform .totals .revenue {
-  background: linear-gradient(120deg, var(--rail), #105a49);
+  background: var(--club);
   color: white;
   border: 0;
   position: relative;
@@ -444,6 +498,7 @@
   .platform .totals strong {
     font-size: 1.35rem;
   }
+  .platform .totals article > div::before,
   .platform .totals .iconify {
     display: none;
   }

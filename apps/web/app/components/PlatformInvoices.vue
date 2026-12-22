@@ -43,10 +43,11 @@ const visible = computed(() =>
       </h2>
       <div class="tools">
         <button
+          class="review-filter"
           :aria-pressed="status === 'PENDING'"
           @click="status = status === 'PENDING' ? '' : 'PENDING'"
         >
-          Awaiting review ({{ waiting }})
+          <UIcon name="i-lucide-clock-3" />Awaiting review ({{ waiting }})
         </button>
         <label class="lookup"
           ><span class="sr-only">Find invoice</span
@@ -85,7 +86,7 @@ const visible = computed(() =>
         <span
           ><strong>{{ tenant.name }}</strong
           ><small>{{ bill.id }}</small
-          ><small v-if="bill.proof?.status === 'PENDING'"
+          ><small class="needs-review" v-if="bill.proof?.status === 'PENDING'"
             >Awaiting review</small
           ></span
         >
@@ -121,6 +122,16 @@ const visible = computed(() =>
   </section>
 </template>
 <style scoped>
+.bill .needs-review {
+  color: var(--amber);
+  font-weight: 650;
+}
+.review-filter[aria-pressed='true'] {
+  background: var(--tint);
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
 .ledger {
   overflow: hidden;
 }

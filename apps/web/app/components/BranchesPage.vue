@@ -98,7 +98,9 @@ async function assign() {
       </div>
       <div v-if="access.selected" class="sheet">
         <div>
-          <h3>Staff at {{ access.selected.name }}</h3>
+          <h3>
+            <UIcon name="i-lucide-users" /> Staff at {{ access.selected.name }}
+          </h3>
           <p v-if="!assigned.length">No staff assigned to this branch.</p>
           <ul v-else>
             <li v-for="person in assigned" :key="person.userId">
@@ -108,7 +110,7 @@ async function assign() {
           </ul>
         </div>
         <form @submit.prevent="assign">
-          <h3>Grant branch access</h3>
+          <h3><UIcon name="i-lucide-user-plus" /> Grant branch access</h3>
           <template v-if="available.length">
             <label
               >Staff member<select v-model="employee" required>
@@ -238,6 +240,11 @@ li small {
   background: var(--tint);
   padding: 0.25rem 0.55rem;
   border-radius: 0.5rem;
+}
+h3 .iconify {
+  color: var(--accent);
+  vertical-align: middle;
+  margin-right: 0.3rem;
 }
 h3 {
   font-size: 1.15rem;

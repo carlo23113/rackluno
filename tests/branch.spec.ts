@@ -16,6 +16,11 @@ test('switch branches and return signed-out visitors to sign-in', async ({
   page,
 }) => {
   await signIn(page, 'manager')
+  const nav = page.getByRole('navigation', { name: 'Workspace' })
+  await page.getByRole('button', { name: 'Hide sidebar' }).press('Enter')
+  await expect(nav).toBeHidden()
+  await page.getByRole('button', { name: 'Show sidebar' }).press('Enter')
+  await expect(nav).toBeVisible()
   await page.getByLabel('Switch branch').selectOption({ label: 'Pasig' })
   await expect(page.getByRole('heading', { name: 'Pasig' })).toBeVisible()
   await page.reload()
@@ -549,6 +554,10 @@ test('mobile floor filters, keyboard reset and password visibility', async ({
   await signIn(page, 'cashier')
   await page.getByLabel('Switch branch').selectOption({ label: 'Makati' })
   await expect(page.getByText(/^Connected/)).toBeVisible()
+  await expect(page.getByText('Table occupancy', { exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Hide sidebar' })).toHaveCount(
+    0,
+  )
   const search = page.getByRole('searchbox', { name: 'Search tables' })
   await search.fill('premium')
   const tiles = page.locator('.table-tile')
@@ -878,6 +887,20 @@ async function arrangeRoom(page: Page, branch: string) {
   await modal.getByLabel('Reason').fill('End launch rates')
   await click('Save billing rules')
   await expect(modal).toBeHidden()
+
+  await click('Floor')
+  await click('Manage tables')
+  await click('Add table')
+  await modal.getByLabel('Table name').fill('Tournament two')
+  await modal.getByLabel('Room or floor').fill('Lower deck')
+  await save()
+  await click('Back to floor')
+  const room = page.getByLabel('Filter by room')
+  await room.selectOption('Lower deck')
+  await expect(page.locator('.table-tile')).toHaveCount(1)
+  await expect(page.locator('.table-tile')).toContainText('Tournament two')
+  await room.selectOption({ label: 'All rooms' })
+  await expect(page.locator('.table-tile')).toHaveCount(2)
 }
 
 async function verifyTableLimit(page: Page) {

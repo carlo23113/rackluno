@@ -331,8 +331,23 @@ li.included {
   color: var(--accent);
 }
 article button {
-  color: var(--accent);
+  color: var(--tone);
+  background: color-mix(in srgb, var(--tone) 7%, var(--surface));
+  border-color: color-mix(in srgb, var(--tone) 23%, var(--surface));
 }
+.plans .surface {
+  background: linear-gradient(
+    to bottom,
+    color-mix(in srgb, var(--tone) 6%, var(--surface)),
+    var(--surface) 10rem
+  );
+}
+.plans .mark {
+  background: var(--surface);
+  border: 1px solid color-mix(in srgb, var(--tone) 23%, var(--surface));
+  box-shadow: var(--shadow);
+}
+
 .platform dialog {
   width: min(94vw, 38rem);
 }

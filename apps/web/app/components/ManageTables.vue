@@ -250,9 +250,10 @@ function inUse(c: TableCategory) {
     <p
       v-if="tableLimitReached && tab !== 'Categories'"
       id="table-limit"
+      class="limit-note"
       role="status"
     >
-      {{ limitMessage }}
+      <UIcon name="i-lucide-info" />{{ limitMessage }}
     </p>
     <p v-if="!live" role="status">
       {{ error || (loaded ? 'Reconnecting…' : 'Connecting…') }}

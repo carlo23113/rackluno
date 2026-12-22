@@ -48,6 +48,14 @@ Run `pnpm db:studio` from the workspace root to inspect the database configured 
 
 If Studio reports `Can't reach database server at 127.0.0.1:5434` with the Compose setup, open Docker Desktop and keep it running. From the repository root, run `docker compose --env-file .env -f infrastructure/compose.yaml up -d --wait postgres` and refresh Studio. This reuses the `rackluno_data` volume. If you expected existing records and the volume is missing, locate your backup before initializing a replacement. A fresh seed creates demo data only.
 
+### Using the portals
+
+Use **Hide sidebar** in the desktop header to give the current page more room. **Show sidebar** restores navigation. The setting lasts for the browser tab’s session. On phones and tablets, swipe the navigation row horizontally to reach more pages.
+
+- **Tenant staff** can filter the live table grid by room when a branch has multiple rooms. Occupancy covers the entire branch even when filtering. It counts playing and paused sessions, excludes sessions awaiting settlement and uses all non-archived tables in the branch as the total.
+- **Customers** can check membership details and upcoming reservations in **Bookings** and choose a time from **Calendar** when available.
+- **Platform owners** can use the count beside **Invoices** and the **Awaiting review** filter to find submitted payments.
+
 ### Demo accounts
 
 Read `DEMO_PASSWORD` in the local root `.env` privately. Seed only a disposable development database. Rerunning the seed preserves existing passwords and additional assignments.

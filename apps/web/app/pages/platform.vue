@@ -115,6 +115,9 @@ const monthly = computed(() =>
   ),
 )
 const invoices = computed(() => rows.value.flatMap((t) => t.invoices))
+const pendingReviews = computed(
+  () => invoices.value.filter((i) => i.proof?.status === 'PENDING').length,
+)
 const open = computed(() => invoices.value.filter((i) => i.status === 'OPEN'))
 const today = () =>
   new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Manila' }).format(
@@ -283,7 +286,7 @@ async function save() {
 </script>
 <template>
   <main class="home" :aria-busy="access.busy || busy">
-    <PlatformNav v-if="access.user?.platformOwner" />
+    <PlatformNav v-if="access.user?.platformOwner" :pending="pendingReviews" />
     <div class="platform">
       <div v-if="access.error || error" role="alert" class="spread feedback">
         {{ access.error || error }}
@@ -420,6 +423,13 @@ async function save() {
                     ><small
                       >{{ t.plan ?? 'No plan' }} ·
                       {{ plural(t.branches, 'branch', 'branches') }}</small
+                    ><small
+                      class="needs-review"
+                      v-if="
+                        t.invoices.some((i) => i.proof?.status === 'PENDING')
+                      "
+                      ><UIcon name="i-lucide-clock-3" />Payment awaiting
+                      review</small
                     ></span
                   >
                   <UIcon name="i-lucide-chevron-right" />
@@ -445,7 +455,7 @@ async function save() {
                       }}</span>
                     </div>
                     <p>{{ current.owners.join(', ') }}</p>
-                    <p>
+                    <p class="terms">
                       {{ current.graceDays }} grace
                       {{ current.graceDays === 1 ? 'day' : 'days' }} · Workspace
                       {{ current.access.allowed ? 'available' : 'restricted' }}

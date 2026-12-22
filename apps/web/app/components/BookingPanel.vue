@@ -188,119 +188,129 @@ function play(id: string, reservationId?: string) {
     <p role="status">{{ busy ? 'Working…' : notice }}</p>
     <p v-if="error" role="alert">{{ error }}</p>
     <fieldset v-if="data" :disabled="busy">
-      <div class="box">
-        <div class="floor-head">
-          <p class="kicker">Customer account</p>
-          <button v-if="role === 'OWNER'" @click="customerDialog?.open()">
-            <UIcon name="i-lucide-plus" />New customer
-          </button>
-        </div>
-        <label v-if="!self"
-          >Customer<select v-model="customerId">
-            <option value="" disabled>Choose customer</option>
-            <option
-              v-for="c in data.customers"
-              :key="c.userId"
-              :value="c.userId"
-            >
-              {{ c.email }}
-            </option>
-          </select></label
-        >
-        <p v-if="!data.customers.length">
-          No customer accounts yet. An owner can create one.
-        </p>
-        <strong v-if="members && member(customerId)"
-          >Membership · {{ member(customerId)?.discountPercent }}% off table
-          play</strong
-        >
-        <p v-if="members">
-          Discounts apply at the start of play. Food and drinks stay at full
-          price.
-        </p>
-      </div>
-      <form class="box" @submit.prevent="reserve">
-        <h3 v-if="reservations">
-          <UIcon name="i-lucide-calendar-plus" /> Reserve a table
-        </h3>
-        <p v-if="!data.tables.length">No tables at this branch yet.</p>
-        <template v-else>
-          <label
-            >Booking table<select v-model="tableId" required>
-              <option value="" disabled>Choose table</option>
+      <div class="booking-layout">
+        <div class="box account-card" :class="{ personal: self }">
+          <div v-if="self" class="club-member">
+            <UIcon name="i-lucide-contact-round" /><span>{{
+              branch.name
+            }}</span>
+          </div>
+          <div class="floor-head">
+            <p class="kicker">{{ self ? 'My account' : 'Customer account' }}</p>
+            <button v-if="role === 'OWNER'" @click="customerDialog?.open()">
+              <UIcon name="i-lucide-plus" />New customer
+            </button>
+          </div>
+          <strong v-if="self">{{ access.user?.email }}</strong>
+          <label v-if="!self"
+            >Customer<select v-model="customerId">
+              <option value="" disabled>Choose customer</option>
               <option
-                v-for="t in data.tables"
-                :key="t.id"
-                :value="t.id"
-                :disabled="t.maintenance"
+                v-for="c in data.customers"
+                :key="c.userId"
+                :value="c.userId"
               >
-                {{ t.name }}{{ t.maintenance ? ' · Maintenance' : '' }}
+                {{ c.email }}
               </option>
             </select></label
           >
-          <template v-if="reservations"
-            ><div class="times">
-              <label
-                >Start (Manila)<input
-                  v-model="start"
-                  type="datetime-local"
-                  required
-              /></label>
-              <label
-                >End (Manila)<input
-                  v-model="end"
-                  type="datetime-local"
-                  required
-              /></label>
-            </div>
-            <div class="floor-head">
-              <button class="primary" :disabled="!customerId">
-                Reserve table
+          <p v-if="!data.customers.length">
+            No customer accounts yet. An owner can create one.
+          </p>
+          <strong v-if="members && member(customerId)"
+            >Membership · {{ member(customerId)?.discountPercent }}% off table
+            play</strong
+          >
+          <p v-if="members">
+            Discounts apply at the start of play. Food and drinks stay at full
+            price.
+          </p>
+        </div>
+        <form class="box" @submit.prevent="reserve">
+          <h3 v-if="reservations">
+            <UIcon name="i-lucide-calendar-plus" /> Reserve a table
+          </h3>
+          <p v-if="!data.tables.length">No tables at this branch yet.</p>
+          <template v-else>
+            <label
+              >Booking table<select v-model="tableId" required>
+                <option value="" disabled>Choose table</option>
+                <option
+                  v-for="t in data.tables"
+                  :key="t.id"
+                  :value="t.id"
+                  :disabled="t.maintenance"
+                >
+                  {{ t.name }}{{ t.maintenance ? ' · Maintenance' : '' }}
+                </option>
+              </select></label
+            >
+            <template v-if="reservations"
+              ><div class="times">
+                <label
+                  >Start (Manila)<input
+                    v-model="start"
+                    type="datetime-local"
+                    required
+                /></label>
+                <label
+                  >End (Manila)<input
+                    v-model="end"
+                    type="datetime-local"
+                    required
+                /></label>
+              </div>
+              <div class="floor-head">
+                <button class="primary" :disabled="!customerId">
+                  Reserve table
+                </button>
+              </div>
+            </template>
+            <div
+              v-if="!self && selected && members && access.enabled('TIMERS')"
+              class="walk"
+            >
+              <h3>Member walk-in</h3>
+              <PlayDuration
+                v-if="
+                  selected.hourly &&
+                  !reserved &&
+                  !selected.maintenance &&
+                  !selected.occupied
+                "
+                v-model="walkMinutes"
+                v-model:package-name="packageName"
+                :rules="selected.pricing"
+                :hourly="selected.hourly"
+                :discount="member(customerId)?.discountPercent"
+                :next="nextBooking"
+                :from="now"
+              />
+              <p v-else>Table unavailable for a walk-in.</p>
+              <button
+                type="button"
+                :disabled="
+                  (selected?.pricing?.overtime && !!nextBooking) ||
+                  !customerId ||
+                  !selected ||
+                  (walkMinutes !== 0 && !validDuration(walkMinutes)) ||
+                  conflictsWithBooking(now, walkMinutes, nextBooking) ||
+                  selected.occupied ||
+                  selected.maintenance ||
+                  reserved
+                "
+                @click="play(tableId)"
+              >
+                Start member walk-in
               </button>
             </div>
           </template>
-          <div
-            v-if="!self && selected && members && access.enabled('TIMERS')"
-            class="walk"
-          >
-            <h3>Member walk-in</h3>
-            <PlayDuration
-              v-if="
-                selected.hourly &&
-                !reserved &&
-                !selected.maintenance &&
-                !selected.occupied
-              "
-              v-model="walkMinutes"
-              v-model:package-name="packageName"
-              :rules="selected.pricing"
-              :hourly="selected.hourly"
-              :discount="member(customerId)?.discountPercent"
-              :next="nextBooking"
-              :from="now"
-            />
-            <p v-else>Table unavailable for a walk-in.</p>
-            <button
-              type="button"
-              :disabled="
-                (selected?.pricing?.overtime && !!nextBooking) ||
-                !customerId ||
-                !selected ||
-                (walkMinutes !== 0 && !validDuration(walkMinutes)) ||
-                conflictsWithBooking(now, walkMinutes, nextBooking) ||
-                selected.occupied ||
-                selected.maintenance ||
-                reserved
-              "
-              @click="play(tableId)"
-            >
-              Start member walk-in
-            </button>
-          </div>
-        </template>
-      </form>
+        </form>
+      </div>
       <h3 v-if="reservations">Current and upcoming reservations</h3>
-      <p v-if="reservations && !upcoming.length">No reservations yet.</p>
+      <p v-if="reservations && !upcoming.length" class="empty">
+        <UIcon name="i-lucide-calendar-days" />No reservations yet.
+      </p>
       <article v-for="r in upcoming" :key="r.id" class="box">
         <div class="floor-head">
           <strong
@@ -364,6 +374,82 @@ function play(id: string, reservationId?: string) {
   </section>
 </template>
 <style scoped>
+.booking-layout {
+  display: grid;
+  gap: var(--gap);
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+}
+@media (min-width: 960px) {
+  .booking-layout {
+    grid-template-columns: minmax(16rem, 1fr) minmax(0, 1.85fr);
+  }
+}
+.booking-layout .account-card.personal {
+  background:
+    radial-gradient(ellipse at top right, #177862, transparent 70%), var(--club);
+  color: white;
+  border: 0;
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  padding: var(--pad);
+}
+.personal::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: repeating-radial-gradient(
+    circle at 105% 0%,
+    transparent 0 11px,
+    #ffffff20 12px,
+    transparent 13px
+  );
+  mask-image: linear-gradient(260deg, black, transparent 52%);
+  z-index: -1;
+}
+.personal p {
+  color: #d4eee7;
+}
+.personal .kicker {
+  color: var(--rail-active);
+}
+.personal .club-member {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  font-weight: 650;
+  margin-bottom: 0.5rem;
+}
+.personal .club-member .iconify {
+  width: 1.8rem;
+  height: 1.8rem;
+}
+.personal strong {
+  font-size: 1.1rem;
+  letter-spacing: -0.02em;
+}
+.personal strong + strong {
+  padding-top: 1rem;
+  border-top: 1px solid #ffffff38;
+  font-size: 0.94rem;
+  color: #a9f5d3;
+}
+.personal p:last-child {
+  font-size: 0.86rem;
+}
+.booking-layout form h3 {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+.booking-layout form h3 .iconify {
+  color: var(--accent);
+}
+article.box {
+  border-left: 4px solid var(--accent);
+}
+
 .walk {
   display: grid;
   gap: 0.85rem;

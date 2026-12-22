@@ -1,34 +1,86 @@
 <script setup lang="ts">
 defineProps<{ playing: boolean }>()
+const id = useId()
+const balls = [
+  [0, 0, '#ffce44'],
+  [1, -1, '#ed6b4f'],
+  [1, 1, '#f7faf7'],
+  [2, -2, '#4778e8'],
+  [2, 0, '#131926'],
+  [2, 2, '#ffc34a'],
+  [3, -3, '#fff7e7'],
+  [3, -1, '#f0842b'],
+  [3, 1, '#844989'],
+  [3, 3, '#ef5f49'],
+] as const
 </script>
 <template>
-  <svg class="table-art" viewBox="0 0 100 58" fill="none" aria-hidden="true">
-    <rect x="1" y="3" width="98" height="54" rx="8" fill="#112d29" />
-    <rect x="1" y="1" width="98" height="53" rx="8" fill="#20443c" />
-    <rect x="6" y="6" width="88" height="43" rx="4" fill="#006047" />
-    <rect x="9" y="9" width="82" height="37" rx="2" fill="currentColor" />
-    <path
-      d="M29 9V46M29 18a9 9 0 1 0 0 18"
-      stroke="#fff"
-      stroke-opacity=".42"
-      stroke-width=".65"
+  <svg class="table-art" viewBox="0 0 126 74" fill="none" aria-hidden="true">
+    <defs>
+      <linearGradient :id="id + 'rim'" x2="0" y2="1">
+        <stop stop-color="#37444b" />
+        <stop offset="1" stop-color="#172729" />
+      </linearGradient>
+      <radialGradient :id="id + 'felt'" r=".69">
+        <stop stop-color="white" stop-opacity=".09" />
+        <stop offset=".73" stop-color="#001922" stop-opacity=".06" />
+        <stop offset="1" stop-color="#001922" stop-opacity=".42" />
+      </radialGradient>
+    </defs>
+    <rect x="1" y="4" width="124" height="69" rx="10" fill="#0c1e21" />
+    <rect
+      x="1"
+      y="1"
+      width="124"
+      height="68"
+      rx="10"
+      :fill="'url(#' + id + 'rim)'"
     />
-    <g fill="#0a1716">
-      <circle v-for="x in [8, 50, 92]" :key="x" :cx="x" cy="8" r="3.6" />
-      <circle v-for="x in [8, 50, 92]" :key="'p' + x" :cx="x" cy="47" r="3.6" />
+    <rect x="7" y="7" width="112" height="56" rx="5" fill="currentColor" />
+    <rect
+      x="9"
+      y="9"
+      width="108"
+      height="52"
+      rx="4"
+      :fill="'url(#' + id + 'felt)'"
+      stroke="#092c2d"
+      stroke-opacity=".35"
+      stroke-width="2"
+    />
+    <path
+      d="M36 11V59M36 24a11 11 0 1 0 0 22"
+      stroke="white"
+      stroke-opacity=".38"
+      stroke-width=".7"
+    />
+    <path
+      d="M21 4H55M76 4H110M21 66H55M76 66H110"
+      stroke="#f2d9a5"
+      stroke-dasharray="1.4 13"
+      stroke-width="1.3"
+    />
+    <g v-for="x in [9, 63, 117]" :key="x" fill="#09161a" stroke="#ffffff23">
+      <circle :cx="x" cy="9" r="4.3" />
+      <circle :cx="x" cy="61" r="4.3" />
     </g>
-    <path
-      d="M18 3.6H43M57 3.6H82M18 51.6H43M57 51.6H82"
-      stroke="#faf6d3"
-      stroke-dasharray="1.2 10.8"
-      stroke-width="1.2"
-    />
-    <circle cx="29" cy="27" r="2.5" fill="white" />
+    <circle cx="36" cy="35" r="3" fill="#fffdf4" />
     <g v-if="playing">
-      <circle cx="48" cy="37" r="2.5" fill="#ffd267" />
-      <circle cx="70" cy="18" r="2.5" fill="#ff8c68" />
-      <circle cx="64" cy="27" r="2.5" fill="#10211e" />
+      <circle cx="53" cy="46" r="3" fill="#ffcc37" />
+      <circle cx="73" cy="18" r="3" fill="#ff7658" />
+      <circle cx="85" cy="41" r="3" fill="#111820" />
     </g>
-    <path v-else d="M62 27L74 20V34Z" fill="#ffcf69" />
+    <g v-else>
+      <circle
+        v-for="([x, y, c], i) in balls"
+        :key="i"
+        :cx="78 + x * 5"
+        :cy="35 + y * 2.9"
+        r="2.85"
+        :fill="c"
+        stroke="#0003"
+        stroke-width=".4"
+      />
+    </g>
   </svg>
 </template>

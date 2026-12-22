@@ -153,7 +153,7 @@ const rounding = {
 .settings {
   display: grid;
   gap: var(--gap);
-  max-width: 54rem;
+  max-width: 68rem;
   min-width: 0;
   padding: var(--pad);
   border: 1px solid var(--edge);
@@ -165,12 +165,21 @@ dl {
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
   gap: 1rem;
 }
+dl > div {
+  padding: 1rem;
+  background: var(--soft);
+  border-radius: var(--control-radius);
+}
 dt {
-  font-weight: 650;
+  font-weight: 600;
+  font-size: 0.84rem;
+  color: var(--muted);
 }
 dd {
   margin: 0.3rem 0 0;
-  color: var(--muted);
+  color: var(--ink);
+  font-size: 1.05rem;
+  font-weight: 650;
 }
 h3 {
   font-weight: 650;

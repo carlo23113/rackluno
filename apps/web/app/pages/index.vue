@@ -212,7 +212,10 @@ function choice(event: Event) {
         <div class="workspace">
           <section v-if="view !== 'reports'" class="branch-switch">
             <UIcon name="i-lucide-map-pin" />
-            <h2>{{ access.selected?.name ?? 'No branch assigned' }}</h2>
+            <div class="branch-label">
+              <small>Branch</small>
+              <h2>{{ access.selected?.name ?? 'No branch assigned' }}</h2>
+            </div>
             <template v-if="access.branches.length">
               <UIcon name="i-lucide-chevron-down" />
               <select
@@ -232,6 +235,9 @@ function choice(event: Event) {
             aria-label="Workspace"
           >
             <template v-if="access.branches.length">
+              <span class="nav-label">{{
+                customer ? 'My club' : 'Operations'
+              }}</span>
               <button
                 v-if="!customer"
                 :aria-current="
@@ -285,9 +291,11 @@ function choice(event: Event) {
                 <UIcon name="i-lucide-chart-no-axes-combined" />Reports
               </button>
             </template>
+            <span v-if="owner" class="nav-label admin-start"
+              >Administration</span
+            >
             <button
               v-if="owner"
-              class="admin-start"
               :aria-current="view === 'branches' ? 'page' : undefined"
               @click="view = 'branches'"
             >

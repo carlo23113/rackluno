@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ProductArt from './ProductArt.vue'
 import { useAccess } from '../stores/access'
 const access = useAccess()
 const tracked = computed(() => access.enabled('INVENTORY'))
@@ -97,7 +98,7 @@ function pay(payments: { method: Tender; amount: number }[]) {
     <div class="floor-head">
       <h2>Point of sale</h2>
       <div class="controls">
-        <span v-if="state" class="shift">{{
+        <span v-if="state" class="shift" :class="{ open }">{{
           open ? 'Shift open' : 'Shift closed'
         }}</span>
         <button :disabled="!live || panel?.busy" @click="panel?.open()">
@@ -175,6 +176,7 @@ function pay(payments: { method: Tender; amount: number }[]) {
               }}</small
               ><UIcon name="i-lucide-plus"
             /></span>
+            <ProductArt :name="item.name" />
             <strong>{{ item.name }}</strong>
             <span class="price">{{ php(item.price) }}</span>
           </button>
@@ -234,7 +236,10 @@ function pay(payments: { method: Tender; amount: number }[]) {
             @pay="pay"
           />
         </template>
-        <p v-else-if="!session">Select a product to start a sale.</p>
+        <p v-else-if="!session" class="cart-empty">
+          <UIcon name="i-lucide-shopping-basket" />Select a product to start a
+          sale.
+        </p>
         <button v-if="!session && !open" class="primary" @click="panel?.open()">
           Open a shift to sell
         </button>
@@ -285,6 +290,27 @@ h3 {
   flex: 1 1 11rem;
   min-width: 0;
 }
+.shift {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  background: var(--soft);
+  border: 1px solid var(--edge);
+  padding: 0.4rem 0.7rem;
+  border-radius: 2rem;
+}
+.shift:before {
+  content: '';
+  background: currentColor;
+  width: 0.42rem;
+  height: 0.42rem;
+  border-radius: 50%;
+}
+.shift.open {
+  background: var(--tint);
+  border-color: transparent;
+  color: var(--accent);
+}
 .shift,
 small {
   color: var(--muted);
@@ -318,7 +344,7 @@ aside {
   gap: 0.35rem;
 }
 .products button strong {
-  margin-top: 1.2rem;
+  margin-top: 0.35rem;
   font-size: 1.04rem;
 }
 .price,
@@ -348,6 +374,7 @@ h3 {
   }
   .products {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-auto-rows: max-content;
     max-height: 40vh;
     overflow: auto;
   }

@@ -111,6 +111,24 @@ function status(t: FloorTable) {
     : (t.play?.status ?? (held(t) ? 'Reserved' : 'Available'))
 }
 const query = ref('')
+const room = ref('')
+const rooms = computed(() =>
+  [...new Set(tables.value.map((t) => t.room))].sort(),
+)
+watch(rooms, (next) => {
+  if (!next.includes(room.value)) room.value = ''
+})
+const inPlay = computed(
+  () =>
+    tables.value.filter(
+      (t) => t.play && t.play.status !== 'Awaiting settlement',
+    ).length,
+)
+const utilization = computed(() =>
+  tables.value.length
+    ? Math.round((100 * inPlay.value) / tables.value.length)
+    : 0,
+)
 const filter = ref('All')
 const filters = computed(() =>
   [
@@ -140,12 +158,14 @@ const filtered = computed(() =>
   tables.value.filter(
     (t) =>
       (filter.value === 'All' || status(t) === filter.value) &&
+      (plan.value || !room.value || t.room === room.value) &&
       [t.name, t.category].some((text) =>
         text.toLowerCase().includes(query.value.trim().toLowerCase()),
       ),
   ),
 )
 function resetFilters() {
+  room.value = ''
   query.value = ''
   filter.value = 'All'
 }
@@ -284,7 +304,13 @@ async function submit(
     </div>
     <p v-if="error" role="alert">{{ error }}</p>
     <button v-if="!live" @click="retry">Retry connection</button>
-    <p v-if="manage && tableLimitReached" id="table-limit" role="status">
+    <p
+      v-if="manage && tableLimitReached"
+      class="limit-note"
+      id="table-limit"
+      role="status"
+    >
+      <UIcon name="i-lucide-info" />
       {{ limitMessage }}
     </p>
     <p v-if="loaded && !tables.length && !error && !tableLimitReached">
@@ -295,17 +321,42 @@ async function submit(
           : 'Ask a manager to add tables.'
       }}
     </p>
-    <div v-if="tables.length" class="table-tools">
+    <div v-if="tables.length" class="floor-overview">
+      <div class="occupancy">
+        <div class="usage-ring" :style="{ '--used': utilization + '%' }">
+          <strong>{{ utilization }}%</strong>
+        </div>
+        <div>
+          <strong>Table occupancy</strong
+          ><span>{{ inPlay }} of {{ tables.length }} in play</span>
+        </div>
+      </div>
       <div class="filters-row" role="group" aria-label="Table status">
         <button
           v-for="f in filters"
           :key="f.label"
+          :data-state="f.label"
           :aria-pressed="filter === f.label"
           @click="filter = f.label"
         >
-          {{ f.label }} <span>{{ f.count }}</span>
+          <span class="filter-label">{{ f.label }}</span>
+          <strong>{{ f.count }}</strong>
         </button>
       </div>
+    </div>
+    <div v-if="tables.length" class="table-tools">
+      <h3>
+        {{ plan ? 'Floor layout' : 'Tables' }}
+        <small>{{ filtered.length }}</small>
+      </h3>
+      <select
+        v-if="!plan && rooms.length > 1"
+        aria-label="Filter by room"
+        v-model="room"
+      >
+        <option value="">All rooms</option>
+        <option v-for="r in rooms" :key="r">{{ r }}</option>
+      </select>
       <div class="field search">
         <UIcon name="i-lucide-search" /><input
           v-model="query"
@@ -341,7 +392,10 @@ async function submit(
           ><strong>{{ t.name }}</strong
           ><span class="state">{{ status(t) }}</span></span
         >
-        <span class="table-info">
+        <span
+          class="table-info"
+          :class="{ premium: t.category.toLowerCase() === 'premium' }"
+        >
           <TableArt :playing="!!t.play" />
           <span class="meta"
             >{{ t.category
@@ -665,5 +719,203 @@ async function submit(
 .urgent [role='alert'] {
   padding: 0;
   background: none;
+}
+
+.floor-overview {
+  display: grid;
+  grid-template-columns: minmax(14rem, 1fr) 2.9fr;
+  gap: var(--tile-gap);
+  margin-top: 0.35rem;
+}
+.occupancy {
+  background: var(--club);
+  border-radius: var(--radius);
+  padding: 1.1rem;
+  display: flex;
+  align-items: center;
+  gap: 0.95rem;
+  color: white;
+  box-shadow: var(--shadow);
+}
+.occupancy span {
+  display: block;
+  color: #c5eee1;
+  font-size: 0.84rem;
+  margin-top: 0.2rem;
+}
+.usage-ring {
+  width: 4rem;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: conic-gradient(var(--rail-active) var(--used), #ffffff26 0);
+  padding: 5px;
+  flex: none;
+}
+.usage-ring strong {
+  display: grid;
+  place-items: center;
+  height: 100%;
+  border-radius: 50%;
+  background: #0c3c39;
+  font-variant-numeric: tabular-nums;
+}
+.filters-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(8rem, 100%), 1fr));
+  gap: 0.7rem;
+  align-items: stretch;
+}
+.filters-row button {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  --tone: var(--muted);
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.15rem;
+  padding: 1rem 1.2rem;
+  box-shadow: var(--shadow);
+  border-radius: var(--radius);
+}
+.filters-row [data-state='Available'] {
+  --tone: var(--accent);
+}
+.filters-row [data-state='Playing'] {
+  --tone: var(--blue);
+}
+.filters-row :is([data-state='Paused'], [data-state='Reserved']) {
+  --tone: var(--amber);
+}
+.filters-row [data-state='Awaiting settlement'] {
+  --tone: var(--red);
+}
+.filter-label {
+  font-size: 0.85rem;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  color: var(--muted);
+  font-weight: 600;
+  text-align: left;
+}
+.filter-label:before {
+  content: '';
+  width: 0.52rem;
+  aspect-ratio: 1;
+  background: var(--tone);
+  border-radius: 50%;
+  flex: none;
+}
+.filters-row strong {
+  font-size: 1.65rem;
+  line-height: 1.3;
+  letter-spacing: -0.04em;
+}
+.filters-row button[aria-pressed='true'] {
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 0.5px var(--accent);
+  background: var(--tint);
+  --tone: var(--accent);
+}
+.filters-row button[aria-pressed='true'] :is(strong, .filter-label) {
+  color: var(--accent);
+}
+.table-tools {
+  justify-content: flex-end;
+}
+.table-tools h3 {
+  margin-right: auto;
+  font-size: 1.2rem;
+  letter-spacing: -0.03em;
+}
+.table-tools small {
+  color: var(--muted);
+  font-size: 0.84rem;
+  margin-left: 0.25rem;
+}
+.table-tools select {
+  width: auto;
+  max-width: 13rem;
+  font-size: 0.92rem;
+}
+.table-info {
+  padding: 0.25rem 0;
+  gap: 1.15rem;
+}
+.table-info.premium .table-art {
+  color: #2883bc;
+}
+.table-info .meta {
+  font-size: 0.88rem;
+}
+.table-info .meta strong {
+  font-size: 1.05rem;
+}
+.tile-head strong {
+  font-size: 1.18rem;
+}
+.table-tile {
+  position: relative;
+  gap: 0.8rem;
+}
+.table-tile:not([data-state='Available']) {
+  border-color: color-mix(in srgb, var(--state) 40%, var(--edge));
+}
+.table-tile:enabled:hover {
+  border-color: var(--state);
+  box-shadow: 0 5px 18px #14293712;
+}
+@media (max-width: 900px) {
+  .floor-overview {
+    grid-template-columns: 1fr;
+  }
+  .occupancy {
+    padding: 0.75rem 1rem;
+  }
+  .usage-ring {
+    width: 3rem;
+    padding: 4px;
+    font-size: 0.85rem;
+  }
+  .occupancy div:last-child {
+    display: flex;
+    flex: 1;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.25rem;
+  }
+}
+@media (max-width: 620px) {
+  .floor-overview,
+  .filters-row {
+    gap: 0.5rem;
+  }
+  .floor-overview {
+    margin-top: 0;
+  }
+  .filters-row {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .filters-row button {
+    padding: 0.65rem 0.6rem;
+    overflow-wrap: anywhere;
+  }
+  .filter-label {
+    font-size: 0.76rem;
+    gap: 0.3rem;
+  }
+  .filter-label:before {
+    width: 0.38rem;
+  }
+  .filters-row strong {
+    font-size: 1.25rem;
+  }
+  .table-tools h3 {
+    display: none;
+  }
+  .table-tools select {
+    width: 100%;
+    max-width: none;
+  }
 }
 </style>
