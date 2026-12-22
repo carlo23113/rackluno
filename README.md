@@ -38,6 +38,8 @@ pnpm dev
 
 Open [RackLuno](http://localhost:3000) and [API health](http://localhost:3001/health). Use localhost consistently for cookies and origin validation. The API reads `WEB_ORIGIN`. The web app defaults to `http://localhost:3001` and accepts `NUXT_PUBLIC_API` at runtime.
 
+If you see **Could not connect**, check [API health](http://localhost:3001/health) first. The web app can load while the API is offline. If the development terminal stays on **Waiting for graceful termination**, stop the development command, run `pnpm dev` again and refresh the page after API health returns `{"status":"ok"}`. Health checks the listener only. Sign in and open the floor to verify database access and live updates. A development restart requires no reset or reseed.
+
 ### One development database
 
 Use [the client portal](http://localhost:3000/) and [the platform portal](http://localhost:3000/platform) on the same web server. Both use the API at `http://localhost:3001`. The API and Prisma Studio read the root `.env`. The Compose database is `rackluno` at `127.0.0.1:5434` in the persistent `rackluno_data` volume. Keep Docker Desktop running. After a restart, run the Compose command above, then `pnpm dev` and `pnpm db:studio` in separate terminals. Existing data persists without seeding again.

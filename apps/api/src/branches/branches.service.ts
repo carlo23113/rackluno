@@ -227,10 +227,12 @@ export class BranchService {
     try {
       return await this.db.$transaction(async (tx) => {
         await this.membership(tx, actorId, businessId, true)
-        if (
-          !(await tx.branch.findFirst({ where: { businessId, id: branchId } }))
-        )
-          throw new NotFoundException()
+        // Match the floor's branch-before-business lock order. Creating the
+        // membership takes a business key lock before the assignment insert.
+        const branches = await tx.$queryRaw<
+          { id: string }[]
+        >`SELECT id FROM "Branch" WHERE "businessId"=${businessId} AND id=${branchId} FOR KEY SHARE`
+        if (!branches.length) throw new NotFoundException()
         const { id: userId } = await tx.user.create({
           data: {
             email,

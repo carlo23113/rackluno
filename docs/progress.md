@@ -1,5 +1,13 @@
 # RackLuno progress
 
+## Development API restart recovery · 2026-12-23
+
+The API watcher stalled during shutdown while an established display connection continued polling after Prisma disconnected. The web app and PostgreSQL remained reachable. Restarted the stalled API child and verified local owner sign-in, audit history, session refresh and live floor connectivity. Nest now closes lingering connections on non-production shutdown. Prisma disconnects after the HTTP server closes. Production retains graceful HTTP shutdown.
+
+An isolated restart with Chrome on the live floor and display polling active completed in 7 ms with no server errors on the polling requests. The floor reconnected automatically. A separate PostgreSQL deadlock during verification exposed a conflicting lock order for employee creation. The employee transaction now takes the branch key lock before creating the business membership. A disposable concurrency check verified that the competing business lock could be acquired immediately and the pending employee creation completed after branch release.
+
+Passed `pnpm lint`, `pnpm typecheck`, `pnpm test` (53), `pnpm build`, `pnpm migrate` and `pnpm seed` on isolated databases, `pnpm test:integration` (38), `TEST_MAILPIT=1 PLAYWRIGHT_CHANNEL=chrome pnpm test:e2e --workers=1 --global-timeout=240000` (16) and `git diff --check`. No schema changes or deployment.
+
 ## Dedicated audit log viewer · 2026-12-23
 
 Business owners can review the existing business and branch audit events at `/audit`. The new `AUDIT` employee permission is opt-in and limited to assigned branches. Platform owners review platform events at `/platform?view=audit`. The two authenticated feeds stay separate. Personal account events remain private. The viewer adds no write operations, migration or new event collection.
