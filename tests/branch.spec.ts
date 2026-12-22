@@ -27,7 +27,8 @@ test('switch branches and return signed-out visitors to sign-in', async ({
   await expect(page.getByText('manager', { exact: true })).toBeVisible()
   await test.step('Manage a product and verify its thumbnail in POS', () =>
     manageProduct(page))
-  await page.getByRole('button', { name: 'Sign out' }).click()
+  await page.getByRole('button', { name: 'Sign out', exact: true }).click()
+  await page.getByRole('button', { name: 'Sign out on this device' }).click()
   await expect(page).toHaveURL(/sign-in/)
   await page.goto('/')
   await expect(page).toHaveURL(/sign-in/)

@@ -82,6 +82,7 @@ export const staff = z.object({
   branchIds: z.array(id),
 })
 export const directoryUser = staff.extend({
+  canForceLogout: z.boolean(),
   openShiftBranchIds: z.array(z.string()),
   active: z.boolean(),
   permissions,
@@ -90,6 +91,8 @@ export const directoryUser = staff.extend({
 })
 export type DirectoryUser = z.infer<typeof directoryUser>
 const reason = z.string().trim().min(1).max(160)
+export const forceLogout = z.strictObject({ userId: id, reason })
+export const logoutAll = z.strictObject({})
 export const accountStatus = z.strictObject({
   userId: id,
   active: z.boolean(),

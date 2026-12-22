@@ -15,7 +15,7 @@ import { branch, staff } from '@rackluno/shared'
 
 import { base, login, send, type Login } from './client'
 const db = new PrismaClient()
-async function tokenFor(email: string) {
+async function sessionFor(email: string) {
   const cookie = randomBytes(48).toString('hex')
   await db.authSession.create({
     data: {
@@ -24,9 +24,14 @@ async function tokenFor(email: string) {
       expiresAt: new Date(Date.now() + 60000),
     },
   })
-  return session.parse(
-    await (await send('/auth/refresh', '', {}, 'refresh=' + cookie)).json(),
-  ).accessToken
+  const refreshed = await send('/auth/refresh', '', {}, 'refresh=' + cookie)
+  return {
+    token: session.parse(await refreshed.json()).accessToken,
+    cookie: refreshed.headers.get('set-cookie')!.split(';')[0]!,
+  }
+}
+async function tokenFor(email: string) {
+  return (await sessionFor(email)).token
 }
 
 let owner: Login, other: Login, cashier: Login, manager: Login
@@ -652,9 +657,83 @@ it('changes and resets one account atomically and revokes all of its sessions', 
   expect(
     await db.authSession.count({ where: { userId, revokedAt: null } }),
   ).toBe(0)
-  expect(await db.passwordEvent.count({ where: { userId } })).toBe(2)
+  expect(await db.accountEvent.count({ where: { userId } })).toBe(2)
 })
 
+it('revokes all devices and protects unrelated businesses and owners', async () => {
+  const email = crypto.randomUUID() + '@rackluno.test'
+  const branchId = owner.rows[0]!.id
+  const { userId } = staff.parse(
+    await (
+      await send(owner.path + '/users', owner.token, {
+        email,
+        branchId,
+        role: 'CASHIER',
+        password: crypto.randomUUID(),
+        reason,
+      })
+    ).json(),
+  )
+  const businessId = owner.rows[0]!.businessId
+  const devices = async () =>
+    Promise.all([sessionFor(email), sessionFor(email)])
+  const denied = async (sessions: Awaited<ReturnType<typeof devices>>) => {
+    for (const { token, cookie } of sessions) {
+      expect((await send('/me', token)).status).toBe(401)
+      expect((await send('/auth/refresh', '', {}, cookie)).status).toBe(401)
+    }
+  }
+  const first = await devices()
+  const path = '/auth/logout-all'
+  expect((await send(path, '', {})).status).toBe(401)
+  expect((await send(path, first[0].token, { userId })).status).toBe(400)
+  const response = await send(path, first[0].token, {}, first[0].cookie)
+  expect(response.status).toBe(204)
+  expect(response.headers.get('set-cookie')?.startsWith('refresh=;')).toBe(true)
+  await denied(first)
+  expect(
+    await db.accountEvent.count({ where: { userId, action: 'LOGOUT_ALL' } }),
+  ).toBe(1)
+
+  const second = await devices()
+  const force = (actor: Login, target = userId, why = reason) =>
+    send(actor.path + '/users/logout-all', actor.token, {
+      userId: target,
+      reason: why,
+    })
+  const admin = await db.membership.findFirstOrThrow({
+    where: { businessId, role: 'OWNER' },
+  })
+  expect((await force(owner, admin.userId)).status).toBe(404)
+  expect((await force(owner, userId, ' ')).status).toBe(400)
+  expect((await force(manager)).status).toBe(403)
+  expect((await force(other)).status).toBe(404)
+  expect((await send('/me', second[0].token)).status).toBe(200)
+  const shift = await db.shift.create({
+    data: { userId, businessId, branchId, opening: 0 },
+  })
+  expect((await force(owner)).status).toBe(204)
+  await denied(second)
+  expect(
+    await db.shift.findUniqueOrThrow({ where: { id: shift.id } }),
+  ).toMatchObject({ closedAt: null })
+  await db.shift.update({
+    where: { id: shift.id },
+    data: { closedAt: new Date(), counted: 0 },
+  })
+  expect(
+    await db.audit.count({
+      where: { businessId, targetId: userId, reason, action: 'FORCE_LOGOUT' },
+    }),
+  ).toBe(1)
+  const current = await tokenFor(email)
+  await db.membership.create({
+    data: { businessId: other.rows[0]!.businessId, userId, role: 'CUSTOMER' },
+  })
+  expect((await force(owner)).status).toBe(404)
+  expect((await force(other)).status).toBe(404)
+  expect((await send('/me', current)).status).toBe(200)
+})
 it('allows a single rotation and revokes session on logout', async () => {
   const rotate = (cookie: string) => send('/auth/refresh', '', {}, cookie)
   const pair = await Promise.all([rotate(owner.cookie), rotate(owner.cookie)])

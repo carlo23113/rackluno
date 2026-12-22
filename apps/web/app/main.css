@@ -1537,6 +1537,11 @@ button:not(.table-tile):disabled {
 .password-link:hover {
   text-decoration: underline;
 }
+.logout-options {
+  display:grid;
+  gap:var(--gap);
+  overflow-wrap:anywhere;
+}
 .password-dialog {
   margin: auto;
   width: min(94vw, 28rem);

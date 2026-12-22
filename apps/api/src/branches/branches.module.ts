@@ -12,6 +12,7 @@ import {
 } from '@nestjs/common'
 import { FloorModule } from '../floor/floor.module'
 import {
+  forceLogout,
   accountStatus,
   updateAccess,
   assignment,
@@ -60,6 +61,16 @@ class BranchController {
       business,
       parse(createEmployee, body),
     )
+  }
+  @Post('businesses/:businessId/users/logout-all')
+  @HttpCode(204)
+  logoutAll(
+    @Actor() actor: string,
+    @Business() business: string,
+    @Body() body: unknown,
+  ) {
+    const { userId, reason } = parse(forceLogout, body)
+    return this.service.forceLogout(actor, business, userId, reason)
   }
   @Post('businesses/:businessId/users/status')
   @HttpCode(204)

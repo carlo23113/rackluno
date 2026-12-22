@@ -6,6 +6,8 @@ import {
   Logger,
   UnauthorizedException,
 } from '@nestjs/common'
+import { Subject } from 'rxjs'
+import type { Prisma } from '@rackluno/database'
 import { JwtService } from '@nestjs/jwt'
 import { createHash, randomBytes } from 'node:crypto'
 import { PasswordMail, resetMinutes } from './password-mail'
@@ -18,6 +20,8 @@ const digest = (value: string) =>
   createHash('sha256').update(value).digest('hex')
 @Injectable()
 export class AuthService {
+  private readonly revoked = new Subject<readonly string[]>()
+  readonly revokedSessions = this.revoked.asObservable()
   private readonly dummy = hash(token())
   constructor(
     @Inject(Database) private db: Database,
@@ -132,7 +136,7 @@ export class AuthService {
     resetDigest?: string,
   ) {
     const passwordHash = await hash(password, { type: argon2id })
-    await this.db.$transaction(async (tx) => {
+    const revoked = await this.db.$transaction(async (tx) => {
       const now = new Date()
       const result = await tx.user.updateMany({
         where: {
@@ -143,18 +147,43 @@ export class AuthService {
         data: { passwordHash, resetDigest: null, resetExpiresAt: null },
       })
       if (!result.count) throw new BadRequestException()
-      await tx.authSession.updateMany({
-        where: { userId, revokedAt: null },
-        data: { revokedAt: now },
-      })
-      await tx.passwordEvent.create({
+      await tx.accountEvent.create({
         data: {
           userId,
           action: resetDigest ? 'PASSWORD_RESET' : 'PASSWORD_CHANGE',
           at: now,
         },
       })
+      return this.revokeSessions(tx, userId, now)
     })
+    this.revoked.next(revoked)
+  }
+  private async revokeSessions(
+    tx: Prisma.TransactionClient,
+    userId: string,
+    revokedAt: Date,
+  ) {
+    const rows = await tx.authSession.updateManyAndReturn({
+      where: { userId, revokedAt: null },
+      data: { revokedAt },
+      select: { id: true },
+    })
+    return rows.map((row) => row.id)
+  }
+  async logoutAll(
+    userId: string,
+    authorizeAndAudit?: (tx: Prisma.TransactionClient) => Promise<void>,
+  ) {
+    const revoked = await this.db.$transaction(async (tx) => {
+      // Both paths lock the user against concurrent sign-in before revocation.
+      if (authorizeAndAudit) await authorizeAndAudit(tx)
+      else {
+        await tx.$queryRaw`SELECT id FROM "User" WHERE id=${userId} FOR UPDATE`
+        await tx.accountEvent.create({ data: { userId, action: 'LOGOUT_ALL' } })
+      }
+      return this.revokeSessions(tx, userId, new Date())
+    })
+    this.revoked.next(revoked)
   }
   async rotate(value?: string) {
     if (!value) throw new UnauthorizedException()
@@ -196,6 +225,6 @@ export class AuthService {
       },
     })
     if (!session) throw new UnauthorizedException()
-    return session.userId
+    return { userId: session.userId, sessionId: session.id }
   }
 }

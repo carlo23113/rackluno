@@ -125,17 +125,6 @@ watch(
 )
 watch([view, role], revealCurrentPage, { flush: 'post' })
 onMounted(revealCurrentPage)
-let timer: ReturnType<typeof setInterval>
-onMounted(() => {
-  timer = setInterval(access.checkAccess, 20000)
-  window.addEventListener('focus', access.checkAccess)
-  window.addEventListener('online', access.checkAccess)
-})
-onUnmounted(() => {
-  clearInterval(timer)
-  window.removeEventListener('focus', access.checkAccess)
-  window.removeEventListener('online', access.checkAccess)
-})
 watch(
   () => access.membership?.access.allowed,
   (allowed, previous) => {

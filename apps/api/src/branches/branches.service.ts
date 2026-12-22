@@ -21,6 +21,7 @@ import {
   type CreateEmployee,
 } from '@rackluno/shared'
 import { FloorEvents } from '../floor/floor.events'
+import { AuthService } from '../auth/auth.service'
 import { Database } from '../db'
 import { branchScope } from './access'
 
@@ -28,6 +29,7 @@ import { branchScope } from './access'
 export class BranchService {
   constructor(
     @Inject(Database) private db: Database,
+    @Inject(AuthService) private auth: AuthService,
     @Inject(FloorEvents) private events: FloorEvents,
   ) {}
   async me(id: string) {
@@ -97,7 +99,13 @@ export class BranchService {
         role: employeesOnly ? { notIn: ['OWNER', 'CUSTOMER'] } : undefined,
       },
       include: {
-        user: { select: { email: true } },
+        user: {
+          select: {
+            email: true,
+            platformOwner: true,
+            _count: { select: { memberships: true } },
+          },
+        },
         assignments: true,
         ...(!employeesOnly && {
           shifts: {
@@ -114,6 +122,11 @@ export class BranchService {
         ...m,
         permissions: effectivePermissions(m),
         email: m.user.email,
+        canForceLogout:
+          m.active &&
+          m.role !== 'OWNER' &&
+          !m.user.platformOwner &&
+          m.user._count.memberships === 1,
         openShiftBranchIds: m.shifts?.map((s) => s.branchId) ?? [],
         branchIds: m.assignments.map((a) => a.branchId),
       })),
@@ -195,6 +208,36 @@ export class BranchService {
         throw new ConflictException()
       throw error
     }
+  }
+  async forceLogout(
+    actorId: string,
+    businessId: string,
+    userId: string,
+    reason: string,
+  ) {
+    await this.auth.logoutAll(userId, async (tx) => {
+      await this.membership(tx, actorId, businessId, true)
+      // Sessions are account-wide. A tenant cannot end access at another business.
+      const target = await tx.$queryRaw<{ id: string }[]>`
+        SELECT u.id FROM "User" u JOIN "Membership" m ON m."userId" = u.id
+        WHERE m."businessId" = ${businessId} AND u.id = ${userId}
+          AND m.active AND m.role <> 'OWNER' AND NOT u."platformOwner"
+        FOR UPDATE OF u, m`
+      if (
+        !target.length ||
+        (await tx.membership.count({ where: { userId } })) !== 1
+      )
+        throw new NotFoundException()
+      await tx.audit.create({
+        data: {
+          actorId,
+          businessId,
+          targetId: userId,
+          reason,
+          action: 'FORCE_LOGOUT',
+        },
+      })
+    })
   }
   async changeStatus(
     actorId: string,

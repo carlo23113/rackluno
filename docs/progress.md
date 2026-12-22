@@ -1,5 +1,13 @@
 # RackLuno progress
 
+## Force logout from all devices · 2026-12-22
+
+The header offers local and all-device sign-out. Business owners can select **Users → Force logout** for active employees and customers whose accounts belong exclusively to the business. A reason is required. The server protects owners, platform administrators and accounts with multiple memberships. Session revocation and audit recording commit together. Live floor connections disconnect after commit. Foreground portals recheck on focus, reconnect and at 20-second intervals. Shifts and account status remain unchanged.
+
+Passed `pnpm generate`, `pnpm --filter @rackluno/shared build`, `pnpm migrate` and `pnpm seed` (isolated database), `pnpm lint`, `pnpm typecheck`, `pnpm test` (43), `pnpm build`, `pnpm test:integration` (34), `TEST_MAILPIT=1 PLAYWRIGHT_CHANNEL=chrome pnpm test:e2e --workers=1` (15), and `git diff --check`. Verified separate Chrome contexts for an owner and two employee devices, self-service logout, fresh sign-in, cross-business denial, open shift preservation, token rejection and a live socket disconnect. No production deployment.
+
+In `packages/database`, `node --env-file=../../.env node_modules/prisma/build/index.js validate` passed. Running the same CLI with `migrate diff --from-schema-datasource prisma/schema.prisma --to-schema-datamodel prisma/schema.prisma --exit-code` returned 2 for pre-existing foreign key differences on Business, PlatformAudit and SubscriptionInvoice. Comparing the HEAD schema to the updated schema with `migrate diff --from-schema-datamodel "$base/schema.prisma" --to-schema-datamodel prisma/schema.prisma --exit-code` returned 0. The AccountEvent mapping requires no migration. The unrelated differences remain unchanged.
+
 ## Deactivation troubleshooting · 2026-12-22
 
 The owner directory now returns open shift branch IDs for each account. The deactivation dialog lists the affected branches and explains how the employee can reconcile the drawer. **Check shifts again** refreshes eligibility and keeps the reason when a shift opens during editing. A stale account version refreshes the directory and asks the owner to review the account separately. No schema change was needed.

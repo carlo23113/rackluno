@@ -56,6 +56,16 @@ Use **Hide sidebar** in the desktop header to give the current page more room. *
 - **Customers** can check membership details and upcoming reservations in **Bookings** and choose a time from **Calendar** when available.
 - **Platform owners** can use the count beside **Invoices** and the **Awaiting review** filter to find submitted payments.
 
+### Sign out on all devices
+
+Select **Sign out** in the header. **Sign out on this device** ends the current browser session. **Sign out on all devices** ends every session for your account, including the current browser, across businesses. The choice is available to employees, customers, business owners and platform administrators.
+
+Business owners can open **Users**, find an active employee or customer, select **Force logout**, enter a reason and confirm. This action is available only for accounts belonging exclusively to that business. An owner cannot force logout for another owner, a platform administrator or a shared account. Shared account holders can sign themselves out everywhere.
+
+Both all-device actions invalidate access and refresh credentials on the server. Connected live floor clients disconnect. Other open pages check their session on focus, reconnect and every 20 seconds while running. Offline devices need to reconnect to see the change. Open cashier shifts, table timers, permissions and passwords stay unchanged. The user can sign in again immediately. To block future access to a business, use **Deactivate**.
+
+The API accepts an empty JSON object at `POST /auth/logout-all` and requires `userId` and `reason` at `POST /businesses/:businessId/users/logout-all`. Self-service sign-out records `LOGOUT_ALL` in the account event log. Owner actions record `FORCE_LOGOUT` with the actor, business, target, time and reason in the business audit log. Run `pnpm generate` and `pnpm --filter @rackluno/shared build` before restarting an existing checkout. Prisma's `AccountEvent` model maps to the existing `PasswordEvent` table, so this change needs no database migration.
+
 ### Password recovery and changes
 
 On **Sign in**, select **Forgot password?** and enter your account email. The response is the same for registered and unknown addresses. Each link works once and expires after 15 minutes. Wait one minute before requesting another email. A newly issued link replaces the previous one.

@@ -7,6 +7,22 @@ const mode = useColorMode()
 const online = ref(true)
 const folded = ref(false)
 const clock = ref(new Date())
+let timer: ReturnType<typeof setInterval>
+onMounted(() => {
+  timer = setInterval(access.checkAccess, 20000)
+  window.addEventListener('focus', access.checkAccess)
+  window.addEventListener('online', access.checkAccess)
+})
+onUnmounted(() => {
+  clearInterval(timer)
+  window.removeEventListener('focus', access.checkAccess)
+  window.removeEventListener('online', access.checkAccess)
+})
+const logoutDialog = ref<HTMLDialogElement>()
+function openLogout() {
+  access.error = ''
+  logoutDialog.value?.showModal()
+}
 const passwordDialog = ref<HTMLDialogElement>()
 const changing = ref(false)
 const savingPassword = ref(false)
@@ -124,7 +140,7 @@ onUnmounted(() => {
             aria-label="Sign out"
             title="Sign out"
             :disabled="access.busy"
-            @click="access.logout"
+            @click="openLogout"
           >
             <UIcon name="i-lucide-log-out" />
           </button>
@@ -147,6 +163,37 @@ onUnmounted(() => {
         @busy="savingPassword = $event"
         @cancel="passwordDialog?.close()"
       />
+    </dialog>
+    <dialog
+      v-if="access.user && !publicScreen"
+      ref="logoutDialog"
+      class="password-dialog"
+      aria-labelledby="logout-title"
+      @cancel="access.busy && $event.preventDefault()"
+    >
+      <div class="logout-options">
+        <h1 id="logout-title">Sign out</h1>
+        <strong>{{ access.user.email }}</strong>
+        <p>
+          Choose this device or end every session for your account across all
+          businesses. Your password, open shifts and table timers will stay
+          unchanged.
+        </p>
+        <p v-if="access.error" role="alert">{{ access.error }}</p>
+        <button
+          class="primary"
+          :disabled="access.busy"
+          @click="access.logout(false)"
+        >
+          Sign out on this device
+        </button>
+        <button :disabled="access.busy" @click="access.logout(true)">
+          Sign out on all devices
+        </button>
+        <button :disabled="access.busy" @click="logoutDialog?.close()">
+          Cancel
+        </button>
+      </div>
     </dialog>
     <NuxtPage />
   </UApp>

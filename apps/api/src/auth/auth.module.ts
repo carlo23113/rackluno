@@ -20,6 +20,7 @@ import { JwtModule } from '@nestjs/jwt'
 import type { Request, Response } from 'express'
 import { PasswordMail } from './password-mail'
 import {
+  logoutAll,
   forgotPassword,
   resetPassword,
   changePassword,
@@ -53,7 +54,9 @@ export class SessionGuard {
   ) {}
   async canActivate(ctx: ExecutionContext) {
     const req = ctx.switchToHttp().getRequest<AuthRequest>()
-    req.userId = await this.auth.authenticate(req.headers.authorization)
+    req.userId = (
+      await this.auth.authenticate(req.headers.authorization)
+    ).userId
     const businessId = req.params.businessId
     if (
       typeof businessId === 'string' &&
@@ -126,6 +129,18 @@ class AuthController {
     @Res({ passthrough: true }) res: Response,
   ) {
     return this.respond(res, await this.auth.rotate(req.cookies.refresh))
+  }
+  @UseGuards(SessionGuard)
+  @Post('logout-all')
+  @HttpCode(204)
+  async logoutEverywhere(
+    @Actor() userId: string,
+    @Body() body: unknown,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    parse(logoutAll, body)
+    await this.auth.logoutAll(userId)
+    res.clearCookie('refresh', cookie)
   }
   @Post('logout')
   @HttpCode(204)

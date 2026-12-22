@@ -30,7 +30,8 @@ test('recover an employee account by local email and then change its password', 
   await dialog.getByLabel('Reason').fill('Test recovery')
   await dialog.getByRole('button', { name: 'Create account' }).click()
   await expect(page.getByText('Staff account created.')).toBeVisible()
-  await page.getByRole('button', { name: 'Sign out' }).click()
+  await page.getByRole('button', { name: 'Sign out', exact: true }).click()
+  await page.getByRole('button', { name: 'Sign out on this device' }).click()
   await page.setViewportSize({ width: 390, height: 844 })
   await page.getByRole('link', { name: 'Forgot password?' }).click()
   await expect(

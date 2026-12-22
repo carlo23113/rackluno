@@ -66,7 +66,9 @@ export const useAccess = defineStore('access', () => {
     if (
       res.status === 401 &&
       retry &&
-      (!path.startsWith('/auth/') || path === '/auth/change-password')
+      (!path.startsWith('/auth/') ||
+        path === '/auth/change-password' ||
+        path === '/auth/logout-all')
     ) {
       await refresh()
       return request(path, body, false)
@@ -146,9 +148,9 @@ export const useAccess = defineStore('access', () => {
       await navigateTo('/', { replace: true })
       await load()
     }, true)
-  const logout = () =>
+  const logout = (all: boolean) =>
     run(async () => {
-      await request('/auth/logout', {})
+      await request(all ? '/auth/logout-all' : '/auth/logout', {})
       clear()
       await navigateTo('/sign-in', { replace: true })
     })
@@ -176,9 +178,10 @@ export const useAccess = defineStore('access', () => {
 
   async function checkAccess() {
     const previous = membership.value
-    if (!previous || user.value?.platformOwner) return
+    if (!user.value || busy.value) return
     try {
       const data = profile.parse(await floorRequest('/me'))
+      if (!previous || user.value?.platformOwner) return
       const current = data.memberships.find(
         (m) => m.businessId === previous.businessId,
       )

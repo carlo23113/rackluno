@@ -15,7 +15,8 @@ enum Role {
   CUSTOMER
 }
 
-model PasswordEvent {
+model AccountEvent {
+  @@map("PasswordEvent")
   id     String @id @default(uuid())
   userId String
   user   User @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -28,7 +29,7 @@ model PasswordEvent {
 model User {
   resetDigest    String? @unique
   resetExpiresAt DateTime? @db.Timestamptz(3)
-  passwordEvents PasswordEvent[]
+  accountEvents AccountEvent[]
   reviewedProofs  SubscriptionPaymentProof[]
   platformOwner   Boolean                    @default(false)
   platformActions PlatformAudit[]

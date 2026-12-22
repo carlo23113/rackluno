@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import {
+  forceLogout,
   accountStatus,
   directoryUser,
   role,
@@ -117,6 +118,39 @@ function open(user?: DirectoryUser) {
     choices.value[0]?.id ??
     ''
   dialog.value?.showModal()
+}
+const logoutDialog = ref<HTMLDialogElement>()
+const signingOut = ref<DirectoryUser>()
+function confirmLogout(user: DirectoryUser) {
+  signingOut.value = user
+  reason.value = error.value = notice.value = ''
+  nextTick(() => logoutDialog.value?.showModal())
+}
+async function signOutEverywhere() {
+  const user = signingOut.value
+  if (!user || saving.value) return
+  const body = forceLogout.safeParse({
+    userId: user.userId,
+    reason: reason.value,
+  })
+  if (!body.success) {
+    error.value = 'Enter a reason.'
+    return
+  }
+  saving.value = true
+  error.value = ''
+  try {
+    await access.floorRequest(path + '/users/logout-all', body.data)
+    logoutDialog.value?.close()
+    notice.value = user.email + ' signed out on all devices.'
+  } catch (e) {
+    error.value =
+      e instanceof ApiError && [403, 404].includes(e.status)
+        ? 'This account is unavailable. Refresh users and check your access.'
+        : 'Could not confirm sign-out. Check your connection and try again.'
+  } finally {
+    saving.value = false
+  }
 }
 function confirmStatus(user: DirectoryUser) {
   changing.value = user
@@ -338,6 +372,9 @@ async function save() {
             >
               Grant access
             </button>
+            <button v-if="user.canForceLogout" @click="confirmLogout(user)">
+              Force logout
+            </button>
             <button v-if="user.role !== 'OWNER'" @click="confirmStatus(user)">
               {{ user.active ? 'Deactivate' : 'Activate' }}
             </button>
@@ -345,6 +382,37 @@ async function save() {
         </li>
       </ul>
     </div>
+    <dialog
+      ref="logoutDialog"
+      aria-labelledby="force-logout-title"
+      @close="signingOut = undefined"
+      @cancel="saving && $event.preventDefault()"
+    >
+      <form v-if="signingOut" @submit.prevent="signOutEverywhere">
+        <fieldset :disabled="saving">
+          <h3 id="force-logout-title">Force logout on all devices?</h3>
+          <strong>{{ signingOut.email }}</strong>
+          <p>
+            This ends all current sessions. The account stays active and can
+            sign in again. Open shifts and table timers continue.
+          </p>
+          <label
+            >Reason<input
+              v-model.trim="reason"
+              autofocus
+              required
+              maxlength="160"
+          /></label>
+          <p v-if="error" role="alert">{{ error }}</p>
+          <div class="commands">
+            <button type="button" @click="logoutDialog?.close()">Cancel</button>
+            <button class="primary" :disabled="!reason">
+              {{ saving ? 'Signing out…' : 'Force logout' }}
+            </button>
+          </div>
+        </fieldset>
+      </form>
+    </dialog>
     <dialog
       ref="statusDialog"
       aria-labelledby="status-title"

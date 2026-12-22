@@ -11,11 +11,20 @@ const room = ({ businessId, branchId }: Scope) => businessId + '/' + branchId
 
 @Injectable()
 export class FloorEvents implements OnModuleDestroy {
+  private readonly revocations
   private io?: Server
   constructor(
     @Inject(Database) private db: Database,
     @Inject(AuthService) private auth: AuthService,
-  ) {}
+  ) {
+    this.revocations = auth.revokedSessions.subscribe((ids) => {
+      if (!this.io || !ids.length) return
+      const revoked = new Set(ids)
+      for (const socket of this.io.sockets.sockets.values()) {
+        if (revoked.has(socket.data.sessionId)) socket.disconnect(true)
+      }
+    })
+  }
   attach(http: HttpServer, origin: string) {
     const io = (this.io = new Server(http, {
       transports: ['websocket'],
@@ -33,13 +42,23 @@ export class FloorEvents implements OnModuleDestroy {
       }
     })
     io.on('connection', async (socket) => {
-      await socket.join(socket.data.room)
-      socket.emit('ready')
+      // Revocation can commit while a handshake is still in progress.
+      try {
+        await this.auth.authenticate('Bearer ' + socket.handshake.auth.token)
+        if (!socket.connected) return
+        await socket.join(socket.data.room)
+        socket.emit('ready')
+      } catch {
+        socket.disconnect(true)
+      }
     })
   }
   private async verify(socket: Socket) {
     const { token, ...scope } = subscription.parse(socket.handshake.auth)
-    const actor = await this.auth.authenticate('Bearer ' + token)
+    const { userId: actor, sessionId } = await this.auth.authenticate(
+      'Bearer ' + token,
+    )
+    socket.data.sessionId = sessionId
     await authorize(this.db, actor, scope)
     if (!(await billingAllowed(this.db, actor, scope.businessId)))
       subscriptionRequired()
@@ -75,6 +94,7 @@ export class FloorEvents implements OnModuleDestroy {
     )
   }
   onModuleDestroy() {
+    this.revocations.unsubscribe()
     this.io?.close()
   }
 }
