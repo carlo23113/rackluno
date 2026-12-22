@@ -64,7 +64,8 @@ export class PlatformService {
   }
   async savePlan(actorId: string, { existing, reason, ...fields }: SavePlan) {
     try {
-      await this.db.$transaction(async (tx) => {
+      const subscribers = await this.db.$transaction(async (tx) => {
+        let businessIds: string[] = []
         await authorize(tx, actorId)
         const plan = existing
           ? await tx.plan.update({
@@ -82,11 +83,8 @@ export class PlatformService {
             },
             select: { id: true },
           })
-          await checkTransition(
-            tx,
-            assigned.map((b) => b.id),
-            plan.features,
-          )
+          businessIds = assigned.map((b) => b.id)
+          await checkTransition(tx, businessIds, plan.features)
         }
         await tx.platformAudit.create({
           data: {
@@ -98,7 +96,11 @@ export class PlatformService {
               JSON.stringify(fields),
           },
         })
+        return businessIds
       })
+      await Promise.all(
+        subscribers.map((id) => this.events.recheckBusiness(id)),
+      )
     } catch (e) {
       if (
         e instanceof Prisma.PrismaClientKnownRequestError &&

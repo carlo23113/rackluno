@@ -1,5 +1,13 @@
 # RackLuno progress
 
+## Table plan limits · 2026-12-22
+
+Live floor and Manage tables disable **Add table** when the business reaches or exceeds its plan limit. The server checks non-archived tables across every branch. Managers receive only the limit flag. Restoring an archived table uses the same capacity check. An explanation appears while capacity is exhausted. Unlimited plans skip the count.
+
+Verified in Chrome against an isolated database that decreasing the limit below existing usage disables Add table, increasing it restores availability, and another branch taking the last slot disables an open add form. Archiving the last table re-enabled the button without reloading. Verified Blue Chalk’s unlimited plan on the local development server without changing tables.
+
+Passed on isolated PostgreSQL with `pnpm generate`, `pnpm migrate`, `pnpm seed`, `pnpm lint`, `pnpm typecheck`, `pnpm test` (40), `pnpm build`, `pnpm test:integration` (29), `PLAYWRIGHT_CHANNEL=chrome pnpm test:e2e` (13) and `git diff --check`.
+
 ## Manual subscription payment review · 2026-12-22
 
 Tenant owners can request an activation or renewal invoice, pay externally, and submit the method, reference and screenshot from **Subscription**. Cancelled tenants can request a new activation but stay restricted pending confirmation. Paused tenants still need administrator assistance. **Platform → Invoices → Awaiting review** lists submissions. Reviewers verify the deposit, then approve or reject with a reason. Approval and settlement share a transaction. Rejected attempts remain in the database and owners can correct and resubmit. The existing manual record action remains available when no proof is pending.

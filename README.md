@@ -118,7 +118,7 @@ In **Platform → Plans**, choose **Create plan** or **Edit plan**. Enter indepe
 
 Choose table timers, POS, inventory, advanced reports, reservations and memberships independently. Enter a reason and save. Changes apply to all subscribers on subsequent API requests and future invoices. Use **Refresh permissions** to reload tenant menus. The server blocks incompatible changes during unsettled play, open shifts or pending reservations. Issued invoices keep their original plan name, amount and cycle.
 
-Table limits count non-archived tables across the business. At or above a limit, new branches or tables and table restoration are blocked as applicable. Lowering limits preserves existing resources. Without inventory, POS sales skip stock checks and deductions. Without POS, operators can confirm external settlement for stopped timers. That action releases the table with an audit record and creates no receipt or recorded payment.
+Table limits count non-archived tables across the business. At the limit, **Add table** is disabled on both **Live floor** and **Manage tables**, including in branches with no tables. **Restore** also stays disabled until there is space. Archive unused tables or increase the plan limit to free capacity. At or above a limit, new branches or tables and table restoration are blocked as applicable. Lowering limits preserves existing resources. Without inventory, POS sales skip stock checks and deductions. Without POS, operators can confirm external settlement for stopped timers. That action releases the table with an audit record and creates no receipt or recorded payment.
 
 ### Navigation and table search
 

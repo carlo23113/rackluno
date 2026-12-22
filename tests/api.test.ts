@@ -421,6 +421,10 @@ it('keeps platform access independent of memberships and scopes invoice changes'
   const table = async () =>
     floorSnapshot.parse(await (await send(root + '/floor', actor)).json())
       .tables[0]!
+  const atLimit = async () =>
+    floorSnapshot.parse(await (await send(root + '/floor', actor)).json())
+      .tableLimitReached
+  expect(await atLimit()).toBe(true)
   const first = await table()
   expect(
     await floor({
@@ -430,7 +434,9 @@ it('keeps platform access independent of memberships and scopes invoice changes'
       archived: true,
     }),
   ).toBe(204)
+  expect(await atLimit()).toBe(false)
   expect(await add('Three')).toBe(204)
+  expect(await atLimit()).toBe(true)
   expect(
     await floor({
       action: 'archive',

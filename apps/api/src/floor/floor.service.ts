@@ -1,5 +1,9 @@
 import { billingAllowed, subscriptionRequired } from '../subscriptions/access'
-import { requireCapacity, rights } from '../platform/entitlements'
+import {
+  requireCapacity,
+  rights,
+  tableLimitReached,
+} from '../platform/entitlements'
 import {
   Inject,
   Injectable,
@@ -45,6 +49,10 @@ export class FloorService {
         const manage = permissions.includes('TABLES')
         const business = await tx.business.findUniqueOrThrow({
           where: { id: scope.businessId },
+          select: {
+            pricing: true,
+            catalogPlan: { select: { tableLimit: true } },
+          },
         })
         const pricing = pricingRules.parse(business.pricing)
         const rows = await tx.floorTable.findMany({
@@ -63,6 +71,13 @@ export class FloorService {
         const now = new Date()
         return floorSnapshot.parse({
           serverTime: now.getTime(),
+          tableLimitReached:
+            manage &&
+            (await tableLimitReached(
+              tx,
+              scope.businessId,
+              business.catalogPlan?.tableLimit ?? null,
+            )),
           categories: manage
             ? await tx.tableCategory.findMany({
                 where: scope,
@@ -249,7 +264,9 @@ export class FloorService {
         throw new ConflictException()
       throw error
     }
-    await this.events.changed(scope)
+    if (cmd.action === 'add' || cmd.action === 'archive')
+      await this.events.recheckBusiness(scope.businessId)
+    else await this.events.changed(scope)
   }
 
   private async apply(

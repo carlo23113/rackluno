@@ -31,6 +31,18 @@ export async function requireFeature(tx: Tx, businessId: string, key: Feature) {
     throw new ForbiddenException()
 }
 
+export async function tableLimitReached(
+  tx: Tx,
+  businessId: string,
+  limit: number | null,
+) {
+  if (limit === null) return false
+  return (
+    (await tx.floorTable.count({ where: { businessId, archived: false } })) >=
+    limit
+  )
+}
+
 // Serialize creation across branches and with subscription changes.
 export async function requireCapacity(
   tx: Tx,
@@ -41,11 +53,11 @@ export async function requireCapacity(
   const plan = await rights(tx, businessId)
   const limit = resource === 'branch' ? plan.branchLimit : plan.tableLimit
   if (limit === null) return
-  const count =
+  const full =
     resource === 'branch'
-      ? await tx.branch.count({ where: { businessId } })
-      : await tx.floorTable.count({ where: { businessId, archived: false } })
-  if (count >= limit) throw new HttpException('Subscription limit reached', 422)
+      ? (await tx.branch.count({ where: { businessId } })) >= limit
+      : await tableLimitReached(tx, businessId, limit)
+  if (full) throw new HttpException('Subscription limit reached', 422)
 }
 
 // Never strand active work when a feature is removed.

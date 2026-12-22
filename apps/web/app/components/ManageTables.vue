@@ -20,6 +20,8 @@ const {
   live,
   error,
   loaded,
+  tableLimitReached,
+  limitMessage,
   retry,
   saving,
   execute,
@@ -48,6 +50,11 @@ const name = ref(''),
   room = ref(''),
   price = ref(''),
   reason = ref('')
+const blocked = computed(
+  () =>
+    tableLimitReached.value &&
+    (mode.value === 'Add table' || mode.value === 'Restore table'),
+)
 const editingTable = computed(
   () => mode.value === 'Edit table' || mode.value === 'Add table',
 )
@@ -222,7 +229,8 @@ function inUse(c: TableCategory) {
         <button
           v-else
           class="primary"
-          :disabled="!live"
+          :disabled="!live || tableLimitReached"
+          :aria-describedby="tableLimitReached ? 'table-limit' : undefined"
           @click="open('Add table')"
         >
           Add table
@@ -239,6 +247,13 @@ function inUse(c: TableCategory) {
         {{ label }}
       </button>
     </div>
+    <p
+      v-if="tableLimitReached && tab !== 'Categories'"
+      id="table-limit"
+      role="status"
+    >
+      {{ limitMessage }}
+    </p>
     <p v-if="!live" role="status">
       {{ error || (loaded ? 'Reconnecting…' : 'Connecting…') }}
       <button @click="retry">Reconnect</button>
@@ -313,7 +328,14 @@ function inUse(c: TableCategory) {
                 Archive
               </button>
             </template>
-            <button v-else @click="open('Restore table', t)">Restore</button>
+            <button
+              v-else
+              :disabled="tableLimitReached"
+              :aria-describedby="tableLimitReached ? 'table-limit' : undefined"
+              @click="open('Restore table', t)"
+            >
+              Restore
+            </button>
           </div>
           <p v-if="locked(t)">
             Archive after settlement and any scheduled reservations.
@@ -431,7 +453,8 @@ function inUse(c: TableCategory) {
           <label
             >Reason<input v-model.trim="reason" required maxlength="160"
           /></label>
-          <button class="primary" :disabled="!reason">
+          <p v-if="blocked" role="status">{{ limitMessage }}</p>
+          <button class="primary" :disabled="!reason || blocked">
             {{ saving ? 'Saving…' : 'Save changes' }}
           </button>
         </fieldset>

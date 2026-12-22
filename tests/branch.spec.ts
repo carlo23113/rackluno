@@ -880,6 +880,45 @@ async function arrangeRoom(page: Page, branch: string) {
   await expect(modal).toBeHidden()
 }
 
+async function verifyTableLimit(page: Page) {
+  const button = (name: string) =>
+    page.getByRole('button', { name, exact: true })
+  const dialog = page.getByRole('dialog')
+  for (const name of ['Main', 'Annex']) {
+    await button('Branches').click()
+    await button('Create branch').click()
+    await dialog.getByLabel('Branch name').fill(name)
+    await dialog.getByLabel('Creation reason').fill('Capacity test')
+    await dialog
+      .getByRole('button', { name: 'Create branch', exact: true })
+      .click()
+    await expect(dialog).toBeHidden()
+  }
+  await button('Floor').click()
+  await page.getByLabel('Switch branch').selectOption({ label: 'Annex' })
+  await button('Add table').click()
+  await dialog.getByLabel('Table name').fill('Only table')
+  await dialog.getByLabel('Hourly rate').fill('200')
+  await dialog.getByLabel('Reason', { exact: true }).fill('Initial table')
+  await button('Save table').click()
+  await expect(dialog).toBeHidden()
+  await expect(button('Add table')).toBeDisabled()
+  await page.getByLabel('Switch branch').selectOption({ label: 'Main' })
+  await expect(page.getByText(/^Connected.*0 of 0/)).toBeVisible()
+  await expect(
+    page.getByText(/Table limit reached across all branches/),
+  ).toBeVisible()
+  await expect(button('Add table')).toBeDisabled()
+  await page.getByLabel('Switch branch').selectOption({ label: 'Annex' })
+  await button('Manage tables').click()
+  await expect(button('Archive')).toBeEnabled()
+  await expect(button('Add table')).toBeDisabled()
+  await button('Archive').click()
+  await dialog.getByLabel('Reason').fill('Free capacity')
+  await button('Save changes').click()
+  await expect(button('Add table')).toBeEnabled()
+}
+
 test('platform owner onboards a tenant and records a subscription payment', async ({
   page,
 }) => {
@@ -927,7 +966,8 @@ test('platform owner onboards a tenant and records a subscription payment', asyn
   await dialog.getByLabel('Yearly list price').fill('10000')
   await dialog.getByLabel('Yearly discount').fill('10')
   await dialog.getByLabel('Inventory').uncheck()
-  await dialog.getByLabel('Branch limit').fill('1')
+  await dialog.getByLabel('Branch limit').fill('2')
+  await dialog.getByLabel('Table limit').fill('1')
   await confirm('Save plan')
   await click('Edit ' + name)
   await expect(dialog.getByLabel('Inventory')).not.toBeChecked()
@@ -972,6 +1012,7 @@ test('platform owner onboards a tenant and records a subscription payment', asyn
   await expect(
     tenant.getByRole('navigation', { name: 'Workspace' }),
   ).toBeVisible()
+  await verifyTableLimit(tenant)
   await tenant
     .getByRole('button', { name: 'Subscription', exact: true })
     .click()
@@ -980,16 +1021,14 @@ test('platform owner onboards a tenant and records a subscription payment', asyn
   await expect(tenant.getByText(/An invoice is open/)).toBeVisible()
   await tenant.getByLabel('Payment method').selectOption('Maya')
   await tenant.getByLabel('Reference number').fill(crypto.randomUUID())
-  await tenant
-    .getByLabel('Payment screenshot')
-    .setInputFiles({
-      name: 'proof.png',
-      mimeType: 'image/png',
-      buffer: Buffer.from(
-        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
-        'base64',
-      ),
-    })
+  await tenant.getByLabel('Payment screenshot').setInputFiles({
+    name: 'proof.png',
+    mimeType: 'image/png',
+    buffer: Buffer.from(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
+      'base64',
+    ),
+  })
   await tenant
     .getByRole('button', { name: 'Submit payment for review' })
     .click()

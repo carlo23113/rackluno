@@ -255,6 +255,7 @@ export const floorTable = z.object({
     .nullable(),
 })
 export const floorSnapshot = z.object({
+  tableLimitReached: z.boolean(),
   serverTime: z.int(),
   tables: floorTable.array(),
   categories: categorySchema.array(),

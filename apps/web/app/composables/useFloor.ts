@@ -17,6 +17,9 @@ export function useFloor(branch: Branch) {
   const tables = ref<FloorTable[]>([])
   const categories = ref<TableCategory[]>([])
   const archived = ref<ArchivedTable[]>([])
+  const tableLimitReached = ref(false)
+  const limitMessage =
+    'Table limit reached across all branches. Archive an unused table or upgrade your plan.'
   const live = ref(false)
   const loaded = ref(false)
   const error = ref('')
@@ -50,6 +53,7 @@ export function useFloor(branch: Branch) {
       serverTime = snapshot.serverTime
       anchor = (received + before) / 2
       tick.value = received
+      tableLimitReached.value = snapshot.tableLimitReached
       tables.value = snapshot.tables
       archived.value = snapshot.archived
       categories.value = snapshot.categories
@@ -60,6 +64,7 @@ export function useFloor(branch: Branch) {
       if (current !== sequence || disposed) return
       live.value = false
       if (e instanceof ApiError && [403, 404].includes(e.status)) {
+        tableLimitReached.value = false
         tables.value = []
         categories.value = []
         archived.value = []
@@ -168,9 +173,7 @@ export function useFloor(branch: Branch) {
       return true
     } catch (e) {
       if (e instanceof ApiError && e.status === 422)
-        throw new Error(
-          'Table limit reached. Archive an unused table or upgrade your plan.',
-        )
+        throw new Error(limitMessage)
       if (e instanceof ApiError && e.status === 409)
         throw new Error(
           command.action === 'add'
@@ -188,6 +191,8 @@ export function useFloor(branch: Branch) {
   }
   return {
     now,
+    tableLimitReached,
+    limitMessage,
     categories,
     archived,
     tables,

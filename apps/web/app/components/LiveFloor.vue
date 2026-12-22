@@ -27,6 +27,8 @@ const {
   tables,
   display,
   loaded,
+  tableLimitReached,
+  limitMessage,
   live,
   error,
   saving,
@@ -262,7 +264,12 @@ async function submit(
         >
           <UIcon name="i-lucide-settings" />Manage tables
         </button>
-        <button v-if="manage" :disabled="!live" @click="open()">
+        <button
+          v-if="manage"
+          :disabled="!live || tableLimitReached"
+          :aria-describedby="tableLimitReached ? 'table-limit' : undefined"
+          @click="open()"
+        >
           <UIcon name="i-lucide-plus" /> Add table
         </button>
         <button
@@ -277,7 +284,10 @@ async function submit(
     </div>
     <p v-if="error" role="alert">{{ error }}</p>
     <button v-if="!live" @click="retry">Retry connection</button>
-    <p v-if="loaded && !tables.length && !error">
+    <p v-if="manage && tableLimitReached" id="table-limit" role="status">
+      {{ limitMessage }}
+    </p>
+    <p v-if="loaded && !tables.length && !error && !tableLimitReached">
       No tables yet.
       {{
         manage
@@ -496,9 +506,13 @@ async function submit(
             <label
               >Reason<input v-model.trim="reason" maxlength="160" required
             /></label>
+            <p v-if="mode === 'add' && tableLimitReached" role="status">
+              {{ limitMessage }}
+            </p>
             <button
               class="primary"
               :disabled="
+                (mode === 'add' && tableLimitReached) ||
                 (mode === 'transfer' && transferConflict) ||
                 (mode === 'extend' &&
                   (!validDuration(minutes) ||
