@@ -17,17 +17,20 @@ const access = useAccess()
 const route = useRoute()
 const loaded = ref(false)
 const view = computed(() =>
-  route.query.view === 'plans'
-    ? 'plans'
-    : route.query.view === 'invoices'
-      ? 'invoices'
-      : route.query.view === 'audit'
-        ? 'audit'
-        : 'tenants',
+  route.query.view === 'monitoring'
+    ? 'monitoring'
+    : route.query.view === 'plans'
+      ? 'plans'
+      : route.query.view === 'invoices'
+        ? 'invoices'
+        : route.query.view === 'audit'
+          ? 'audit'
+          : 'tenants',
 )
 const pageTitle = computed(
   () =>
     ({
+      monitoring: 'Monitoring',
       audit: 'Audit log',
       tenants: 'Tenant overview',
       plans: 'Subscription plans',
@@ -37,6 +40,8 @@ const pageTitle = computed(
 const subtitle = computed(
   () =>
     ({
+      monitoring:
+        'API health, response times and recent errors on this server.',
       audit: 'Review tenant, subscription, invoice and plan changes.',
       tenants: 'Manage businesses, subscriptions and billing.',
       plans: 'Compare pricing, limits and features across your catalog.',
@@ -301,7 +306,9 @@ async function save() {
       <p v-if="!loaded && (busy || access.busy)" role="status">
         Loading platform…
       </p>
-      <template v-if="access.user?.platformOwner && loaded">
+      <template
+        v-if="access.user?.platformOwner && (loaded || view === 'monitoring')"
+      >
         <div class="spread heading">
           <div>
             <h2>{{ pageTitle }}</h2>
@@ -309,7 +316,7 @@ async function save() {
           </div>
           <div class="tools">
             <button
-              v-if="view !== 'plans' && view !== 'audit'"
+              v-if="view === 'tenants' || view === 'invoices'"
               :disabled="busy"
               @click="refresh"
             >
@@ -339,7 +346,12 @@ async function save() {
             <UIcon name="i-lucide-x" />
           </button>
         </div>
-        <LazyAuditLog v-if="view === 'audit'" :locations="rows" global-access />
+        <LazyPlatformMonitoring v-if="view === 'monitoring'" />
+        <LazyAuditLog
+          v-else-if="view === 'audit'"
+          :locations="rows"
+          global-access
+        />
         <PlanCatalog
           v-else-if="view === 'plans'"
           ref="catalog"

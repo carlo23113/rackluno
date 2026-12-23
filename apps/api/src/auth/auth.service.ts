@@ -3,15 +3,15 @@ import {
   ForbiddenException,
   Inject,
   Injectable,
-  Logger,
   UnauthorizedException,
 } from '@nestjs/common'
 import { Subject } from 'rxjs'
 import type { Prisma } from '@rackluno/database'
 import { JwtService } from '@nestjs/jwt'
-import { createHash, randomBytes } from 'node:crypto'
+import { createHash, randomBytes, randomUUID } from 'node:crypto'
 import { PasswordMail, resetMinutes } from './password-mail'
 import { argon2id, hash, verify } from 'argon2'
+import { Tracker } from '../monitoring/tracker'
 import { Database } from '../db'
 
 export const lifetime = 7 * 24 * 60 * 60 * 1000
@@ -24,6 +24,7 @@ export class AuthService {
   readonly revokedSessions = this.revoked.asObservable()
   private readonly dummy = hash(token())
   constructor(
+    @Inject(Tracker) private tracker: Tracker,
     @Inject(Database) private db: Database,
     @Inject(PasswordMail) private mail: PasswordMail,
     @Inject(JwtService) private jwt: JwtService,
@@ -70,7 +71,7 @@ export class AuthService {
     this.mail.check()
     // Respond independently of account presence and SMTP latency.
     void this.sendReset(email).catch(() =>
-      Logger.error('Password reset delivery failed', 'AuthService'),
+      this.tracker.mailFailure(randomUUID()),
     )
   }
   private async sendReset(email: string) {

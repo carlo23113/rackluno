@@ -4,6 +4,7 @@ import {
   profile,
   session,
   staff,
+  type BrowserIncident,
   type Feature,
   type Branch,
   type Profile,
@@ -215,6 +216,10 @@ export const useAccess = defineStore('access', () => {
     enabled,
     checkAccess,
     floorRequest,
+    reportIncident(event: BrowserIncident) {
+      // Reporting is best effort and must never refresh or clear a session.
+      void request('/monitoring/browser', event, false).catch(() => undefined)
+    },
     socketToken: () => token,
     user,
     membership,

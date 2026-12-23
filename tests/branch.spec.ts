@@ -1162,6 +1162,42 @@ test('platform owner onboards a tenant and records a subscription payment', asyn
     await dialog.getByRole('button', { name, exact: true }).click()
     await expect(dialog).toBeHidden()
   }
+  await click('Monitoring')
+  const health = page.getByRole('region', { name: 'Service health' })
+  await expect(health.getByText('Ready', { exact: true })).toBeVisible()
+  const reported = page.waitForResponse(
+    (r) =>
+      r.url().endsWith('/monitoring/browser') &&
+      r.request().method() === 'POST',
+  )
+  await page.evaluate(() =>
+    window.dispatchEvent(
+      new ErrorEvent('error', { message: 'private-marker' }),
+    ),
+  )
+  const report = await reported
+  expect(report.status()).toBe(204)
+  expect(report.request().postDataJSON()).toEqual({
+    kind: 'Browser error',
+    portal: 'Platform',
+  })
+  await click('Refresh monitoring')
+  await expect(health.getByText('Browser · Browser error')).toBeVisible()
+  await expect(health).not.toContainText('private-marker')
+  const desktop = page.viewportSize()!
+  await page.setViewportSize({ width: 390, height: 844 })
+  await expect(health.getByText('Browser · Browser error')).toBeVisible()
+  expect(await health.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(
+    true,
+  )
+  await page.route('**/platform/monitoring', (route) => route.abort(), {
+    times: 1,
+  })
+  await click('Refresh monitoring')
+  await expect(health.getByRole('alert')).toContainText('stale')
+  await page.evaluate(() => window.dispatchEvent(new Event('online')))
+  await expect(health.getByText('Ready', { exact: true })).toBeVisible()
+  await page.setViewportSize(desktop)
   const name = 'Demo tenant ' + Date.now()
   await click('Plans')
   await click('Create plan')

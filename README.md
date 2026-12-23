@@ -38,7 +38,7 @@ pnpm dev
 
 Open [RackLuno](http://localhost:3000) and [API health](http://localhost:3001/health). Use localhost consistently for cookies and origin validation. The API reads `WEB_ORIGIN`. The web app defaults to `http://localhost:3001` and accepts `NUXT_PUBLIC_API` at runtime.
 
-If you see **Could not connect**, check [API health](http://localhost:3001/health) first. The web app can load while the API is offline. If the development terminal stays on **Waiting for graceful termination**, stop the development command, run `pnpm dev` again and refresh the page after API health returns `{"status":"ok"}`. Health checks the listener only. Sign in and open the floor to verify database access and live updates. A development restart requires no reset or reseed.
+If you see **Could not connect**, check [API health](http://localhost:3001/health) first. The web app can load while the API is offline. If the development terminal stays on **Waiting for graceful termination**, stop the development command, run `pnpm dev` again and refresh the page after API health returns `{"status":"ok"}`. Health checks the listener only. Run `npm run monitor:check` to also check PostgreSQL readiness. Sign in and open the floor to verify database access and live updates. A development restart requires no reset or reseed.
 
 ### One development database
 
@@ -49,6 +49,29 @@ If the portal and Studio disagree, check for shell overrides of `DATABASE_URL` o
 Run `pnpm db:studio` from the workspace root to inspect the database configured in `.env`. Open the URL Prisma Studio prints in the terminal, usually [localhost:5555](http://localhost:5555). Press Ctrl+C to stop Studio.
 
 If Studio reports `Can't reach database server at 127.0.0.1:5434` with the Compose setup, open Docker Desktop and keep it running. From the repository root, run `docker compose --env-file .env -f infrastructure/compose.yaml up -d --wait postgres` and refresh Studio. This reuses the `rackluno_data` volume. If you expected existing records and the volume is missing, locate your backup before initializing a replacement. A fresh seed creates demo data only.
+
+### Production monitoring and error tracking
+
+After updating the checkout, run `pnpm --filter @rackluno/shared build` and restart the API and web app. No migration is required. Sign in as the platform owner and select [Monitoring](http://localhost:3000/platform?view=monitoring). Use **Refresh monitoring** for an immediate reading. The page polls every 30 seconds while visible, flags stale readings and retries when the browser reconnects.
+
+The dashboard shows PostgreSQL readiness, completed HTTP requests, average latency, responses taking at least one second, HTTP 5xx counts and browser reports. It retains the latest 50 error groups by source, operation, category and status in each API process. Counts in a group restart after eviction. All readings reset on process restart. Replicas have independent views. HTTP totals include probes and preflights. WebSocket messages are outside these counts.
+
+| Check | Behavior |
+| --- | --- |
+| `npm run monitor:check` | Probe both endpoints with a five-second timeout each. Exits nonzero on failure. Set `NUXT_PUBLIC_API` in the runner environment for a different API base. Defaults to `http://localhost:3001`. |
+| `GET /health` | Listener liveness. Use for process checks. |
+| `GET /ready` | PostgreSQL query with a two-second response deadline. Returns 503 on failure or timeout. Use for routing traffic and checking outages independently of sign-in. |
+| `GET /metrics` | Prometheus text metrics. Disabled with 404 unless the API has a `MONITORING_TOKEN` of at least 32 characters. Requires that dedicated bearer token. |
+| `GET /platform/monitoring` | Authenticated platform owners only. Requires working session validation, including database access. |
+
+For a failed API request, match the response's `X-Request-ID` to the reference in the dashboard or search API stderr for a JSON event with `event` equal to `rackluno.incident` and the matching `reference`. An HTTP 5xx, failed background password reset delivery or accepted browser report produces an event. Request logging uses route templates. Events omit raw error messages, stack traces, URLs, payloads and user identifiers. Browser reports cover signed-in Vue errors, browser errors and unhandled promise rejections. Only fixed categories and portal names are accepted. Reporting is best effort, limited to one report per ten seconds per page and ten per minute per IP. Treat browser signals as user-supplied. Offline and signed-out errors may be missed.
+
+#### Production operator setup
+
+1. Run the smoke check from outside the API host and alert on repeated failures. Check the listener and database separately before restarting a process. A database outage can also block dashboard access.
+2. Supply a random, dedicated `MONITORING_TOKEN` through the API secret store. Keep it out of browser configuration. Restrict the metrics endpoint to your private scraper over TLS. Configure the scraper to send the token in its Authorization bearer header to each replica every 30 seconds.
+3. Collect incident JSON from stderr in restricted log storage with a retention policy. Attach deployment and instance identifiers in the collector. Aggregate metrics across replicas for historical reporting. Set alerts for missed scrapes, `rackluno_database_ready == 0`, sustained increases in `rackluno_http_errors_total` and `rackluno_http_slow_total`, and changes in `rackluno_worker_errors_total`. Use `rackluno_http_requests_total` for rate comparisons. Investigate spikes in `rackluno_browser_errors_total` after releases.
+4. Verify alert routing and recovery in staging. The repository provides the probes and telemetry. External monitoring, retention and notifications require operator configuration.
 
 ### Automated database backups and restore tests
 

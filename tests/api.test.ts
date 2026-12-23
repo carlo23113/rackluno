@@ -1,5 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto'
 import {
+  monitoringSnapshot,
   storeSettings,
   auditPage,
   directoryUser,
@@ -48,6 +49,51 @@ beforeAll(async () => {
 })
 afterAll(async () => {
   await db.$disconnect()
+})
+it('protects service metrics and accepts only categorized browser incidents', async () => {
+  const ready = await fetch(base + '/ready')
+  expect(ready.status).toBe(200)
+  expect(ready.headers.get('x-request-id')).toMatch(/^[0-9a-f-]{36}$/)
+  const metrics = await send('/metrics', owner.token)
+  expect(metrics.status).toBe(
+    (process.env.MONITORING_TOKEN?.length ?? 0) >= 32 ? 401 : 404,
+  )
+  if (
+    process.env.MONITORING_TOKEN &&
+    process.env.MONITORING_TOKEN.length >= 32
+  ) {
+    const result = await send('/metrics', process.env.MONITORING_TOKEN)
+    expect(result.status).toBe(200)
+    expect(await result.text()).toContain('rackluno_database_ready 1')
+  }
+  const path = '/platform/monitoring'
+  expect((await send(path)).status).toBe(401)
+  for (const user of [owner, other, cashier])
+    expect((await send(path, user.token)).status).toBe(403)
+  const incident = { portal: 'Tenant', kind: 'Vue error' }
+  const report = '/monitoring/browser'
+  expect((await send(report, '', incident)).status).toBe(401)
+  expect(
+    (await send(report, owner.token, { ...incident, message: 'secret-marker' }))
+      .status,
+  ).toBe(400)
+  expect(
+    (await send(report, other.token, { ...incident, portal: 'Platform' }))
+      .status,
+  ).toBe(403)
+  const accepted = await send(report, owner.token, incident)
+  expect(accepted.status).toBe(204)
+  const admin = await tokenFor('platform@rackluno.test')
+  const data = monitoringSnapshot.parse(await (await send(path, admin)).json())
+  expect(data.database).toBe(true)
+  expect(data.incidents).toContainEqual(
+    expect.objectContaining({
+      source: 'Browser',
+      operation: 'Tenant',
+      reference: accepted.headers.get('x-request-id'),
+    }),
+  )
+  expect(JSON.stringify(data)).not.toContain('secret-marker')
 })
 it('checks health, authentication and request origin', async () => {
   expect((await fetch(base + '/health')).status).toBe(200)

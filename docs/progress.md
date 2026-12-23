@@ -1,5 +1,13 @@
 # RackLuno progress
 
+## Production monitoring and error tracking · 2026-12-23
+
+Added platform-owner Monitoring at `/platform?view=monitoring`, API request references, bounded incident grouping, structured stderr events, a PostgreSQL readiness probe and a token-protected Prometheus endpoint. The browser sends only a portal and an error category while signed in. Tenant accounts cannot read the dashboard or report platform errors. The dashboard refreshes every 30 seconds. Readings are local to each API process. External log collection, Prometheus scraping, retention and alert delivery remain unconfigured and untested. No deployment, migration or production secrets changed.
+
+Passed `pnpm --filter @rackluno/shared build`, `pnpm --filter @rackluno/api build`, `pnpm lint`, `pnpm typecheck`, `pnpm test` (59), `pnpm build`, `pnpm migrate` and `pnpm seed` on disposable databases, `pnpm test:integration` (39), `TEST_MAILPIT=1 PLAYWRIGHT_CHANNEL=chrome pnpm test:e2e --workers=1 --global-timeout=240000` (16) and `git diff --check`. The first monitoring test tried a session revoked by an earlier test. Moving it before revocation verified 403 for both businesses. The final authorization check was covered by a fresh integration run and `PLAYWRIGHT_CHANNEL=chrome pnpm test:e2e --workers=1 -g "platform owner onboards"` (1), including the 390px layout, stale state and reconnect. Browser verification checked that a synthetic error message never entered the report payload.
+
+Passed `npm run monitor:check` against a healthy isolated API. With a separate API configured for an unreachable database, `NUXT_PUBLIC_API=http://localhost:3195 npm run monitor:check` exited nonzero as expected. Verified HTTP 200 for liveness, 503 for readiness, 404 for disabled metrics and a matching incident reference without the query marker. Integration tests also verified authenticated metrics with a temporary token.
+
 ## Automated PostgreSQL backups and restore testing · 2026-12-23
 
 Installed the local macOS LaunchAgent for 03:00 daily with hourly catch-up. It retains 14 encrypted, restore-tested archives per database by default. No application migration, live database writes, production deployment or external storage changes.
