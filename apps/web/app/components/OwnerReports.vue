@@ -5,6 +5,7 @@ import {
   type Report,
   type ReportQuery,
 } from '@rackluno/shared'
+import ReportExports from './ReportExports.vue'
 import { useAccess, ApiError } from '../stores/access'
 const props = defineProps<{ businessId: string }>()
 const access = useAccess()
@@ -17,6 +18,17 @@ const branch = ref('')
 const closing = ref(false)
 const cost = ref(0)
 const result = shallowRef<Report>()
+const changed = computed(() => {
+  const query = result.value?.query
+  return (
+    !query ||
+    (query.branchId ?? '') !== branch.value ||
+    query.from !== from.value ||
+    query.to !== to.value ||
+    query.interval !== interval.value ||
+    query.costPercent !== cost.value
+  )
+})
 const busy = ref(false)
 const error = ref('')
 let generation = 0
@@ -159,6 +171,11 @@ const check = computed(() => result.value?.reconciliation)
           {{ result.query.interval }} · As of
           {{ localStamp(result.generatedAt) }} Manila
         </p>
+        <ReportExports
+          :data="result"
+          :business="access.membership?.name ?? ''"
+          :changed="changed"
+        />
         <p
           v-if="
             !totals.sales &&

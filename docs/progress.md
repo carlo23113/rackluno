@@ -1,5 +1,15 @@
 # RackLuno progress
 
+## Priority 2 · Excel and PDF report exports · 2026-12-23
+
+Open **Reports → Overview** or **Reports → Daily closing** and select **Export Excel** or **Export PDF** after the data loads. Overview requires rerunning the report after edits to branch, dates, interval or cost estimates. Files use the same authorized snapshot as the screen, with no additional data endpoint, database change or deployment. Charts are represented by the data tables. Generated files stay on the user's device. Dates and times are Manila text, amounts are PHP and unavailable drawer counts and variances stay blank in Excel.
+
+Added web dependencies with `pnpm --filter @rackluno/web add -E exceljs@4.4.0 pdfmake@0.2.20` and `pnpm --filter @rackluno/web add -DE @types/pdfmake@0.2.12`. Passed `pnpm lint`, `pnpm typecheck`, `pnpm test` (66), `pnpm build`, `pnpm migrate`, `pnpm seed` on isolated databases and `pnpm test:integration` (43). The build warns about large client chunks. The PDF and Excel libraries load on demand for the selected format.
+
+Both browser download workflows passed. Chrome tests check report scope, numeric profit and expenses, zero drawer variance, PDF structure, and unavailable exports after filter edits or failed refresh. A development smoke check at 390px found no horizontal overflow on either report. A synthetic 366-row workbook reopened with numeric negative values and literal formula-like text. macOS PDFKit counted 366 values over 14 pages, with table headings on every page. Desktop Microsoft Excel and physical printing were not tested.
+
+The first Chrome suite with `--output=/private/tmp/rl-exp1-results` passed both export journeys and timed out in the separate cashier POS flow with a floor connection error (15/16). On a fresh database all 16 passed with `TEST_MAILPIT=1 PLAYWRIGHT_CHANNEL=chrome pnpm test:e2e --output=/private/tmp/rl-exp2-results --workers=1 --global-timeout=240000`. No POS changes were made. `git diff --check` passed.
+
 ## Sales history component resolution · 2026-12-23
 
 The running Nuxt development server emitted a runtime lookup for `LazySalesHistory`. The workspace now imports `SalesHistory.vue` using Vue's `defineAsyncComponent`. Verified the transformed workspace with `curl -fsS http://localhost:3000/_nuxt/pages/index.vue`. A local Playwright Chrome smoke test using `node --env-file=.env` opened Sales history from the sidebar and reloaded `/sales`. Both displayed the receipts heading without a component resolution warning or page error.

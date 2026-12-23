@@ -468,6 +468,17 @@ The API reads one consistent PostgreSQL snapshot per `GET /businesses/:businessI
 - **Fallback product cost (%)** applies only to products without a saved order-line cost. It accepts a whole percentage from 0 to 100 and defaults to 0. The report rounds half up to the nearest centavo on the missing-cost subtotal per receipt and uses the same calculation for refunds. Changing the percentage changes those estimates for the selected period. Recorded costs, including explicit zeroes, remain fixed.
 - Occupancy divides active table time by elapsed time across all current tables, including maintenance capacity. The calculation does not adjust for scheduled closing periods or historical table availability. Sessions contribute until stop or the report cutoff, excluding pauses, even when unpaid or refunded. Peak hours rank Manila clock hours by combined active table time.
 
+#### Excel and PDF exports
+
+In **Reports → Overview**, select a branch or all accessible branches, dates, interval and fallback cost, then select **Run report**. Choose **Export Excel** or **Export PDF** below the report timestamp. Changing a filter disables downloads until you run the report again or restore the previous filters. For a single day, open **Reports → Daily closing**, choose a branch and date and wait for the results. Both download options are available alongside the existing print workflow.
+
+Each file uses the currently displayed report snapshot and existing Reports permissions. Refresh first to include newer transactions. The files include the business, branch scope, Manila period, generation time, payment reconciliation and expense categories. Overview adds trends, branch comparisons, table revenue, products, employee activity and hourly table use. Daily closing adds cutoff, pending shifts, drawer counts and variances. A missing count or variance indicates an open drawer at cutoff.
+
+- **Excel** downloads a multi-sheet `.xlsx` workbook with filterable tables. PHP amounts and percentages are numeric. Dates and Manila times are labeled text.
+- **PDF** downloads an A4 landscape document with page numbers and repeated table headings. Charts are represented by their underlying figures.
+
+The browser creates each file locally. Protect downloaded copies because they may contain financial data and employee email addresses. The first download loads the corresponding export library. Existing working copies need `pnpm install --frozen-lockfile` and a web restart after updating. No database migration or reseed is required.
+
 #### Daily sales closing report
 
 Open **Reports → Daily closing** with the Reports plan feature and permission. Select one accessible branch and the date in Asia/Manila. The report runs automatically when either changes. Select **Refresh closing** after a sale, refund or drawer count. **Print report** opens the browser print dialog for paper or PDF. Return to **Overview** for period comparisons.

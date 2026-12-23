@@ -1,4 +1,28 @@
+import { readFile } from 'node:fs/promises'
+import { readWorkbook } from '../apps/web/test/workbook'
 import { test, expect, type Page } from '@playwright/test'
+
+async function downloadReports(page: Page, kind: 'overview' | 'closing') {
+  for (const [name, extension] of [
+    ['PDF', 'pdf'],
+    ['Excel', 'xlsx'],
+  ] as const) {
+    const wait = page.waitForEvent('download', { timeout: 15000 })
+    await page
+      .getByRole('button', { name: 'Export ' + name, exact: true })
+      .click()
+    const file = await wait
+    expect(file.suggestedFilename()).toContain('RackLuno-' + kind + '-')
+    expect(file.suggestedFilename().endsWith('.' + extension)).toBe(true)
+    const path = await file.path()
+    if (extension === 'xlsx') return readWorkbook(path)
+    const bytes = await readFile(path)
+    expect(bytes.subarray(0, 5).toString()).toBe('%PDF-')
+    expect(bytes.toString('latin1')).toMatch(/\/Count [2-9]\d*/)
+    expect(bytes.subarray(-10).toString()).toContain('%%EOF')
+  }
+  throw new Error('Missing Excel download')
+}
 
 async function signIn(page: Page, name: string) {
   await page.goto('/')
@@ -411,6 +435,10 @@ test('record, print and refund a split sale, then reconcile the drawer', async (
   await expect(closing).toContainText('Recorded amounts match')
   await expect(closing).toContainText('Balanced')
   await expect(closing).toContainText('Counted ₱100.00')
+  const workbook = await downloadReports(page, 'closing')
+  expect(workbook.getWorksheet('Drawers')?.getCell('I4').value).toBe(100)
+  expect(workbook.getWorksheet('Drawers')?.getCell('J4').value).toBe(0)
+  expect(workbook.getWorksheet('Summary')?.getCell('B5').value).toBe(branchName)
   await closing.getByLabel('Closing date').fill('2000-01-01')
   await expect(closing).toContainText('No activity for this date')
   await page.route('**/reports/closing?*', (route) => route.abort(), {
@@ -418,6 +446,7 @@ test('record, print and refund a split sale, then reconcile the drawer', async (
   })
   await closing.getByRole('button', { name: 'Refresh closing' }).click()
   await expect(closing.getByRole('alert')).toContainText('Could not load')
+  await expect(closing.getByRole('button', { name: /Export/ })).toHaveCount(0)
   await expect(
     closing.getByRole('button', { name: 'Print report' }),
   ).toBeDisabled()
@@ -626,6 +655,10 @@ test('owner compares periods and sees a branch expense in estimated profit', asy
   await expect(page.locator('.chart svg')).toHaveCount(2)
   await page.getByLabel('Report branch').selectOption({ label: name })
   await page.getByLabel('Fallback product cost (%)').fill('30')
+  await expect(
+    page.getByRole('button', { name: 'Export Excel' }),
+  ).toBeDisabled()
+  await expect(page.getByRole('button', { name: 'Export PDF' })).toBeDisabled()
   for (const interval of ['weekly', 'monthly']) {
     await page.getByLabel('Interval').selectOption(interval)
     await page.getByRole('button', { name: 'Run report' }).click()
@@ -638,6 +671,13 @@ test('owner compares periods and sees a branch expense in estimated profit', asy
     ).toContainText('₱55.00')
     await expect(page.locator('.chart svg')).toHaveCount(2)
   }
+  const workbook = await downloadReports(page, 'overview')
+  expect(workbook.worksheets).toHaveLength(9)
+  expect(workbook.getWorksheet('Branches')?.rowCount).toBe(4)
+  expect(workbook.getWorksheet('Branches')?.getCell('A4').value).toBe(name)
+  expect(workbook.getWorksheet('Branches')?.getCell('G4').value).toBe(-55)
+  expect(workbook.getWorksheet('Expenses')?.getCell('C4').value).toBe(55)
+  expect(workbook.getWorksheet('Summary')?.getCell('B7').value).toBe('monthly')
   await page.getByRole('button', { name: 'Toggle theme' }).click()
   await page.getByText('Period breakdown').press('Enter')
   await expect(page.getByRole('table', { name: 'Trends' })).toContainText(

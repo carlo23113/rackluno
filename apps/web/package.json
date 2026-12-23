@@ -7,21 +7,24 @@
     "build": "nuxt build"
   },
   "dependencies": {
+    "@iconify-json/lucide": "1.2.87",
+    "@nuxt/ui": "4.4.0",
+    "@pinia/nuxt": "0.11.3",
+    "@rackluno/billing": "workspace:*",
     "@rackluno/shared": "workspace:*",
     "echarts": "6.0.0",
+    "exceljs": "4.4.0",
     "nuxt": "4.3.0",
-    "vue": "3.5.27",
-    "vue-router": "4.6.4",
-    "@nuxt/ui": "4.4.0",
-    "tailwindcss": "4.1.18",
+    "pdfmake": "0.2.20",
     "pinia": "3.0.4",
-    "@pinia/nuxt": "0.11.3",
-    "@iconify-json/lucide": "1.2.87",
-    "@rackluno/billing": "workspace:*",
-    "socket.io-client": "4.8.3"
+    "socket.io-client": "4.8.3",
+    "tailwindcss": "4.1.18",
+    "vue": "3.5.27",
+    "vue-router": "4.6.4"
   },
   "devDependencies": {
-    "vue-tsc": "3.2.4",
-    "typescript": "5.9.3"
+    "@types/pdfmake": "0.2.12",
+    "typescript": "5.9.3",
+    "vue-tsc": "3.2.4"
   }
 }

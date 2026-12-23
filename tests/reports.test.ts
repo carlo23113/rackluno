@@ -1,3 +1,4 @@
+import { exportReport } from '../apps/web/app/reports/export'
 import { reconcileDrawers } from '../apps/api/src/reports/closing'
 import { forActiveHours } from '../apps/api/src/reports/period'
 import { expect, it } from 'vitest'
@@ -273,4 +274,46 @@ it('flags offsetting variances separately and checks cash against payment totals
     discrepancies: 2,
     difference: 50,
   })
+})
+
+it('exports signed PHP amounts, percentages and every trend row from the snapshot', () => {
+  const data = summarize(query, now, fixture())
+  const file = exportReport(data, 'Sample')
+  expect(file.filename).toContain('2025-08-31-to-2025-09-02-daily')
+  const trends = file.sections.find((s) => s.title === 'Trends')!
+  expect(trends.rows).toHaveLength(3)
+  expect(trends.rows.map((row) => row[4])).toEqual(
+    [3.01, -3.01, 0].map((value) => ({ format: 'amount', value })),
+  )
+  expect(file.sections[0]?.rows).toContainEqual([
+    'Fallback rate',
+    { format: 'percent', value: 0.5 },
+  ])
+  for (const section of file.sections)
+    for (const row of section.rows)
+      expect(row).toHaveLength(section.columns.length)
+})
+
+it('exports pending drawers without turning missing counts or variances into zero', () => {
+  const data = summarize(query, now, fixture())
+  const file = exportReport(
+    {
+      ...data,
+      ...reconcileDrawers([overnight], start, end, 700),
+      branchId,
+      branch: 'East / West',
+      date: '2026-06-01',
+      cutoff: end.toISOString(),
+      unsettled: 0,
+    },
+    'Sample',
+  )
+  expect(file.filename).not.toContain('/')
+  expect(file.sections[0]?.rows).toContainEqual([
+    'Reconciliation',
+    'Review required',
+  ])
+  expect(
+    file.sections.find((s) => s.title === 'Drawers')?.rows[0]?.slice(-3),
+  ).toEqual([{ format: 'amount', value: 32 }, null, null])
 })

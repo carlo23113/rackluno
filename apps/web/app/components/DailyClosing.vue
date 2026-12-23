@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { closingQuery, dailyClosing, type DailyClosing } from '@rackluno/shared'
+import ReportExports from './ReportExports.vue'
 import { useAccess, ApiError } from '../stores/access'
 const props = defineProps<{ businessId: string; initialBranch: string }>()
 const access = useAccess()
@@ -97,6 +98,7 @@ onUnmounted(() => window.removeEventListener('online', load))
     <p v-if="busy" role="status">Reconciling receipts and shifts…</p>
     <p v-if="error" role="alert">{{ error }}</p>
     <template v-if="result">
+      <ReportExports :data="result" :business="access.membership?.name ?? ''" />
       <ClosingSheet :data="result" :business="access.membership?.name ?? ''" />
       <Teleport to="body"
         ><div class="closing-print">
