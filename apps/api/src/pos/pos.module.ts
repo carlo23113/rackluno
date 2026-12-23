@@ -8,9 +8,14 @@ import {
   Param,
   ParseUUIDPipe,
   Post,
+  Query,
   UseGuards,
 } from '@nestjs/common'
-import { posCommand, productCommand } from '@rackluno/shared'
+import {
+  posCommand,
+  productCommand,
+  receiptHistoryQuery,
+} from '@rackluno/shared'
 import {
   Actor,
   AuthModule,
@@ -53,6 +58,19 @@ class PosController {
       actor,
       { businessId, branchId },
       parse(productCommand, command),
+    )
+  }
+  @Get('receipts')
+  history(
+    @Actor() actor: string,
+    @Param('businessId', ParseUUIDPipe) businessId: string,
+    @Param('branchId', ParseUUIDPipe) branchId: string,
+    @Query() query: unknown,
+  ) {
+    return this.pos.history(
+      actor,
+      { businessId, branchId },
+      parse(receiptHistoryQuery, query),
     )
   }
   @Get('receipts/:id')

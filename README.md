@@ -402,6 +402,16 @@ Operators with register administration can void a whole line before settlement a
 
 The register uses GET and POST at `/businesses/:businessId/branches/:branchId/pos` with receipt lookup at `/pos/receipts/:id` under the same branch. See `packages/shared/src/pos.ts` for contracts. Retry checkout with the same key and payload. The API returns the original receipt without creating another sale.
 
+### Sales history
+
+If an existing development tab reports `Failed to resolve component: LazySalesHistory`, reload the tab to load the updated workspace module. Sales history loads on demand through an explicit Vue import.
+
+Select **Sales history** beside **POS** or open [the local sales history](http://localhost:3000/sales). Select a branch, then enter all or part of a receipt ID, table name or cashier email and choose **Search**. Filter by sale date in Manila, payment method, table or counter sale, and paid or refunded status. Either method on a split payment matches the sale. Use **Older receipts** to go beyond the first 25 results. Select a receipt to review its items and payments or **Print receipt**.
+
+The date range includes both selected days and uses the original sale time. Refunded receipts retain the original amount and show the refund time in the details. Use **Reports → Daily closing** to reconcile refunds by the day they were recorded. Refund actions remain in **Register**.
+
+No open shift is required. The branch endpoint `GET /businesses/:businessId/branches/:branchId/pos/receipts` requires POS and operations access. Operators see their own sales across shifts. Register administrators can view all sales in their authorized branch. Existing installations can rebuild with `pnpm --filter @rackluno/shared build` and restart the app. No migration or reseed is required.
+
 ### Stock and expenses
 
 Owners and assigned managers can select **Stock & expenses** in the main navigation. Choose a branch, then open [Stock](http://localhost:3000/inventory), [Expenses](http://localhost:3000/inventory?tab=expenses) or [Suppliers](http://localhost:3000/inventory?tab=suppliers). Stock and Expenses show entry controls and the corresponding history together. The selected tab survives a reload. Changing branches loads that branch’s records and clears unsaved inputs.

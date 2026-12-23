@@ -9,6 +9,7 @@ import {
   register,
   posResult,
   receipt,
+  receiptHistory,
   type Branch,
   type FloorTable,
 } from '@rackluno/shared'
@@ -231,6 +232,12 @@ it('restricts ordering, voids and settlement across tenants and roles', async ()
   ).rejects.toMatchObject({ code: 'P2003' })
 })
 
+async function history(user: Login, query: string, b = local) {
+  const response = await send(root(b) + '/pos/receipts?' + query, user.token)
+  expect(response.status).toBe(200)
+  return receiptHistory.parse(await response.json())
+}
+
 it('settles ₱320 once across concurrent requests, reprints, reconciles and refunds once', async () => {
   const id = await fixture()
   const item = (await get()).menu.find((m) => m.name === 'Iced tea')!
@@ -363,6 +370,12 @@ it('settles ₱320 once across concurrent requests, reprints, reconciles and ref
   expect(
     (await post({ ...sale, checkoutKey: crypto.randomUUID() })).status,
   ).toBe(404)
+  const lookup = 'kind=table&search=' + saved.id.slice(0, 16).toUpperCase()
+  expect(
+    (await history(cashier, lookup + '&status=paid&method=GCASH')).receipts,
+  ).toMatchObject([{ id: saved.id, total: 32000, methods: ['CASH', 'GCASH'] }])
+  expect((await history(owner, lookup + '&method=CARD')).receipts).toEqual([])
+  expect((await history(other, lookup, foreign)).receipts).toEqual([])
   const readPath = '/pos/receipts/' + saved.id
   expect(
     receipt.parse(
@@ -429,6 +442,10 @@ it('settles ₱320 once across concurrent requests, reprints, reconciles and ref
   refund.shiftId = (await get(owner)).shift!.id
   expect((await post({ ...refund, reason: '' }, owner)).status).toBe(400)
   expect((await post(refund, owner)).status).toBe(200)
+  expect(
+    (await history(owner, lookup + '&status=refunded')).receipts[0]?.id,
+  ).toBe(saved.id)
+  expect((await history(cashier, lookup + '&status=paid')).receipts).toEqual([])
   expect((await post(refund, owner)).status).toBe(409)
   const reversed = dailyClosing.parse(
     await (await send(closingPath(local), owner.token)).json(),
@@ -1364,4 +1381,67 @@ it('scopes suppliers, preserves delivery names and rejects archived or conflicti
   expect(
     await db.audit.count({ where: { ...scope(local), targetId: supplierId } }),
   ).toBe(4)
+})
+
+it('restricts receipt history to the branch and selling cashier, with stable Manila date pagination', async () => {
+  const path = root(local) + '/pos/receipts'
+  for (const user of [manager, other]) {
+    expect((await send(path, user.token)).status).toBe(403)
+  }
+  for (const query of [
+    'beforeId=' + crypto.randomUUID(),
+    'from=2025-02-29',
+    'from=2025-02-01&to=2025-01-01',
+    'cashierId=' + crypto.randomUUID(),
+  ]) {
+    expect((await send(path + '?' + query, owner.token)).status).toBe(400)
+  }
+  const midnight = Date.parse('2024-01-01T00:00:00+08:00')
+  const operator = await db.user.findUniqueOrThrow({
+    where: { email: 'owner@rackluno.test' },
+  })
+  const shift = await db.shift.create({
+    data: {
+      ...scope(local),
+      userId: operator.id,
+      openedAt: new Date(midnight - 60000),
+      closedAt: new Date(midnight + 86460000),
+      opening: 0,
+      counted: 0,
+    },
+  })
+  const fixtures = Array.from({ length: 28 }, (_, i) => ({
+    ...scope(local),
+    id: crypto.randomUUID(),
+    shiftId: shift.id,
+    checkoutKey: crypto.randomUUID(),
+    fingerprint: 'test',
+    branchName: local.name,
+    tableName: 'Counter sale',
+    cashier: 'History_1',
+    fee: 0,
+    total: 0,
+    issuedAt: new Date(midnight + (i === 0 ? -1 : i === 27 ? 86400000 : 0)),
+  }))
+  await db.receipt.createMany({ data: fixtures })
+  const query = 'kind=counter&from=2024-01-01&to=2024-01-01&search=history_1'
+  const first = await history(owner, query)
+  expect(first.more).toBe(true)
+  expect(first.receipts).toHaveLength(25)
+  const last = first.receipts.at(-1)!
+  const second = await history(
+    owner,
+    query + '&before=' + last.issuedAt + '&beforeId=' + last.id,
+  )
+  expect(second.more).toBe(false)
+  expect([...first.receipts, ...second.receipts].map((r) => r.id)).toEqual(
+    fixtures
+      .slice(1, -1)
+      .map((r) => r.id)
+      .sort()
+      .reverse(),
+  )
+  expect((await history(owner, 'search=%25')).receipts).toEqual([])
+  expect((await history(cashier, query)).receipts).toEqual([])
+  expect((await send(path + '/' + last.id, cashier.token)).status).toBe(404)
 })

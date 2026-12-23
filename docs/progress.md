@@ -1,5 +1,21 @@
 # RackLuno progress
 
+## Sales history component resolution · 2026-12-23
+
+The running Nuxt development server emitted a runtime lookup for `LazySalesHistory`. The workspace now imports `SalesHistory.vue` using Vue's `defineAsyncComponent`. Verified the transformed workspace with `curl -fsS http://localhost:3000/_nuxt/pages/index.vue`. A local Playwright Chrome smoke test using `node --env-file=.env` opened Sales history from the sidebar and reloaded `/sales`. Both displayed the receipts heading without a component resolution warning or page error.
+
+Passed `pnpm lint`, `pnpm typecheck`, `pnpm test` (64), `pnpm build` and `git diff --check`. The full browser and PostgreSQL suites were not rerun for this import-only fix.
+
+## Priority 2 · Sales transaction history · 2026-12-23
+
+Open **Sales history** beside **POS**, select a branch and search by partial receipt ID, table name or cashier email. Filter by Manila sale dates, type, payment method and refund status. Open a matching receipt to review the order and reprint it, including after shift close. The page is read-only. Refunds remain in Register. The list uses the same POS entitlement, operations permission, branch and selling-shift restrictions as receipt details. Register administrators see branch sales. Other operators see only their own.
+
+Results are ordered by sale time and ID, 25 at a time. The method filter matches any part of a split payment. Refunded receipts show the original amount. No migration, reseed or deployment is needed for this change.
+
+Passed `pnpm --filter @rackluno/shared build`, `pnpm --filter @rackluno/api build`, `pnpm lint`, `pnpm typecheck`, `pnpm test` (64), `pnpm build`, `pnpm migrate` and `pnpm seed` on isolated databases, `npm run monitor:check` and `pnpm test:integration` (43). PostgreSQL tests cover cross-business and unassigned branch denial, selling cashier restrictions, split payments, refund status, literal search, Manila midnight and pagination with tied timestamps.
+
+Passed `TEST_MAILPIT=1 PLAYWRIGHT_CHANNEL=chrome pnpm test:e2e --output=/private/tmp/rl-hist-results --workers=1 --global-timeout=240000` (16). After filter layout changes and additional cashier coverage, the first focused run reloaded POS before navigation completed. The test now waits for the sales URL. Both workflows passed on the final build with `PLAYWRIGHT_CHANNEL=chrome pnpm test:e2e --workers=1 --output=/private/tmp/rl-hist4-test-results -g "record, print and refund|cashier sells from POS"`. Verified mobile receipt lookup after reload, failure and retry, branch switching, reconnect and refunded print output. Hardware printing was not tested. Lint, type checking and `git diff --check` passed after the test correction.
+
 ## Priority 2 · Daily sales closing report · 2026-12-23
 
 Open **Reports → Daily closing**, choose a branch and Manila date, review discrepancies and print or save a PDF. A repeatable-read snapshot reconciles receipt totals, items, table fees, payments by method and cash movements across shifts. The report separates opening float and prior net cash from current-day activity. Each shortage or overage remains visible even if the total variance is zero. Open drawers and unsettled sessions are flagged at the cutoff. Expenses and recorded product costs inform estimated profit independently of the drawer. Missing costs use a zero estimate. Closing is read-only. No transaction lockout, permanent close record, provider verification, migration or deployment was added.

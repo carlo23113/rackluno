@@ -180,3 +180,37 @@ export const closeout = z.array(
   }),
 )
 export type Closeout = z.infer<typeof closeout>
+
+const saleDate = z.iso
+  .date()
+  .refine((day) => day >= '2000-01-01' && day < '2100-01-01')
+export const receiptHistoryQuery = z
+  .strictObject({
+    search: z.string().trim().min(1).max(120).optional(),
+    from: saleDate.optional(),
+    to: saleDate.optional(),
+    method: tender.optional(),
+    status: z.enum(['paid', 'refunded']).optional(),
+    kind: z.enum(['counter', 'table']).optional(),
+    before: z.iso.datetime({ precision: 3 }).optional(),
+    beforeId: id.optional(),
+  })
+  .refine((q) => !q.from || !q.to || q.from <= q.to)
+  .refine((q) => Boolean(q.before) === Boolean(q.beforeId))
+
+export const receiptHistory = z.object({
+  receipts: receipt
+    .pick({
+      id: true,
+      issuedAt: true,
+      refundedAt: true,
+      cashier: true,
+      tableName: true,
+      total: true,
+    })
+    .extend({ methods: tender.array() })
+    .array(),
+  more: z.boolean(),
+})
+export type ReceiptHistoryQuery = z.infer<typeof receiptHistoryQuery>
+export type ReceiptHistory = z.infer<typeof receiptHistory>

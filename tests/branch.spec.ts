@@ -423,6 +423,45 @@ test('record, print and refund a split sale, then reconcile the drawer', async (
   ).toBeDisabled()
   await page.evaluate(() => window.dispatchEvent(new Event('online')))
   await expect(closing).toContainText('No activity for this date')
+
+  await page.getByRole('button', { name: 'Sales history', exact: true }).click()
+  await expect(page).toHaveURL(/\/sales$/)
+  const history = page.getByRole('region', { name: 'Sales history' })
+  const find = history.getByLabel('Find a sale')
+  const search = history.getByRole('button', { name: 'Search', exact: true })
+  await find.fill('no such receipt')
+  await search.click()
+  await expect(history).toContainText('No receipts found')
+  await find.fill(name)
+  await history.getByLabel('Payment method').selectOption('MAYA')
+  await history.getByLabel('Status').selectOption('refunded')
+  await search.click()
+  const transaction = history.getByRole('button').filter({ hasText: name })
+  await expect(transaction).toContainText('Refunded')
+  await expect(transaction).toContainText('₱70.00')
+  await page.setViewportSize({ width: 390, height: 844 })
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth),
+  ).toBeLessThanOrEqual(390)
+  await transaction.click()
+  await expect(modal.locator('.sale')).toContainText('Refunded in full')
+  await page.evaluate(() => document.body.removeAttribute('data-print'))
+  await click('Print receipt')
+  await expect(page.locator('body')).toHaveAttribute('data-print', 'yes')
+  await page.emulateMedia({ media: 'print' })
+  await expect(page.locator('.print-copy')).toBeVisible()
+  await expect(page.locator('.print-copy')).toContainText('Refunded in full')
+  await page.emulateMedia({ media: 'screen' })
+  await page.keyboard.press('Escape')
+  await expect(page.locator('.print-copy')).toHaveCount(0)
+  await page.route('**/pos/receipts?*', (route) => route.abort(), { times: 1 })
+  await history.getByRole('button', { name: 'Clear', exact: true }).click()
+  await expect(history.getByRole('alert')).toContainText('Could not load')
+  await page.evaluate(() => window.dispatchEvent(new Event('online')))
+  await expect(transaction).toBeVisible()
+  await page.getByLabel('Switch branch').selectOption({ label: 'Makati' })
+  await expect(history).toContainText('Makati')
+  await expect(transaction).toHaveCount(0)
 })
 
 test('a manager adjusts stock and records and voids a branch expense on a tablet', async ({
@@ -921,6 +960,9 @@ test('cashier sells from POS and sends a separate cart to a table', async ({
     receipt.locator('.ledger-row').filter({ hasText: /^Cash · Manual/ }),
   ).toContainText('₱50.00')
   await expect(receipt).not.toContainText('Play ·')
+  const counterId = (await receipt.getByText(/^Receipt /).innerText()).slice(
+    'Receipt '.length,
+  )
   await click('Close register')
   await page.getByLabel('Sale for').selectOption({ label: name + ' · Playing' })
   await click('Add Iced tea')
@@ -952,6 +994,26 @@ test('cashier sells from POS and sends a separate cart to a table', async ({
       () => document.documentElement.scrollWidth <= innerWidth,
     ),
   ).toBe(true)
+  await click('Sales history')
+  await expect(page).toHaveURL(/\/sales$/)
+  await page.reload()
+  const history = page.getByRole('region', { name: 'Sales history' })
+  await expect(history).toContainText('Your receipts')
+  await history.getByLabel('Find a sale').fill(counterId)
+  await history.getByLabel('Sale type').selectOption('counter')
+  await click('Search')
+  const result = history.getByRole('button').filter({ hasText: counterId })
+  await expect(result).toContainText('Cash + GCash')
+  await page.route('**/pos/receipts/' + counterId, (route) => route.abort(), {
+    times: 1,
+  })
+  await result.click()
+  await expect(receipt.getByRole('alert')).toContainText('Could not load')
+  await receipt.getByRole('button', { name: 'Retry' }).click()
+  await expect(receipt).toContainText('Counter sale')
+  await expect(receipt).toContainText('Iced tea')
+  await expect(receipt).not.toContainText('Record full refund')
+  await click('Close receipt')
 })
 
 test('owner creates a staff account and grants a second branch from Users', async ({

@@ -1,3 +1,4 @@
+import { readHistory } from './history'
 import { billingAllowed, subscriptionRequired } from '../subscriptions/access'
 import { requireFeature, rights } from '../platform/entitlements'
 import {
@@ -15,6 +16,7 @@ import {
   product,
   posResult,
   type PosCommand,
+  type ReceiptHistoryQuery,
   type ProductCommand,
 } from '@rackluno/shared'
 import { balances, itemTotal, quote, expiredAt } from '@rackluno/billing'
@@ -63,20 +65,32 @@ export class PosService {
       { isolationLevel: 'RepeatableRead' },
     )
   }
-  receipt(actor: string, scope: Scope, id: string) {
+  private withReceiptAccess<T>(
+    actor: string,
+    scope: Scope,
+    read: (tx: Tx, cashierId?: string) => Promise<T>,
+  ) {
     return this.db.$transaction(
       async (tx) => {
         const permissions = await authorize(tx, actor, scope, 'snapshot')
         await requireFeature(tx, scope.businessId, 'POS')
         if (!permissions.includes('OPERATIONS')) throw new ForbiddenException()
-        return readReceipt(
+        return read(
           tx,
-          scope,
-          id,
-          !permissions.includes('REGISTER_ADMIN') ? actor : undefined,
+          permissions.includes('REGISTER_ADMIN') ? undefined : actor,
         )
       },
       { isolationLevel: 'RepeatableRead' },
+    )
+  }
+  receipt(actor: string, scope: Scope, id: string) {
+    return this.withReceiptAccess(actor, scope, (tx, cashierId) =>
+      readReceipt(tx, scope, id, cashierId),
+    )
+  }
+  history(actor: string, scope: Scope, query: ReceiptHistoryQuery) {
+    return this.withReceiptAccess(actor, scope, (tx, cashierId) =>
+      readHistory(tx, scope, query, cashierId),
     )
   }
 

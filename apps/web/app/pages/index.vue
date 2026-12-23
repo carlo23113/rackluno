@@ -3,6 +3,7 @@ defineOptions({ name: 'BranchHome' })
 definePageMeta({
   alias: [
     '/pos',
+    '/sales',
     '/products',
     '/inventory',
     '/branches',
@@ -15,7 +16,11 @@ definePageMeta({
   ],
   key: 'branch-home',
 })
+import { defineAsyncComponent } from 'vue'
 import { useAccess } from '../stores/access'
+const SalesHistoryPage = defineAsyncComponent(
+  () => import('../components/SalesHistory.vue'),
+)
 const access = useAccess()
 onMounted(() => {
   if (!access.user) void access.reload()
@@ -27,6 +32,7 @@ function showWorkspace(
   path:
     | '/'
     | '/pos'
+    | '/sales'
     | '/products'
     | '/inventory'
     | '/branches'
@@ -87,6 +93,7 @@ const reports = computed(
 const view = computed<
   | Tab
   | 'pos'
+  | 'sales'
   | 'products'
   | 'inventory'
   | 'branches'
@@ -108,6 +115,7 @@ const view = computed<
     if (route.path === '/inventory' && inventory.value) return 'inventory'
     if (route.path === '/products' && products.value) return 'products'
     if (route.path === '/pos' && pos.value) return 'pos'
+    if (route.path === '/sales' && pos.value) return 'sales'
     return tab.value
   },
   set(next) {
@@ -120,6 +128,7 @@ const view = computed<
     else if (next === 'branches') showWorkspace('/branches')
     else if (next === 'products') showWorkspace('/products')
     else if (next === 'pos') showWorkspace('/pos')
+    else if (next === 'sales') showWorkspace('/sales')
     else if (next === 'inventory') showWorkspace('/inventory')
     else {
       tab.value = next
@@ -179,7 +188,7 @@ watchEffect(() => {
     (route.path === '/tables' && !manage.value) ||
     (route.path === '/inventory' && !inventory.value) ||
     (route.path === '/products' && !products.value) ||
-    (route.path === '/pos' && !pos.value)
+    (['/pos', '/sales'].includes(route.path) && !pos.value)
   )
     showWorkspace('/', true)
 })
@@ -273,6 +282,13 @@ function choice(event: Event) {
                 @click="view = 'pos'"
               >
                 <UIcon name="i-lucide-shopping-bag" />POS
+              </button>
+              <button
+                v-if="pos"
+                :aria-current="view === 'sales' ? 'page' : undefined"
+                @click="view = 'sales'"
+              >
+                <UIcon name="i-lucide-receipt-text" />Sales history
               </button>
               <button
                 v-if="reservations"
@@ -429,6 +445,12 @@ function choice(event: Event) {
             v-if="view === 'products' && products && access.selected"
             :key="access.selected.id"
             :branch="access.selected"
+          />
+          <SalesHistoryPage
+            v-else-if="view === 'sales' && pos && access.selected"
+            :key="access.selected.id + permissions.includes('REGISTER_ADMIN')"
+            :branch="access.selected"
+            :manage="permissions.includes('REGISTER_ADMIN')"
           />
           <LazyPosPage
             v-else-if="view === 'pos' && pos && access.selected"
