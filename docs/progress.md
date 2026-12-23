@@ -1,5 +1,15 @@
 # RackLuno progress
 
+## Automated PostgreSQL backups and restore testing · 2026-12-23
+
+Installed the local macOS LaunchAgent for 03:00 daily with hourly catch-up. It retains 14 encrypted, restore-tested archives per database by default. No application migration, live database writes, production deployment or external storage changes.
+
+On the isolated PostgreSQL database, three runs of `pnpm db:backup` with `BACKUP_RETENTION=2` kept two archives. Passed `pnpm db:restore:test`, `pnpm db:backup:status`, `pnpm db:restore:export <older-filename> /private/tmp/rl-backup-test/recovery.dump` and `pg_restore -l /private/tmp/rl-backup-test/recovery.dump`. Unit tests cover tampering, wrong keys, overwrites, database separation, rotation selection and missed runs.
+
+Ran `pnpm db:backup:install`. The first restore rejected an incompatible pg_attver parameter from Homebrew pg_dump 18.4 against Compose PostgreSQL 18.7. Using Compose's matching pg_dump fixed it. Verified the installed job with `launchctl kickstart gui/$(id -u)/com.rackluno.backup` twice. The first retry published a verified archive and the next skipped duplicate creation. Passed `pnpm db:restore:test` again on that saved local archive and `pnpm db:backup:status`. Key and archive permissions were 0600.
+
+Passed `pnpm lint`, `pnpm typecheck`, `pnpm test` (57), `pnpm build`, `pnpm migrate` and `pnpm seed` on an isolated database, `pnpm test:integration` (38), `TEST_MAILPIT=1 PLAYWRIGHT_CHANNEL=chrome pnpm test:e2e --workers=1 --global-timeout=240000` (16) and `git diff --check`. The actual overnight trigger, uninstall, off-site recovery and production cutover remain untested. Keep a separate secure key copy and arrange off-site storage before relying on this for disaster recovery.
+
 ## Development API restart recovery · 2026-12-23
 
 The API watcher stalled during shutdown while an established display connection continued polling after Prisma disconnected. The web app and PostgreSQL remained reachable. Restarted the stalled API child and verified local owner sign-in, audit history, session refresh and live floor connectivity. Nest now closes lingering connections on non-production shutdown. Prisma disconnects after the HTTP server closes. Production retains graceful HTTP shutdown.

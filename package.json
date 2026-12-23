@@ -15,9 +15,15 @@
     "build": "turbo run build",
     "typecheck": "turbo run typecheck && tsc --noEmit",
     "lint": "eslint . --max-warnings 0",
-    "test": "vitest run tests/access.test.ts tests/billing.test.ts tests/stock.test.ts tests/reports.test.ts tests/calendar.test.ts",
+    "test": "vitest run tests/access.test.ts tests/billing.test.ts tests/stock.test.ts tests/reports.test.ts tests/calendar.test.ts scripts/backup.test.mts",
     "test:integration": "vitest run tests/api.test.ts tests/floor.test.ts tests/pos.test.ts",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "db:backup": "node --experimental-strip-types scripts/backup.mts backup",
+    "db:restore:test": "node --experimental-strip-types scripts/backup.mts restore:test",
+    "db:restore:export": "node --experimental-strip-types scripts/backup.mts restore:export",
+    "db:backup:status": "node --experimental-strip-types scripts/backup.mts backup:status",
+    "db:backup:install": "node --experimental-strip-types scripts/backup.mts backup:install",
+    "db:backup:uninstall": "node --experimental-strip-types scripts/backup.mts backup:uninstall"
   },
   "dependencies": {
     "@rackluno/database": "workspace:*",

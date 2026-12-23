@@ -50,6 +50,27 @@ Run `pnpm db:studio` from the workspace root to inspect the database configured 
 
 If Studio reports `Can't reach database server at 127.0.0.1:5434` with the Compose setup, open Docker Desktop and keep it running. From the repository root, run `docker compose --env-file .env -f infrastructure/compose.yaml up -d --wait postgres` and refresh Studio. This reuses the `rackluno_data` volume. If you expected existing records and the volume is missing, locate your backup before initializing a replacement. A fresh seed creates demo data only.
 
+### Automated database backups and restore tests
+
+Run as a regular user with Node 22.12+ and PostgreSQL 18 tools including `psql`, `pg_dump`, `pg_restore`, `initdb`, `pg_ctl` and the btree_gist extension. On macOS use the standard Homebrew binary path. Keep Docker Desktop and the database running for the default Compose setup. The job reads the root `.env` independently of the app. Shell variables override it for manual runs.
+
+| Command | Purpose |
+| --- | --- |
+| `pnpm db:backup:install` | Install a macOS user LaunchAgent. It checks immediately and at login, runs daily at 03:00 local time and checks hourly for missed or failed runs while logged in. |
+| `pnpm db:backup:status` | Show scheduler registration, archive directory, count and latest filename. Missing or stale backups (over 26 hours), a recorded failure or unavailable key return a nonzero exit. |
+| `pnpm db:backup` | Create and verify an additional backup now. |
+| `pnpm db:restore:test` | Authenticate and restore the newest archive again. Append a filename to select an older archive. |
+| `pnpm db:restore:export <filename> <new-path.dump>` | Repeat the restore test, then write a private, unencrypted PostgreSQL custom dump to a new file. |
+| `pnpm db:backup:uninstall` | Remove the schedule. Archives and the key remain. Run before moving the checkout. Reinstall after changing Node paths. |
+
+The job uses a read-only exported snapshot of the database identified by `DATABASE_URL`. It prefers the server's pg_dump for the standard rackluno-postgres-1 container on 127.0.0.1 port 5434. Other sources use the host tools. Use a compatible PostgreSQL version. A temporary private directory holds the plaintext dump and a disposable cluster with only a private Unix socket. Allow space for both. Every encrypted archive must authenticate and restore successfully. The job compares all public table counts and completed Prisma migration names and checksums against the same snapshot. It checks btree_gist, reservation exclusion and the unique unsettled session index. Field-by-field comparisons are outside this check.
+
+Only verified archives enter rotation. `BACKUP_RETENTION` defaults to 14 files per database, including manual backups. `BACKUP_DIR` defaults to `~/.local/share/rackluno/backups` with a subdirectory derived from host, port and database name. The first backup creates a random AES-256-GCM key at `~/.config/rackluno/backup.key` or `BACKUP_KEY_FILE`. Keep permissions at 0600. **Save the key separately in secure storage and copy encrypted archives off the Mac.** Losing the key prevents recovery. This local job provides no off-site copy or point-in-time recovery.
+
+For recovery, use the original host, port and database name in the configuration to locate the archive directory. Restore tests and export work with the source offline. Only use trusted archives. Keep exports outside Git, restore into an empty isolated database with `pg_restore --single-transaction --no-owner --no-privileges -d <new-database> <new-path.dump>`, check application behavior and remove plaintext when done. Provision roles, grants and application secrets separately. Switching live databases requires separate authorization.
+
+Check `~/Library/Logs/com.rackluno.backup.log` for failures. If a job was forcibly interrupted, check for a running worker and temporary PostgreSQL process before clearing a stale `.running` directory or cleaning up a private `/tmp/rackluno-*` workspace. Run a manual backup and check status after recovery.
+
 ### Using the portals
 
 Use **Hide sidebar** in the desktop header to give the current page more room. **Show sidebar** restores navigation. The setting lasts for the browser tab’s session. On phones and tablets, swipe the navigation row horizontally to reach more pages.

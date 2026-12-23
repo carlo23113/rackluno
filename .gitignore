@@ -9,3 +9,8 @@ dist
 test-results
 playwright-report
 .DS_Store
+
+backups/
+*.dump
+*.rlbackup
+backup.key
