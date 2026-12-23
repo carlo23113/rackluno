@@ -332,6 +332,7 @@ model MenuItem {
   thumbnail  String          @default("auto")
   photo      Bytes?
   onHand     Int             @default(0)
+  lowStockThreshold Int       @default(5)
   movements  StockMovement[]
   id         String          @id @default(uuid())
   businessId String

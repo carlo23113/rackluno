@@ -9,6 +9,9 @@ import {
 } from '@rackluno/shared'
 import { ApiError, useAccess } from '../stores/access'
 
+const emit = defineEmits<{
+  alerts: [branchId: string, count: number | undefined]
+}>()
 const props = defineProps<{
   branch: Branch
 }>()
@@ -34,6 +37,24 @@ const path =
   '/inventory'
 const pages = reactive({ stock: 1, expenses: 1 })
 const data = ref<Inventory>()
+const alertOnly = ref(false)
+const alerts = computed(() =>
+  (data.value?.items ?? [])
+    .filter((item) => item.alert)
+    .sort((a, b) => a.available - b.available),
+)
+const unavailable = computed(
+  () => alerts.value.filter((item) => !item.available).length,
+)
+watch([data, live], () =>
+  emit(
+    'alerts',
+    props.branch.id,
+    live.value && data.value ? alerts.value.length : undefined,
+  ),
+)
+const threshold = ref<number | ''>(5)
+const previous = ref(5)
 const loading = ref(false)
 const busy = ref(false)
 const error = ref('')
@@ -86,8 +107,13 @@ function changePage(offset: number) {
   pages[tab.value] += offset
   void load()
 }
+function toggleAlerts() {
+  alertOnly.value = !alertOnly.value
+  select('')
+}
 function select(id: string) {
   itemId.value = id
+  previous.value = threshold.value = selected.value?.lowStockThreshold ?? 5
   units.value = 1
   direction.value = 1
   reason.value = error.value = notice.value = ''
@@ -107,7 +133,10 @@ async function save(cmd: InventoryCommand) {
   busy.value = true
   try {
     recorded.parse(await access.floorRequest(path, cmd))
-    if (cmd.action === 'adjust') {
+    if (cmd.action === 'threshold') {
+      previous.value = cmd.threshold
+      notice.value = 'Low-stock threshold saved.'
+    } else if (cmd.action === 'adjust') {
       select('')
       pages.stock = 1
       notice.value = 'Stock adjusted.'
@@ -125,7 +154,9 @@ async function save(cmd: InventoryCommand) {
     const status = e instanceof ApiError ? e.status : 0
     error.value =
       status === 409
-        ? 'This change conflicts with the current records. Review the balance and history.'
+        ? cmd.action === 'threshold'
+          ? 'Threshold changed. Select the product again to review the new value.'
+          : 'This change conflicts with the current records. Review the balance and history.'
         : status === 403 || status === 404
           ? 'Access unavailable. Refresh permissions.'
           : 'Save unconfirmed. Check the history before retrying.'
@@ -173,29 +204,55 @@ async function save(cmd: InventoryCommand) {
           <div>
             <h3>On hand · {{ data.items.length }} products</h3>
             <p>
-              Choose an item to adjust its count. Open orders are deducted at
-              checkout.
+              Select a product to adjust its count or set its low-stock
+              threshold.
             </p>
           </div>
           <p v-if="!data.items.length">
             Add items in Products to start tracking stock.
           </p>
+          <div v-if="data.items.length" class="alert-summary ledger-row">
+            <div role="status">
+              <b>{{
+                alerts.length
+                  ? 'Stock alerts · ' + alerts.length
+                  : 'No stock alerts'
+              }}</b>
+              <p>
+                {{ alerts.length - unavailable }} low ·
+                {{ unavailable }} unavailable
+              </p>
+            </div>
+            <button
+              type="button"
+              :aria-pressed="alertOnly"
+              @click="toggleAlerts"
+            >
+              {{ alertOnly ? 'All products' : 'Alerts only' }}
+            </button>
+          </div>
           <div class="products" v-if="data.items.length">
             <button
-              v-for="item in data.items"
+              v-for="item in alertOnly ? alerts : data.items"
               :key="item.id"
               class="stock-item"
               :class="{ depleted: !item.available }"
               :aria-pressed="item.id === itemId"
               @click="select(item.id)"
             >
-              <span>{{ item.name }}</span
-              ><strong>{{
-                item.onHand ? item.onHand + ' units on hand' : 'Out of stock'
-              }}</strong>
+              <span>{{ item.name }}</span>
+              <small v-if="item.archived">Archived</small>
+              <b
+                v-else-if="item.alert"
+                :class="item.available ? 'low' : 'empty-stock'"
+                >{{ item.alert }}</b
+              ><strong>{{ item.onHand + ' units on hand' }}</strong>
               <small
                 >{{ item.available }} available ·
                 {{ item.reserved }} reserved</small
+              >
+              <small v-if="!item.archived"
+                >Alert at {{ item.lowStockThreshold }} or fewer</small
               >
               <small v-if="item.reserved > item.onHand" role="alert"
                 >Short by {{ item.reserved - item.onHand }} units</small
@@ -254,6 +311,33 @@ async function save(cmd: InventoryCommand) {
               "
             >
               Save adjustment
+            </button>
+          </form>
+          <form
+            v-if="selected && !selected.archived"
+            class="threshold"
+            @submit.prevent="
+              threshold !== '' &&
+              save({ action: 'threshold', itemId, previous, threshold })
+            "
+          >
+            <h3>Low-stock alert · {{ selected.name }}</h3>
+            <label
+              >Alert at or below<input
+                type="number"
+                required
+                min="0"
+                max="1000000"
+                step="1"
+                v-model.number="threshold"
+                aria-describedby="threshold-hint"
+            /></label>
+            <p id="threshold-hint">
+              Available units exclude open orders. Set zero to alert only when
+              none are available.
+            </p>
+            <button :disabled="threshold === '' || threshold === previous">
+              Save threshold
             </button>
           </form>
         </template>
@@ -417,6 +501,19 @@ form {
   padding: 0;
   gap: var(--tile-gap);
 }
+.alert-summary {
+  background: var(--paper);
+  border-radius: var(--radius);
+  padding: 1rem;
+  flex-wrap: wrap;
+}
+.low {
+  color: var(--amber);
+}
+.empty-stock {
+  color: var(--red);
+}
+.threshold,
 .products + form {
   padding-top: var(--tile-gap);
   border-top: 1px solid var(--edge);

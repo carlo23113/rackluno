@@ -576,6 +576,19 @@ it('reserves the last unit once across tables and protects it from sales and rem
   const items = (await get()).menu
   const snack = items.find((m) => m.name === 'Snack')!
   const juice = items.find((m) => m.name === 'Juice')!
+  expect(
+    (
+      await inventoryRequest({
+        action: 'threshold',
+        itemId: snack.id,
+        previous: 5,
+        threshold: 2,
+      })
+    ).status,
+  ).toBe(200)
+  expect(
+    (await snapshot()).items.find((i) => i.id === snack.id)?.alert,
+  ).toBeNull()
   expect((await post({ action: 'open', opening: 0 })).status).toBe(200)
   const shiftId = (await get()).shift!.id
   const basket = [
@@ -597,11 +610,13 @@ it('reserves the last unit once across tables and protects it from sales and rem
   expect((await floor(failed.tableId)).play!.items).toHaveLength(0)
   const current = await snapshot()
   expect(current.items.find((i) => i.id === juice.id)).toMatchObject({
+    alert: 'Fully reserved',
     onHand: 1,
     reserved: 1,
     available: 0,
   })
   expect(current.items.find((i) => i.id === snack.id)).toMatchObject({
+    alert: 'Low stock',
     onHand: 4,
     reserved: 2,
     available: 2,
@@ -1034,4 +1049,68 @@ it('isolates product edits and preserves prior orders and balances when archived
       where: { ...scope(local), targetId: item.id, reason },
     }),
   ).toBe(3)
+})
+
+it('scopes low-stock alerts and audits threshold edits without changing balances', async () => {
+  const item = await db.menuItem.create({
+    data: {
+      ...scope(local),
+      name: 'Alert ' + crypto.randomUUID(),
+      price: 1000,
+      onHand: 6,
+    },
+  })
+  const path = root(local) + '/inventory/alerts'
+  const count = async () => (await (await send(path, owner.token)).json()).count
+  const before = await count()
+  const cmd = {
+    action: 'threshold',
+    itemId: item.id,
+    previous: 5,
+    threshold: 6,
+  }
+  for (const user of [cashier, manager, other]) {
+    expect((await send(path, user.token)).status).toBe(403)
+    expect((await inventoryRequest(cmd, user)).status).toBe(403)
+  }
+  expect((await inventoryRequest(cmd, other, foreign)).status).toBe(404)
+  for (const threshold of [-1, 1.5, 1000001])
+    expect((await inventoryRequest({ ...cmd, threshold })).status).toBe(400)
+  expect((await inventoryRequest(cmd)).status).toBe(200)
+  expect((await inventoryRequest(cmd)).status).toBe(200)
+  expect((await inventoryRequest({ ...cmd, threshold: 7 })).status).toBe(409)
+  expect(await count()).toBe(before + 1)
+  expect((await snapshot()).items.find((i) => i.id === item.id)).toMatchObject({
+    onHand: 6,
+    lowStockThreshold: 6,
+    alert: 'Low stock',
+  })
+  expect(
+    await db.audit.count({
+      where: {
+        ...scope(local),
+        targetId: item.id,
+        action: 'STOCK_THRESHOLD_SET',
+      },
+    }),
+  ).toBe(1)
+  expect(
+    (
+      await inventoryRequest({
+        action: 'adjust',
+        delta: 1,
+        itemId: item.id,
+        requestId: crypto.randomUUID(),
+        reason,
+      })
+    ).status,
+  ).toBe(200)
+  expect(await count()).toBe(before)
+  expect(
+    (await inventoryRequest({ ...cmd, threshold: 7, previous: 6 })).status,
+  ).toBe(200)
+  expect(await count()).toBe(before + 1)
+  await db.menuItem.update({ where: { id: item.id }, data: { archived: true } })
+  expect(await count()).toBe(before)
+  expect((await inventoryRequest(cmd)).status).toBe(404)
 })

@@ -21,6 +21,14 @@ import { InventoryService } from './inventory.service'
 @UseGuards(SessionGuard)
 class InventoryController {
   constructor(@Inject(InventoryService) private service: InventoryService) {}
+  @Get('alerts')
+  alerts(
+    @Actor() actor: string,
+    @Param('businessId', ParseUUIDPipe) businessId: string,
+    @Param('branchId', ParseUUIDPipe) branchId: string,
+  ) {
+    return this.service.alerts(actor, { businessId, branchId })
+  }
   @Get()
   read(
     @Actor() actor: string,

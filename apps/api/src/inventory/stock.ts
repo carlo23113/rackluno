@@ -135,3 +135,33 @@ export async function reverse(
     })
   }
 }
+
+export function stockAlert(item: {
+  archived: boolean
+  onHand: number
+  reserved: number
+  available: number
+  lowStockThreshold: number
+}) {
+  if (item.archived || item.available > item.lowStockThreshold) return null
+  if (item.reserved > item.onHand) return 'Shortage'
+  if (!item.onHand) return 'Out of stock'
+  if (!item.available) return 'Fully reserved'
+  return 'Low stock'
+}
+
+export async function inventoryItems(tx: Tx, scope: Scope, activeOnly = false) {
+  const items = await tx.menuItem.findMany({
+    where: activeOnly ? { ...scope, archived: false } : scope,
+    select: {
+      id: true,
+      name: true,
+      onHand: true,
+      archived: true,
+      lowStockThreshold: true,
+    },
+    orderBy: { name: 'asc' },
+  })
+  const stock = await withStock(tx, scope, items, true)
+  return stock.map((item) => ({ ...item, alert: stockAlert(item) }))
+}

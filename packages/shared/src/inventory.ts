@@ -4,7 +4,15 @@ const id = z.uuid()
 const reason = z.string().trim().min(1).max(160)
 const page = z.coerce.number().int().min(1).max(100000).default(1)
 export const historyPages = z.strictObject({ stock: page, expenses: page })
+const threshold = z.int().min(0).max(1000000)
+export const stockAlertCount = z.strictObject({ count: z.int().nonnegative() })
 export const inventoryCommand = z.discriminatedUnion('action', [
+  z.strictObject({
+    action: z.literal('threshold'),
+    itemId: id,
+    previous: threshold,
+    threshold,
+  }),
   z.strictObject({
     action: z.literal('adjust'),
     itemId: id,
@@ -35,7 +43,17 @@ export const stockCounts = z.object({
   available: z.int().nonnegative(),
 })
 export const inventory = z.object({
-  items: z.array(stockCounts.extend({ id, name: z.string() })),
+  items: z.array(
+    stockCounts.extend({
+      id,
+      name: z.string(),
+      archived: z.boolean(),
+      lowStockThreshold: threshold,
+      alert: z
+        .enum(['Low stock', 'Out of stock', 'Fully reserved', 'Shortage'])
+        .nullable(),
+    }),
+  ),
   movements: z.array(
     z.object({
       id,

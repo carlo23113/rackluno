@@ -75,6 +75,7 @@ const manage = computed(() => permissions.value.includes('TABLES'))
 const inventory = computed(
   () => access.enabled('INVENTORY') && permissions.value.includes('INVENTORY'),
 )
+const { count: stockAlerts, update: updateAlerts } = useStockAlerts(inventory)
 const audit = computed(
   () =>
     permissions.value.includes('AUDIT') &&
@@ -302,10 +303,20 @@ function choice(event: Event) {
               </button>
               <button
                 v-if="inventory"
+                :aria-description="
+                  stockAlerts ? stockAlerts + ' stock alerts' : undefined
+                "
                 :aria-current="view === 'inventory' ? 'page' : undefined"
                 @click="view = 'inventory'"
               >
                 <UIcon name="i-lucide-package" />Stock &amp; expenses
+                <span
+                  v-if="stockAlerts"
+                  class="pending-total"
+                  aria-hidden="true"
+                  :title="stockAlerts + ' stock alerts'"
+                  >{{ stockAlerts }}</span
+                >
               </button>
               <button
                 v-if="reports"
@@ -426,6 +437,7 @@ function choice(event: Event) {
             :manage="permissions.includes('REGISTER_ADMIN')"
           />
           <LazyInventoryPanel
+            @alerts="updateAlerts"
             v-else-if="view === 'inventory' && inventory && access.selected"
             :key="access.selected.id"
             :branch="access.selected"

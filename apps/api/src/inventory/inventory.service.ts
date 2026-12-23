@@ -9,19 +9,25 @@ import {
 import type { Prisma } from '@rackluno/database'
 import {
   inventory,
+  stockAlertCount,
   type InventoryCommand,
   type HistoryPages,
 } from '@rackluno/shared'
 import { Database } from '../db'
 import { authorize, type Scope } from '../floor/access'
 import { FloorEvents } from '../floor/floor.events'
-import { move, withStock } from './stock'
+import { move, inventoryItems } from './stock'
 
 type Tx = Prisma.TransactionClient
 const limit = 20
 const actor = { select: { user: { select: { email: true } } } }
-async function check(tx: Tx, scope: Scope, userId: string) {
-  const permissions = await authorize(tx, userId, scope)
+async function check(
+  tx: Tx,
+  scope: Scope,
+  userId: string,
+  mode: 'snapshot' | 'lock' = 'lock',
+) {
+  const permissions = await authorize(tx, userId, scope, mode)
   await requireFeature(tx, scope.businessId, 'INVENTORY')
   if (!permissions.includes('INVENTORY')) throw new ForbiddenException()
 }
@@ -32,15 +38,23 @@ export class InventoryService {
     @Inject(Database) private db: Database,
     @Inject(FloorEvents) private events: FloorEvents,
   ) {}
+  alerts(actorId: string, scope: Scope) {
+    return this.db.$transaction(
+      async (tx) => {
+        await check(tx, scope, actorId, 'snapshot')
+        const items = await inventoryItems(tx, scope, true)
+        return stockAlertCount.parse({
+          count: items.filter((item) => item.alert).length,
+        })
+      },
+      { isolationLevel: 'RepeatableRead' },
+    )
+  }
   read(actorId: string, scope: Scope, pages: HistoryPages) {
     return this.db.$transaction(
       async (tx) => {
-        await check(tx, scope, actorId)
-        const items = await tx.menuItem.findMany({
-          omit: { photo: true },
-          where: scope,
-          orderBy: { name: 'asc' },
-        })
+        await check(tx, scope, actorId, 'snapshot')
+        const items = await inventoryItems(tx, scope)
         const rows = await tx.stockMovement.findMany({
           where: scope,
           include: { actor, item: { select: { name: true } } },
@@ -56,7 +70,7 @@ export class InventoryService {
           take: limit + 1,
         })
         return inventory.parse({
-          items: await withStock(tx, scope, items, true),
+          items,
           moreStock: rows.length > limit,
           moreExpenses: expenses.length > limit,
           movements: rows.slice(0, limit).map((r) => ({
@@ -90,11 +104,21 @@ export class InventoryService {
             actorId,
             targetId: result.id,
             action: {
+              threshold: 'STOCK_THRESHOLD_SET',
               adjust: 'STOCK_ADJUST',
               expense: 'EXPENSE_CREATE',
               voidExpense: 'EXPENSE_VOID',
             }[cmd.action],
-            reason: cmd.action === 'expense' ? cmd.description : cmd.reason,
+            reason:
+              cmd.action === 'threshold'
+                ? 'Low-stock alert changed from ' +
+                  cmd.previous +
+                  ' to ' +
+                  cmd.threshold +
+                  ' available units'
+                : cmd.action === 'expense'
+                  ? cmd.description
+                  : cmd.reason,
           },
         })
       return result
@@ -108,6 +132,23 @@ export class InventoryService {
     actorId: string,
     cmd: InventoryCommand,
   ) {
+    if (cmd.action === 'threshold') {
+      const where = { ...scope, id: cmd.itemId, archived: false }
+      const item = await tx.menuItem.findFirst({
+        where,
+        select: { lowStockThreshold: true },
+      })
+      if (!item) throw new NotFoundException()
+      if (item.lowStockThreshold === cmd.threshold)
+        return { id: cmd.itemId, replay: true }
+      if (item.lowStockThreshold !== cmd.previous) throw new ConflictException()
+      await tx.menuItem.update({
+        where,
+        data: { lowStockThreshold: cmd.threshold },
+        select: { id: true },
+      })
+      return { id: cmd.itemId, replay: false }
+    }
     if (cmd.action === 'adjust') {
       const { requestId, itemId, delta, reason } = cmd
       const old = await tx.stockMovement.findFirst({

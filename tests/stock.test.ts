@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { quantities } from '../apps/api/src/inventory/stock'
+import { quantities, stockAlert } from '../apps/api/src/inventory/stock'
 import { inventoryCommand } from '@rackluno/shared'
 
 it('groups sold units by item independently of the number of order lines', () => {
@@ -33,4 +33,24 @@ it('requires signed whole units and a reason', () => {
     expect(inventoryCommand.safeParse({ ...base, ...override }).success).toBe(
       false,
     )
+})
+
+it('alerts at the inclusive available threshold and distinguishes unavailable stock', () => {
+  const product = {
+    archived: false,
+    lowStockThreshold: 5,
+    onHand: 8,
+    reserved: 3,
+    available: 5,
+  }
+  expect(stockAlert(product)).toBe('Low stock')
+  expect(stockAlert({ ...product, lowStockThreshold: 4 })).toBeNull()
+  expect(stockAlert({ ...product, archived: true })).toBeNull()
+  expect(
+    stockAlert({ ...product, reserved: 8, available: 0, lowStockThreshold: 0 }),
+  ).toBe('Fully reserved')
+  expect(stockAlert({ ...product, onHand: 0, reserved: 0, available: 0 })).toBe(
+    'Out of stock',
+  )
+  expect(stockAlert({ ...product, onHand: 1, available: 0 })).toBe('Shortage')
 })

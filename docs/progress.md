@@ -1,5 +1,13 @@
 # RackLuno progress
 
+## Priority 2 · Low-stock alerts · 2026-12-23
+
+Added branch-specific in-app alerts for active products in **Stock & expenses → Stock**. The sidebar badge refreshes every 30 seconds while visible and receives Stock page updates. Choose **Alerts only** to sort by availability. A product with five available units or fewer triggers the default alert. Selecting a product lets authorized staff adjust that threshold. Zero limits alerts to unavailable items. Changes are audited and stale writes are rejected. Open bills reduce availability before checkout. Archived products stay out of the count. No email, SMS or push delivery was added.
+
+Passed `pnpm generate`, `pnpm --filter @rackluno/shared build`, `pnpm --filter @rackluno/api build`, `pnpm migrate` and `pnpm seed` on isolated databases, `pnpm lint`, `pnpm typecheck`, `pnpm test` (60), `pnpm test:integration` (40), `TEST_MAILPIT=1 PLAYWRIGHT_CHANNEL=chrome pnpm test:e2e --workers=1 --global-timeout=240000` (16), `pnpm build` and `git diff --check`. Integration tests covered cross-tenant IDs, permissions, stale edits, audit deduplication, reservation thresholds, restocking and archiving. A build after formatting exposed a multiline inline Vue handler. Moved the filter toggle into a function, repeated build, lint, typecheck and unit tests, then passed `PLAYWRIGHT_CHANNEL=chrome pnpm test:e2e --workers=1 -g "manager adjusts stock"` (1) against the rebuilt app.
+
+Verified a local backup via `pnpm db:backup`, applied the only pending local development migration `202612230025_low_stock` via `pnpm migrate` and verified the five-unit default on existing products. `npm run monitor:check` passed and the running local API rejected an unauthenticated alert request with 401. No local reseed or production deployment.
+
 ## Production monitoring and error tracking · 2026-12-23
 
 Added platform-owner Monitoring at `/platform?view=monitoring`, API request references, bounded incident grouping, structured stderr events, a PostgreSQL readiness probe and a token-protected Prometheus endpoint. The browser sends only a portal and an error category while signed in. Tenant accounts cannot read the dashboard or report platform errors. The dashboard refreshes every 30 seconds. Readings are local to each API process. External log collection, Prometheus scraping, retention and alert delivery remain unconfigured and untested. No deployment, migration or production secrets changed.

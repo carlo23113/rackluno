@@ -398,7 +398,7 @@ The register uses GET and POST at `/businesses/:businessId/branches/:branchId/po
 
 Owners and assigned managers can select **Stock & expenses** in the main navigation. Choose a branch, then open [Stock](http://localhost:3000/inventory) or [Expenses](http://localhost:3000/inventory?tab=expenses). Both tabs show the entry controls and the corresponding history together. The selected tab survives a reload. Changing branches loads that branch’s records and clears unsaved inputs.
 
-Each branch counts whole units per menu item. Cashiers and staff see available quantities when adding orders. The management page is restricted to owners and assigned managers.
+Each branch counts whole units per menu item. Cashiers and staff see available quantities when adding orders. The page requires the Inventory plan feature and **Manage stock and expenses** permission for the selected branch. Owners have that permission by default.
 
 - Set opening units in **Products → Add product** or **Register → Add menu item**. Existing custom items start at zero after migration. Record their physical counts before taking orders. The development seed initializes the four demo items to 24 units each once per demo branch. Reseeding preserves later balances, including zero.
 - In **Stock**, select an item, choose **Add units** or **Remove units**, enter the quantity and give a reason. Review the resulting count before saving. Use a compensating adjustment to correct a mistake. The history keeps the actor, timestamp, reason, change and resulting balance.
@@ -409,6 +409,21 @@ Each branch counts whole units per menu item. Cashiers and staff see available q
 - Under **Expenses**, enter a date, category, description and PHP amount. The default date uses Asia/Manila. Expenses are recorded separately from drawer cash and inventory. To correct one, void it with a reason and record a replacement. The original remains in history.
 
 GET and POST use `/businesses/:businessId/branches/:branchId/inventory`. Use `?stock=1&expenses=1` to page each history independently, 20 entries per page. See `packages/shared/src/inventory.ts` for contracts. Reuse the same request ID and unchanged payload when retrying a stock adjustment or expense creation.
+
+#### Low-stock alerts
+
+On existing development checkouts, run `pnpm generate`, `pnpm --filter @rackluno/shared build` and `pnpm migrate`, then restart the API and web app. Migration `202612230025_low_stock` sets an initial alert threshold of five available units for each existing and new product. Physical quantities stay unchanged.
+
+Open **Stock & expenses → Stock**. The sidebar badge counts active products needing attention in the selected branch. Choose **Alerts only** to see the lowest availability first. Select an active product, enter a whole number from 0 to 1,000,000 in **Alert at or below**, then choose **Save threshold**. Zero warns only when no units are available. Changes are recorded in the audit log under `STOCK_THRESHOLD_SET` with the old and new values. If someone changes the threshold while you edit, reselect the product to review it.
+
+| Label | Meaning |
+| --- | --- |
+| Low stock | At least one unit remains available and availability is at or below the threshold. |
+| Fully reserved | All remaining units are on open bills. |
+| Out of stock | No units remain on hand and none are reserved. |
+| Shortage | Open bills reserve more than the physical count. Check the open orders and stock balance. |
+
+For example, with eight teas on hand and a threshold of five, adding three teas to an open bill triggers the alert. Voiding the line releases them and clears it. Checkout keeps five available. Restocking above the threshold clears the alert. Archived products are excluded. The Stock page uses live branch updates. The sidebar also checks every 30 seconds while the workspace is visible and refreshes on reconnect. Alerts are in-app only.
 
 ### Business reports
 
