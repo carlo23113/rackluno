@@ -14,6 +14,30 @@ type ProductLine = {
   name: string
   quantity: number
   price: number
+  purchaseCost: number | null
+}
+
+// Round the missing-cost subtotal once per receipt. Differences between running
+// totals allocate each rounding cent to one line, including on later refunds.
+function costLines(items: ProductLine[], percent: number) {
+  let recorded = 0
+  let estimated = 0
+  let fallbackUnits = 0
+  let subtotal = 0n
+  const lines = items.map((item) => {
+    if (item.purchaseCost !== null) {
+      const cost = item.quantity * item.purchaseCost
+      recorded += cost
+      return { item, cost }
+    }
+    fallbackUnits += item.quantity
+    subtotal += BigInt(item.price) * BigInt(item.quantity)
+    const rounded = Number((subtotal * BigInt(percent) + 50n) / 100n)
+    const cost = rounded - estimated
+    estimated = rounded
+    return { item, cost }
+  })
+  return { lines, recorded, estimated, fallbackUnits }
 }
 export interface ReportData {
   branches: {
@@ -56,6 +80,9 @@ function empty(capacityMs: number): Totals {
     productRevenue: 0,
     expenses: 0,
     productCost: 0,
+    recordedCost: 0,
+    estimatedCost: 0,
+    fallbackUnits: 0,
     profit: 0,
     activeMs: 0,
     capacityMs,
@@ -163,9 +190,7 @@ export function summarize(
     const gross = Number(sale.total)
     const fee = Number(sale.fee)
     const goods = itemTotal(items)
-    const cost = Number(
-      (BigInt(goods) * BigInt(query.costPercent) + 50n) / 100n,
-    )
+    const costs = costLines(items, query.costPercent)
     const paid = sale.payments.reduce((sum, p) => sum + p.amount, 0n)
     // Compare each receipt independently, even when discrepancies cancel in aggregate.
     const mismatch =
@@ -186,23 +211,33 @@ export function summarize(
         t[column] += gross
         t.tableRevenue += sign * fee
         t.productRevenue += sign * goods
-        t.productCost += sign * cost
+        t.recordedCost += sign * costs.recorded
+        t.estimatedCost += sign * costs.estimated
+        t.fallbackUnits += sign * costs.fallbackUnits
+        t.productCost += sign * (costs.recorded + costs.estimated)
       }
       if (table) {
         table[kind]++
         table.net += sign * fee
       }
-      for (const item of items) {
+      for (const { item, cost } of costs.lines) {
         const row = products.get(item.itemId) ?? {
           id: item.itemId,
           branchId: sale.branchId,
           branch: branches.get(sale.branchId)!.branch,
           name: item.name,
           units: 0,
+          cost: 0,
+          grossProfit: 0,
+          fallbackUnits: 0,
           net: 0,
         }
         row.units += sign * item.quantity
         row.net += sign * item.quantity * item.price
+        row.cost += sign * cost
+        row.grossProfit = row.net - row.cost
+        if (item.purchaseCost === null)
+          row.fallbackUnits += sign * item.quantity
         products.set(row.id, row)
       }
       for (const p of sale.payments) {

@@ -237,6 +237,7 @@ export class PosService {
                 name: cmd.name,
                 category: cmd.category,
                 price: cmd.price,
+                purchaseCost: cmd.purchaseCost,
                 thumbnail: cmd.thumbnail,
               }
         await tx.menuItem.update({
@@ -252,6 +253,7 @@ export class PosService {
             ...scope,
             name: cmd.name,
             price: cmd.price,
+            purchaseCost: cmd.purchaseCost,
             category: cmd.category,
             thumbnail: cmd.thumbnail,
           },
@@ -386,7 +388,8 @@ export class PosService {
     })
     if (!sessionId)
       await tx.orderLine.createMany({
-        data: items.map(({ itemId, quantity, name, price }) => ({
+        data: items.map(({ itemId, quantity, name, price, purchaseCost }) => ({
+          purchaseCost,
           ...scope,
           receiptId: receipt.id,
           itemId,
@@ -432,7 +435,13 @@ export class PosService {
       if (!item) throw new NotFoundException()
       if (tracked && quantity > item.available)
         throw new ConflictException('Insufficient stock')
-      return { itemId, quantity, name: item.name, price: item.price }
+      return {
+        itemId,
+        quantity,
+        name: item.name,
+        price: item.price,
+        purchaseCost: item.purchaseCost,
+      }
     })
   }
 

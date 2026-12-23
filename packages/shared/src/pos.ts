@@ -28,7 +28,9 @@ export const productThumbnail = z.enum([
   'item',
 ])
 export type ProductThumbnail = z.infer<typeof productThumbnail>
+const purchaseCost = cents.max(100000000).nullable()
 const details = {
+  purchaseCost: purchaseCost.optional(),
   thumbnail: productThumbnail,
   name: z.string().trim().min(1).max(60),
   price: z.int().positive().max(100000000),
@@ -118,6 +120,7 @@ const menuEntry = menuItem.extend({
   version: z.int().nonnegative(),
 })
 export const product = menuEntry.extend({
+  purchaseCost,
   archived: z.boolean(),
 })
 export type Product = z.infer<typeof product>

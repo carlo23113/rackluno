@@ -70,6 +70,17 @@ const editing = computed(
 const name = ref('')
 const group = ref('')
 const price = ref('')
+const purchaseCost = ref('')
+function margin(price: number, cost: number) {
+  return ((100 * (price - cost)) / price).toFixed(1) + '%'
+}
+const preview = computed(() => {
+  const sale = centavos(price.value)
+  const cost = centavos(purchaseCost.value)
+  if (!Number.isSafeInteger(sale) || sale <= 0 || !Number.isSafeInteger(cost))
+    return
+  return { profit: sale - cost, margin: margin(sale, cost) }
+})
 const opening = ref(0)
 const reason = ref('')
 const issue = ref('')
@@ -89,6 +100,8 @@ function open(action: typeof mode.value, p?: Product) {
   selected.value = p
   name.value = p?.name ?? ''
   price.value = p ? (p.price / 100).toFixed(2) : ''
+  purchaseCost.value =
+    p?.purchaseCost == null ? '' : (p.purchaseCost / 100).toFixed(2)
   group.value = p?.category || category.value || 'General'
   opening.value = 0
   issue.value = reason.value = notice.value = ''
@@ -102,6 +115,8 @@ async function save() {
     thumbnail: thumbnail.value,
     name: name.value,
     price: centavos(price.value),
+    purchaseCost:
+      purchaseCost.value === '' ? null : centavos(purchaseCost.value),
     category: group.value,
   }
   const target = p && { itemId: p.id, version: p.version, reason: reason.value }
@@ -232,6 +247,14 @@ async function save() {
             <strong>{{ php(p.price) }}</strong
             ><small v-if="tracked">{{ p.available }} available</small>
           </div>
+          <small v-if="p.purchaseCost === null">Purchase cost not set</small>
+          <template v-else>
+            <small>Cost {{ php(p.purchaseCost) }} per unit</small>
+            <small :class="{ loss: p.purchaseCost > p.price }"
+              >Gross profit {{ php(p.price - p.purchaseCost) }} ·
+              {{ margin(p.price, p.purchaseCost) }} margin</small
+            >
+          </template>
           <small v-if="tracked && p.reserved"
             >{{ p.reserved }} reserved · {{ p.onHand }} on hand</small
           >
@@ -286,6 +309,28 @@ async function save() {
                 step="0.01"
                 required
             /></label>
+            <label
+              >Unit purchase cost (PHP)<input
+                v-model="purchaseCost"
+                type="number"
+                min="0"
+                max="1000000"
+                step="0.01"
+                placeholder="Optional"
+                aria-describedby="purchase-hint"
+            /></label>
+            <small id="purchase-hint"
+              >Leave blank to use the report estimate. Changes apply to new
+              orders only.</small
+            >
+            <p
+              v-if="preview"
+              role="status"
+              :class="{ loss: preview.profit < 0 }"
+            >
+              Gross profit {{ php(preview.profit) }} per unit ·
+              {{ preview.margin }} margin
+            </p>
             <label v-if="tracked && !selected"
               >Opening stock<input
                 v-model.number="opening"
@@ -336,6 +381,9 @@ async function save() {
   </section>
 </template>
 <style scoped>
+.loss {
+  color: var(--red);
+}
 .product-tools,
 .product-list,
 article,

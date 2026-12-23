@@ -1,5 +1,13 @@
 # RackLuno progress
 
+## Priority 2 · Product purchase costs · 2026-12-23
+
+Set an optional cost per sellable unit in Products or the Register shortcut. The product form previews unit gross profit and margin. Table orders and counter sales retain the cost at order creation. The API excludes costs from register menus, floor responses and receipts. Reports split recorded costs from estimates, show product gross profit and reverse costs on the refund date. The percentage applies only to unknown costs. An explicit zero is preserved. Costs are maintained manually per branch product. Stock deliveries do not recalculate cost. Avoid duplicate expense entries for purchases included in unit costs.
+
+Passed `pnpm generate`, `pnpm --filter @rackluno/shared build`, `pnpm --filter @rackluno/api build`, `pnpm lint`, `pnpm typecheck`, `pnpm test` (61), `pnpm build`, `pnpm migrate` and `pnpm seed` on disposable databases, `pnpm test:integration` (40), `TEST_MAILPIT=1 PLAYWRIGHT_CHANNEL=chrome pnpm test:e2e --workers=1 --global-timeout=240000` (16) and `git diff --check`. A focused Chrome rerun with `PLAYWRIGHT_CHANNEL=chrome pnpm test:e2e --workers=1 --output=/private/tmp/rl-cost2-test-results -g "record, print and refund"` passed the added checks for ₱21 cost and ₱49 gross profit on a ₱70 table sale and exclusion of the unit cost from the print view. Tests also cover edits, mixed-cost receipts, free items, rounding, cross-branch denials and refunds after a cost change.
+
+Ran `pnpm db:backup` with isolated restore verification before applying the single pending local development migration `202612230026_product_cost` with `pnpm migrate`. Verified existing product and order costs stayed unset and `npm run monitor:check` passed. No historical cost backfill, local reseed or production deployment.
+
 ## Priority 2 · Low-stock alerts · 2026-12-23
 
 Added branch-specific in-app alerts for active products in **Stock & expenses → Stock**. The sidebar badge refreshes every 30 seconds while visible and receives Stock page updates. Choose **Alerts only** to sort by availability. A product with five available units or fewer triggers the default alert. Selecting a product lets authorized staff adjust that threshold. Zero limits alerts to unavailable items. Changes are audited and stale writes are rejected. Open bills reduce availability before checkout. Archived products stay out of the count. No email, SMS or push delivery was added.

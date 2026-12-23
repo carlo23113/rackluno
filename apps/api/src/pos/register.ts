@@ -108,7 +108,7 @@ export async function readRegister(
 ) {
   const items = await tx.menuItem.findMany({
     where: { ...scope, archived: false },
-    omit: { photo: true },
+    omit: { photo: true, purchaseCost: true },
     orderBy: { name: 'asc' },
   })
   const tracked = (await rights(tx, scope.businessId)).features.includes(

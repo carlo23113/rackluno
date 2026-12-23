@@ -326,6 +326,7 @@ model PlayPause {
 }
 
 model MenuItem {
+  purchaseCost Int?
   category   String          @default("General")
   archived   Boolean         @default(false)
   version    Int             @default(0)
@@ -347,6 +348,7 @@ model MenuItem {
 }
 
 model OrderLine {
+  purchaseCost Int?
   id         String       @id @default(uuid())
   businessId String
   branchId   String

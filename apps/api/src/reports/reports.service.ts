@@ -12,6 +12,18 @@ import { Database } from '../db'
 import { localDate, range } from './period'
 import { summarize } from './summary'
 
+// Stable line order keeps allocated rounding cents on the same product on refund.
+const saleLines = {
+  orderBy: [{ itemId: 'asc' }, { id: 'asc' }],
+  select: {
+    itemId: true,
+    name: true,
+    quantity: true,
+    price: true,
+    purchaseCost: true,
+  },
+} satisfies import('@rackluno/database').Prisma.OrderLineFindManyArgs
+
 @Injectable()
 export class ReportsService {
   constructor(@Inject(Database) private db: Database) {}
@@ -68,21 +80,14 @@ export class ReportsService {
             refundedAt: true,
             total: true,
             fee: true,
-            counterItems: {
-              select: { itemId: true, name: true, quantity: true, price: true },
-            },
+            counterItems: saleLines,
             session: {
               select: {
                 tableId: true,
                 finalFee: true,
                 items: {
                   where: { voidedAt: null },
-                  select: {
-                    itemId: true,
-                    name: true,
-                    quantity: true,
-                    price: true,
-                  },
+                  ...saleLines,
                 },
               },
             },

@@ -119,7 +119,7 @@ const check = computed(() => result.value?.reconciliation)
         </select></label
       >
       <label
-        >Product cost (%)<input
+        >Fallback product cost (%)<input
           v-model.number="cost"
           type="number"
           required
@@ -184,11 +184,18 @@ const check = computed(() => result.value?.reconciliation)
           ]"
         />
         <p>
-          Estimated profit deducts recorded expenses and
-          {{ php(totals.productCost) }} in assumed product costs ({{
-            result.query.costPercent
-          }}% of product sales, reversed on refunds). Use 0% if purchases are
-          already in expenses. Unrecorded overhead is excluded.
+          Product costs {{ php(totals.productCost) }} · Recorded
+          {{ php(totals.recordedCost) }} · Estimated
+          {{ php(totals.estimatedCost) }}
+        </p>
+        <p>
+          {{ totals.fallbackUnits }} net units had no recorded cost. The
+          {{ result.query.costPercent }}% fallback applies only to those sales.
+          Refunds reverse the original costs.
+        </p>
+        <p>
+          Estimated profit deducts product costs and recorded expenses. Exclude
+          purchases already covered by unit costs from expenses.
         </p>
         <details>
           <summary>Period breakdown</summary>
@@ -199,6 +206,7 @@ const check = computed(() => result.value?.reconciliation)
               'Gross',
               'Refunds',
               'Net sales',
+              'Product costs',
               'Expenses',
               'Est. profit',
               'Occupancy',
@@ -209,6 +217,7 @@ const check = computed(() => result.value?.reconciliation)
                 php(t.gross),
                 php(t.returned),
                 php(t.net),
+                php(t.productCost),
                 php(t.expenses),
                 php(t.profit),
                 occupancy(t.occupancyBps),
@@ -224,6 +233,7 @@ const check = computed(() => result.value?.reconciliation)
           'Net sales',
           'Tables',
           'Products',
+          'Product costs',
           'Expenses',
           'Est. profit',
           'Occupancy',
@@ -234,6 +244,7 @@ const check = computed(() => result.value?.reconciliation)
             php(b.net),
             php(b.tableRevenue),
             php(b.productRevenue),
+            php(b.productCost),
             php(b.expenses),
             php(b.profit),
             occupancy(b.occupancyBps),
@@ -325,9 +336,25 @@ const check = computed(() => result.value?.reconciliation)
       />
       <ReportGrid
         title="Top products"
-        :columns="['Product', 'Branch', 'Net units', 'Net sales']"
+        :columns="[
+          'Product',
+          'Branch',
+          'Net units',
+          'Net sales',
+          'Product costs',
+          'Gross profit',
+          'Net units estimated',
+        ]"
         :rows="
-          result.products.map((p) => [p.name, p.branch, p.units, php(p.net)])
+          result.products.map((p) => [
+            p.name,
+            p.branch,
+            p.units,
+            php(p.net),
+            php(p.cost),
+            php(p.grossProfit),
+            p.fallbackUnits,
+          ])
         "
       />
       <ReportGrid

@@ -359,10 +359,18 @@ Select a branch and open [Products](http://localhost:3000/products) in the tenan
 
 1. Select **Add product**, enter a name and unit price in pesos, then type a new category or choose an existing one. The default is **General**. Plans with Inventory can also set opening stock. Use **Stock & expenses** for subsequent adjustments.
 2. Under **Thumbnail**, keep **Auto** or select **Food**, **Drinks**, **Snacks**, **Water**, **Coffee**, **Beer** or **Other**. Auto checks common English words in the product name and category and falls back to a package illustration. Choose **Save product** to use the same thumbnail in Products and POS. When multiple categories are available, use the POS category filter to narrow the menu.
-3. **Edit** changes the name, category, thumbnail or price for future orders. **Archive** removes a product from new sales. Under **Archived**, select **Restore** to make it available again. Give a reason for each change. Stock, existing order lines and receipts are preserved. Archived names stay reserved within the branch.
+3. **Edit** changes the name, category, thumbnail, price or purchase cost for future orders. **Archive** removes a product from new sales. Under **Archived**, select **Restore** to make it available again. Give a reason for each change. Stock, existing order lines and receipts are preserved. Archived names stay reserved within the branch.
 4. Use **Refresh** to see another manager’s changes. If a product in an unsent POS cart changes, the POS clears that draft on refresh and displays a notice.
 
 Existing installations need `pnpm generate` and `pnpm migrate` before restarting the apps. Migration `202612220017_products` puts existing items in General without changing balances or prices. Migration `202612220018_product_thumbnails` sets existing items to Auto. Previously uploaded photos remain stored, but product screens and the POS API no longer use them.
+
+#### Product purchase costs
+
+In **Products → Add product** or **Edit**, enter **Unit purchase cost (PHP)**. This is the cost of one sellable unit in the selected branch. For example, a ₱252 case of 24 drinks costs ₱10.50 per drink. The form previews gross profit per unit and margin against the selling price. A cost above the selling price shows a loss. **Register → Add menu item** also accepts the unit cost. Costs require **Manage products** to view and edit in the catalog. The register menu, table bills and printed receipts exclude purchase costs.
+
+Enter zero for a known free item. Leave the field blank for an unknown cost. RackLuno saves the branch product's current cost when an order goes onto a table bill or a counter checkout completes. Editing the product later preserves the original order price and cost. No expense is created when entering a cost. Stock adjustments change quantities only. Update the product manually when the supplier price changes. This is a per-unit input without FIFO or weighted-average inventory valuation.
+
+Existing development checkouts need `pnpm generate`, `pnpm --filter @rackluno/shared build` and `pnpm migrate`, then an app restart. Migration `202612230026_product_cost` leaves all existing costs unset, including open bills and historical orders. No reseed is required.
 
 ### Cashier POS
 
@@ -435,7 +443,9 @@ The API reads one consistent PostgreSQL snapshot per `GET /businesses/:businessI
 
 - Net sales equal settled receipt totals on their issue date less full refunds on their refund date. Refunds reverse the original payment split. Each receipt is checked against its payments, frozen fee and non-voided order lines, even if individual discrepancies cancel out. A match covers recorded payments only. It does not verify deposits with payment providers.
 - Transfers credit table fees to the final table. Products rank by net units for each branch menu item. Employee activity counts audited actions on the action date, including expense entry even if later voided.
-- Estimated profit equals net sales less non-voided expenses by spending date and assumed product costs. Inventory tracks units without purchase prices. The default cost assumption is 0%. Choose a whole percentage up to 100 to estimate costs on product sales. Round half up to a centavo per receipt and reverse the same estimate on refund. Avoid counting purchases twice if already entered as expenses. Unrecorded costs are excluded.
+- **Top products** shows net sales, product costs, gross profit and the net number of units with estimated costs. Two drinks sold for ₱35 each at a unit cost of ₱10.50 contribute ₱70 in sales, ₱21 in costs and ₱49 in gross profit. Refunding them reverses those amounts on the refund date.
+- Estimated profit equals net sales less product costs and non-voided expenses by spending date. Avoid entering the same purchase in Expenses and unit costs. The report deducts both independently. Other unrecorded overhead is excluded.
+- **Fallback product cost (%)** applies only to products without a saved order-line cost. It accepts a whole percentage from 0 to 100 and defaults to 0. The report rounds half up to the nearest centavo on the missing-cost subtotal per receipt and uses the same calculation for refunds. Changing the percentage changes those estimates for the selected period. Recorded costs, including explicit zeroes, remain fixed.
 - Occupancy divides active table time by elapsed time across all current tables, including maintenance capacity. The calculation does not adjust for scheduled closing periods or historical table availability. Sessions contribute until stop or the report cutoff, excluding pauses, even when unpaid or refunded. Peak hours rank Manila clock hours by combined active table time.
 
 ### Timed walk-ins

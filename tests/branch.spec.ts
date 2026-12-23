@@ -242,7 +242,8 @@ test('record, print and refund a split sale, then reconcile the drawer', async (
   await signIn(page, 'owner')
   await page.getByRole('button', { name: 'Branches', exact: true }).click()
   await page.getByRole('button', { name: 'Create branch', exact: true }).click()
-  await page.getByLabel('Branch name').fill('Register ' + Date.now())
+  const branchName = 'Register ' + Date.now()
+  await page.getByLabel('Branch name').fill(branchName)
   await page.getByLabel('Creation reason').fill('Register test')
   await page
     .getByRole('dialog', { name: 'Create a branch' })
@@ -265,6 +266,7 @@ test('record, print and refund a split sale, then reconcile the drawer', async (
   await modal.getByText('Add menu item').click()
   await modal.getByLabel('Item name').fill('Iced tea')
   await modal.getByLabel('Unit price').fill('35')
+  await modal.getByLabel('Unit purchase cost (PHP)').fill('10.50')
   await modal.getByLabel('Opening stock').fill('8')
   await click('Save item')
   await expect(modal.getByText('Menu item added.')).toBeVisible()
@@ -329,6 +331,7 @@ test('record, print and refund a split sale, then reconcile the drawer', async (
   await page.emulateMedia({ media: 'print' })
   await expect(page.locator('.print-copy')).toBeVisible()
   await expect(page.locator('.print-copy')).toContainText('₱70.00')
+  await expect(page.locator('.print-copy')).not.toContainText('₱10.50')
   const pdf = await page.pdf({ format: 'A4' })
   expect(pdf.byteLength).toBeGreaterThan(2000)
   await expect(tile).toBeHidden()
@@ -346,7 +349,14 @@ test('record, print and refund a split sale, then reconcile the drawer', async (
   await expect(
     inventory.locator('.entry').filter({ hasText: 'SALE' }),
   ).toHaveCount(1)
-  await page.getByRole('button', { name: 'Floor', exact: true }).click()
+  await page.getByRole('button', { name: 'Reports', exact: true }).click()
+  const productRow = page
+    .getByRole('table', { name: 'Top products' })
+    .getByRole('row')
+    .filter({ hasText: branchName })
+  await expect(productRow).toContainText('₱21.00')
+  await expect(productRow).toContainText('₱49.00')
+  await page.getByRole('button', { name: 'Back to floor', exact: true }).click()
   await openRegister()
   await modal.locator('.receipt-link').filter({ hasText: name }).click()
   await modal.getByText('Record full refund').click()
@@ -475,7 +485,7 @@ test('owner compares periods and sees a branch expense in estimated profit', asy
   )
   await expect(page.locator('.chart svg')).toHaveCount(2)
   await page.getByLabel('Report branch').selectOption({ label: name })
-  await page.getByLabel('Product cost (%)').fill('30')
+  await page.getByLabel('Fallback product cost (%)').fill('30')
   for (const interval of ['weekly', 'monthly']) {
     await page.getByLabel('Interval').selectOption(interval)
     await page.getByRole('button', { name: 'Run report' }).click()
@@ -507,7 +517,7 @@ test('owner compares periods and sees a branch expense in estimated profit', asy
   await expect(page.getByText(/monthly · As of/)).toBeVisible()
   await expect(table.locator('tbody tr')).toHaveCount(1)
   await expect(table).toContainText(name)
-  await expect(page.getByLabel('Product cost (%)')).toHaveValue('30')
+  await expect(page.getByLabel('Fallback product cost (%)')).toHaveValue('30')
   await page.getByRole('button', { name: 'Back to floor' }).click()
   await expect(page.getByRole('heading', { name, exact: true })).toBeVisible()
 })
@@ -1353,6 +1363,8 @@ async function manageProduct(page: Page) {
   await modal.getByLabel('Product name').fill(name)
   await modal.getByLabel('Category').fill('Drinks')
   await modal.getByLabel('Unit price (PHP)').fill('60.25')
+  await modal.getByLabel('Unit purchase cost (PHP)').fill('20.25')
+  await expect(modal.getByRole('status')).toContainText('₱40.00')
   await modal.getByLabel('Opening stock').fill('8')
   await expect(modal.locator('input[type=file]')).toHaveCount(0)
   await expect(modal.getByRole('radio', { name: 'Auto' })).toBeChecked()
@@ -1365,6 +1377,7 @@ async function manageProduct(page: Page) {
   await modal.getByRole('radio', { name: 'Food' }).check()
   await click('Save product')
   await expect(card).toContainText('8 available')
+  await expect(card).toContainText('Cost ₱20.25 per unit')
   await expect(card.locator('[data-art="food"]')).toBeVisible()
   await page.setViewportSize({ width: 390, height: 844 })
   await expect(
@@ -1374,10 +1387,15 @@ async function manageProduct(page: Page) {
   await expect(modal.getByRole('radio', { name: 'Food' })).toBeChecked()
   await modal.getByRole('radio', { name: 'Food' }).press('ArrowRight')
   await expect(modal.getByRole('radio', { name: 'Drinks' })).toBeChecked()
+  await expect(modal.getByLabel('Unit purchase cost (PHP)')).toHaveValue(
+    '20.25',
+  )
+  await modal.getByLabel('Unit purchase cost (PHP)').fill('0')
   await modal.getByLabel('Unit price (PHP)').fill('65')
   await modal.getByLabel('Reason').fill('New menu')
   await click('Save product')
   await expect(card).toContainText('₱65.00')
+  await expect(card).toContainText('Cost ₱0.00 per unit')
   await click('POS')
   await expect(
     page.getByRole('heading', { name: 'Point of sale' }),

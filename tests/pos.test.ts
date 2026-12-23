@@ -874,7 +874,15 @@ it('settles counter carts once, isolates products, reconciles and reverses stock
     ['Water', 2500],
   ] as const)
     expect(
-      (await run({ action: 'menu', name, price, openingStock: 3 })).status,
+      (
+        await run({
+          action: 'menu',
+          name,
+          price,
+          purchaseCost: name === 'Tea' ? 1205 : null,
+          openingStock: 3,
+        })
+      ).status,
     ).toBe(200)
   await run({ action: 'open', opening: 0 })
   const state = await get(owner, branch)
@@ -929,7 +937,9 @@ it('settles counter carts once, isolates products, reconciles and reverses stock
     root(branch) + '/pos/receipts/' + sales[0]!.id,
     owner.token,
   )
-  expect(receipt.parse(await reprint.json())).toEqual(sales[0])
+  const payload = await reprint.json()
+  expect(JSON.stringify(payload)).not.toContain('purchaseCost')
+  expect(receipt.parse(payload)).toEqual(sales[0])
   expect(sales[0]).toMatchObject({
     sessionId: null,
     fee: 0,
@@ -944,7 +954,35 @@ it('settles counter carts once, isolates products, reconciles and reverses stock
   expect(after.receipts).toHaveLength(1)
   expect(after.menu.map((m) => m.onHand)).toEqual([2, 2])
   expect(after.shift?.expected).toBe(2500)
+  const tea = state.menu.find((m) => m.name === 'Tea')!
+  expect(
+    (
+      await send(root(branch) + '/pos/products', owner.token, {
+        action: 'editProduct',
+        itemId: tea.id,
+        name: 'Tea',
+        price: 3500,
+        purchaseCost: 1999,
+        category: tea.category,
+        thumbnail: tea.thumbnail,
+        version: tea.version,
+        reason,
+      })
+    ).status,
+  ).toBe(200)
   const summary = await readReport(owner, branch)
+  expect(summary.products.find((p) => p.name === 'Tea')).toMatchObject({
+    cost: 1205,
+    grossProfit: 2295,
+    fallbackUnits: 0,
+  })
+  expect(summary.totals).toMatchObject({
+    recordedCost: 1205,
+    estimatedCost: 750,
+    productCost: 1955,
+    profit: 4045,
+    fallbackUnits: 1,
+  })
   expect(summary.totals).toMatchObject({
     sales: 1,
     net: 6000,
@@ -958,7 +996,11 @@ it('settles counter carts once, isolates products, reconciles and reverses stock
       .status,
   ).toBe(200)
   expect((await get(owner, branch)).menu.map((m) => m.onHand)).toEqual([3, 3])
-  expect((await readReport(owner, branch)).totals.net).toBe(0)
+  expect((await readReport(owner, branch)).totals).toMatchObject({
+    net: 0,
+    productCost: 0,
+    profit: 0,
+  })
 })
 
 it('adds the full cart to one session or leaves the bill unchanged', async () => {
@@ -989,7 +1031,13 @@ it('isolates product edits and preserves prior orders and balances when archived
   expect(
     (
       await post(
-        { action: 'menu', name: original, price: 3500, openingStock: 4 },
+        {
+          action: 'menu',
+          name: original,
+          price: 3500,
+          purchaseCost: 1125,
+          openingStock: 4,
+        },
         owner,
       )
     ).status,
@@ -1004,6 +1052,7 @@ it('isolates product edits and preserves prior orders and balances when archived
     itemId: item.id,
     version: 0,
     name: 'Fresh ' + original,
+    purchaseCost: 0,
     price: 4500,
     category: 'Cold drinks',
     thumbnail: 'coffee',
@@ -1016,12 +1065,31 @@ it('isolates product edits and preserves prior orders and balances when archived
     expect((await save(edit, u)).status).toBe(403)
   }
   expect(item.thumbnail).toBe('auto')
+  for (const purchaseCost of [-1, 0.25, 100000001]) {
+    expect((await save({ ...edit, purchaseCost })).status).toBe(400)
+  }
+  expect(
+    await (await send(root(local) + '/pos', cashier.token)).text(),
+  ).not.toContain('purchaseCost')
+  expect(
+    await (await send(root(local) + '/floor', cashier.token)).text(),
+  ).not.toContain('purchaseCost')
   expect((await save({ ...edit, thumbnail: 'invalid' })).status).toBe(400)
   expect((await save({ ...edit, photo: 'invalid' })).status).toBe(400)
   const outside = (await get(other, foreign)).menu[0]!
   expect((await save({ ...edit, itemId: outside.id })).status).toBe(404)
   expect((await save(edit)).status).toBe(200)
   expect((await save(edit)).status).toBe(409)
+  expect(await (await send(path, owner.token)).json()).toContainEqual(
+    expect.objectContaining({ id: item.id, purchaseCost: 0 }),
+  )
+  expect(
+    (
+      await db.orderLine.findFirstOrThrow({
+        where: { ...scope(local), sessionId: order.sessionId, itemId: item.id },
+      })
+    ).purchaseCost,
+  ).toBe(1125)
   const archive = {
     action: 'archiveProduct',
     itemId: item.id,

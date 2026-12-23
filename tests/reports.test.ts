@@ -43,6 +43,7 @@ function fixture(): ReportData {
               itemId: crypto.randomUUID(),
               name: 'Tea',
               price: 101,
+              purchaseCost: null,
               quantity: 1,
             },
           ],
@@ -166,4 +167,50 @@ it('counts overtime occupancy past a package deadline while excluding pauses', (
     },
   )
   expect(total).toBe(6600000)
+})
+
+it('keeps recorded costs and zero costs separate from rounded estimates across refunds', () => {
+  const data = fixture()
+  const receipt = data.receipts[0]!
+  const items = receipt.session!.items
+  // Two missing prices of 101 centavos cost 101 together at 50%, not 102.
+  items.push(
+    { ...items[0]!, itemId: crypto.randomUUID() },
+    { ...items[0]!, itemId: crypto.randomUUID(), purchaseCost: 0 },
+    {
+      ...items[0]!,
+      itemId: crypto.randomUUID(),
+      quantity: 2,
+      purchaseCost: 125,
+    },
+  )
+  receipt.total = 705n
+  receipt.payments[0]!.amount = 705n
+  const sale = summarize({ ...query, to: query.from }, now, data)
+  expect(sale.totals).toMatchObject({
+    recordedCost: 250,
+    estimatedCost: 101,
+    productCost: 351,
+    profit: 354,
+    fallbackUnits: 2,
+  })
+  expect(sale.products.reduce((total, p) => total + p.cost, 0)).toBe(351)
+  expect(
+    sale.products.find((p) => p.id === items[3]!.itemId)?.grossProfit,
+  ).toBe(-48)
+  expect(
+    sale.products.find((p) => p.id === items[2]!.itemId)?.grossProfit,
+  ).toBe(101)
+  const refund = summarize({ ...query, from: '2025-09-01' }, now, data)
+  expect(refund.totals).toMatchObject({
+    productCost: -351,
+    recordedCost: -250,
+    estimatedCost: -101,
+    profit: -454,
+  })
+  expect(summarize(query, now, data).totals.profit).toBe(-100)
+  expect(
+    summarize({ ...query, costPercent: 0, to: query.from }, now, data).totals
+      .productCost,
+  ).toBe(250)
 })

@@ -41,6 +41,7 @@ const error = ref('')
 const notice = ref('')
 const name = ref('')
 const price = ref('')
+const purchaseCost = ref('')
 const openingStock = ref(0)
 const reason = ref('')
 const lookup = ref('')
@@ -68,6 +69,7 @@ function open(id = '') {
     reason.value =
     name.value =
     price.value =
+    purchaseCost.value =
     lookup.value =
       ''
   sale.value = undefined
@@ -113,7 +115,7 @@ async function command(cmd: PosCommand) {
     }
     notice.value = messages[cmd.action]
     openingStock.value = 0
-    reason.value = name.value = price.value = ''
+    reason.value = name.value = price.value = purchaseCost.value = ''
     return true
   } catch (e) {
     const status = e instanceof ApiError ? e.status : 0
@@ -261,6 +263,8 @@ function print() {
                 action: 'menu',
                 name,
                 price: centavos(price),
+                purchaseCost:
+                  purchaseCost === '' ? null : centavos(purchaseCost),
                 openingStock,
               })
             "
@@ -276,6 +280,15 @@ function print() {
                 max="1000000"
                 step="0.01"
                 required
+            /></label>
+            <label
+              >Unit purchase cost (PHP)<input
+                v-model="purchaseCost"
+                type="number"
+                min="0"
+                max="1000000"
+                step="0.01"
+                placeholder="Optional"
             /></label>
             <label v-if="access.enabled('INVENTORY')"
               >Opening stock<input
