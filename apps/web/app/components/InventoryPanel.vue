@@ -19,13 +19,17 @@ const { live, tables, retry, error: connectionError } = useFloor(props.branch)
 const route = useRoute()
 const router = useRouter()
 const tab = computed(() =>
-  route.query.tab === 'expenses' ? 'expenses' : 'stock',
+  route.query.tab === 'suppliers'
+    ? 'suppliers'
+    : route.query.tab === 'expenses'
+      ? 'expenses'
+      : 'stock',
 )
-function switchTab(next: 'stock' | 'expenses') {
+async function switchTab(next: 'stock' | 'expenses' | 'suppliers') {
   notice.value = error.value = ''
-  void router.replace({
+  await router.replace({
     path: '/inventory',
-    query: next === 'expenses' ? { tab: next } : {},
+    query: next !== 'stock' ? { tab: next } : {},
   })
 }
 const access = useAccess()
@@ -37,6 +41,22 @@ const path =
   '/inventory'
 const pages = reactive({ stock: 1, expenses: 1 })
 const data = ref<Inventory>()
+const activeSuppliers = computed(
+  () => data.value?.suppliers.filter((s) => !s.archived) ?? [],
+)
+const preferred = ref('')
+const previousSupplier = ref<string | null>(null)
+const supplierReason = ref('')
+const delivery = ref('')
+const adjustment = ref<HTMLFormElement>()
+async function restock(id: string) {
+  alertOnly.value = false
+  select(id)
+  await switchTab('stock')
+  await nextTick()
+  adjustment.value?.querySelector('input')?.focus()
+  adjustment.value?.scrollIntoView({ block: 'nearest' })
+}
 const alertOnly = ref(false)
 const alerts = computed(() =>
   (data.value?.items ?? [])
@@ -104,6 +124,7 @@ watch(tables, () => {
 })
 function changePage(offset: number) {
   voidId.value = voidReason.value = ''
+  if (tab.value === 'suppliers') return
   pages[tab.value] += offset
   void load()
 }
@@ -113,6 +134,12 @@ function toggleAlerts() {
 }
 function select(id: string) {
   itemId.value = id
+  previousSupplier.value = selected.value?.supplierId ?? null
+  preferred.value = previousSupplier.value ?? ''
+  delivery.value = activeSuppliers.value.some((s) => s.id === preferred.value)
+    ? preferred.value
+    : ''
+  supplierReason.value = ''
   previous.value = threshold.value = selected.value?.lowStockThreshold ?? 5
   units.value = 1
   direction.value = 1
@@ -124,16 +151,25 @@ function chooseExpense(id: string) {
   voidReason.value = error.value = notice.value = ''
 }
 async function save(cmd: InventoryCommand) {
-  if (busy.value || !live.value) return
+  if (busy.value || !live.value) return false
   notice.value = error.value = ''
   if (!inventoryCommand.safeParse(cmd).success) {
-    error.value = 'Check the date, amount and required fields.'
-    return
+    error.value = 'Check the required fields and values.'
+    return false
   }
   busy.value = true
   try {
     recorded.parse(await access.floorRequest(path, cmd))
-    if (cmd.action === 'threshold') {
+    if (
+      cmd.action === 'addSupplier' ||
+      cmd.action === 'archiveSupplier' ||
+      cmd.action === 'editSupplier'
+    ) {
+      notice.value = 'Supplier saved.'
+    } else if (cmd.action === 'assignSupplier') {
+      select('')
+      notice.value = 'Preferred supplier updated.'
+    } else if (cmd.action === 'threshold') {
       previous.value = cmd.threshold
       notice.value = 'Low-stock threshold saved.'
     } else if (cmd.action === 'adjust') {
@@ -154,9 +190,15 @@ async function save(cmd: InventoryCommand) {
     const status = e instanceof ApiError ? e.status : 0
     error.value =
       status === 409
-        ? cmd.action === 'threshold'
-          ? 'Threshold changed. Select the product again to review the new value.'
-          : 'This change conflicts with the current records. Review the balance and history.'
+        ? cmd.action === 'addSupplier' ||
+          cmd.action === 'editSupplier' ||
+          cmd.action === 'archiveSupplier'
+          ? 'Supplier name already used or details changed. Close and review the directory.'
+          : cmd.action === 'assignSupplier'
+            ? 'Supplier changed. Select the product again.'
+            : cmd.action === 'threshold'
+              ? 'Threshold changed. Select the product again to review the new value.'
+              : 'This change conflicts with the current records. Review the balance and history.'
         : status === 403 || status === 404
           ? 'Access unavailable. Refresh permissions.'
           : 'Save unconfirmed. Check the history before retrying.'
@@ -164,6 +206,7 @@ async function save(cmd: InventoryCommand) {
     await load()
     busy.value = false
   }
+  return !error.value
 }
 </script>
 <template>
@@ -185,6 +228,13 @@ async function save(cmd: InventoryCommand) {
         >
           <UIcon name="i-lucide-receipt-text" /> Expenses
         </button>
+        <button
+          :disabled="busy"
+          :aria-pressed="tab === 'suppliers'"
+          @click="switchTab('suppliers')"
+        >
+          <UIcon name="i-lucide-truck" /> Suppliers
+        </button>
       </div>
     </div>
     <p v-if="!live" role="alert">
@@ -198,7 +248,15 @@ async function save(cmd: InventoryCommand) {
     <div v-if="live && !data && !loading" role="alert">
       Could not load branch records. <button @click="load">Retry</button>
     </div>
-    <fieldset v-if="data" :disabled="busy || !live">
+    <SupplierDirectory
+      v-if="data && tab === 'suppliers'"
+      :data="data"
+      :disabled="busy || !live"
+      :save="save"
+      :error="error"
+      @restock="restock"
+    />
+    <fieldset v-else-if="data && tab !== 'suppliers'" :disabled="busy || !live">
       <div class="sheet">
         <template v-if="tab === 'stock'">
           <div>
@@ -261,10 +319,12 @@ async function save(cmd: InventoryCommand) {
           </div>
           <form
             v-if="selected"
+            ref="adjustment"
             @submit.prevent="
               save({
                 action: 'adjust',
                 requestId: adjustmentKey,
+                supplierId: direction > 0 && delivery ? delivery : undefined,
                 itemId,
                 delta: units * direction,
                 reason,
@@ -291,6 +351,14 @@ async function save(cmd: InventoryCommand) {
                   required
               /></label>
             </div>
+            <label v-if="direction > 0 && (activeSuppliers.length || delivery)"
+              >Delivery supplier<select v-model="delivery">
+                <option value="">No supplier</option>
+                <option v-for="s in activeSuppliers" :key="s.id" :value="s.id">
+                  {{ s.name }}
+                </option>
+              </select></label
+            >
             <label
               >Adjustment reason<input
                 v-model.trim="reason"
@@ -311,6 +379,46 @@ async function save(cmd: InventoryCommand) {
               "
             >
               Save adjustment
+            </button>
+          </form>
+          <form
+            v-if="selected && !selected.archived && data.suppliers.length"
+            class="threshold"
+            @submit.prevent="
+              save({
+                action: 'assignSupplier',
+                itemId,
+                previous: previousSupplier,
+                supplierId: preferred || null,
+                reason: supplierReason,
+              })
+            "
+          >
+            <label
+              >Preferred supplier<select v-model="preferred">
+                <option value="">None</option>
+                <option
+                  v-for="s in data.suppliers"
+                  :key="s.id"
+                  :disabled="s.archived"
+                  :value="s.id"
+                >
+                  {{ s.name }}{{ s.archived ? ' (archived)' : '' }}
+                </option>
+              </select></label
+            >
+            <label v-if="(preferred || null) !== previousSupplier"
+              >Supplier change reason<input
+                v-model.trim="supplierReason"
+                maxlength="160"
+                required
+            /></label>
+            <button
+              :disabled="
+                (preferred || null) === previousSupplier || !supplierReason
+              "
+            >
+              Save preferred supplier
             </button>
           </form>
           <form
@@ -404,6 +512,7 @@ async function save(cmd: InventoryCommand) {
               >
             </div>
             <p>{{ m.kind }} · {{ m.reason }}</p>
+            <small v-if="m.supplierName">Supplier · {{ m.supplierName }}</small>
             <small v-if="m.receiptId">Receipt {{ m.receiptId }}</small>
             <small>{{ localStamp(m.at) }} · {{ m.actor }}</small>
           </article>
@@ -490,6 +599,7 @@ h3 {
   letter-spacing: -0.02em;
 }
 .tabs {
+  flex-wrap: wrap;
   display: flex;
   gap: 0.4rem;
 }
@@ -550,7 +660,7 @@ form {
   }
   .tabs {
     display: grid;
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr));
     width: 100%;
   }
   .tenders {

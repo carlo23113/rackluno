@@ -394,6 +394,22 @@ test('a manager adjusts stock and records and voids a branch expense on a tablet
   await open.click()
   await expect(page).toHaveURL(/\/inventory$/)
   const panel = page.getByRole('region', { name: 'Stock & expenses' })
+  const suppliers = panel.getByRole('button', {
+    name: 'Suppliers',
+    exact: true,
+  })
+  await suppliers.click()
+  await expect(page).toHaveURL(/inventory\?tab=suppliers$/)
+  const supplierName = 'Fresh drinks ' + Date.now()
+  await panel.getByRole('button', { name: 'Add supplier' }).click()
+  const supplierDialog = page.getByRole('dialog')
+  await supplierDialog.getByLabel('Supplier name').fill(supplierName)
+  await supplierDialog.getByLabel('Contact person').fill('Jon')
+  await supplierDialog.getByLabel('Phone').fill('12345')
+  await supplierDialog.getByLabel('Reason').fill('New vendor')
+  await supplierDialog.getByRole('button', { name: 'Save supplier' }).click()
+  await expect(panel.getByRole('article', { name: supplierName })).toBeVisible()
+  await panel.getByRole('button', { name: 'Stock', exact: true }).click()
   const item = panel.getByRole('button', { name: /Iced tea/ })
   const initial = Number(
     (await item.locator('strong').innerText()).split(' ')[0],
@@ -407,11 +423,24 @@ test('a manager adjusts stock and records and voids a branch expense on a tablet
   await expect(item).toBeVisible()
   await panel.getByRole('button', { name: 'All products' }).click()
   await item.click()
+  await panel
+    .getByLabel('Preferred supplier')
+    .selectOption({ label: supplierName })
+  await panel.getByLabel('Supplier change reason').fill('Weekly delivery')
+  await panel.getByRole('button', { name: 'Save preferred supplier' }).click()
+  await expect(panel.getByText('Preferred supplier updated.')).toBeVisible()
+  await suppliers.click()
+  await panel.getByLabel('Search suppliers').fill('Iced tea')
+  await panel.getByRole('button', { name: 'Restock Iced tea' }).click()
+  await expect(
+    panel.getByLabel('Delivery supplier').locator('option:checked'),
+  ).toHaveText(supplierName)
   await panel.getByLabel('Units', { exact: true }).fill('5')
   await panel.getByLabel('Adjustment reason').fill('Delivery')
   await panel.getByRole('button', { name: 'Save adjustment' }).click()
   await expect(item).toContainText(initial + 5 + ' units')
   await expect(item).not.toContainText('Low stock')
+  await expect(panel.getByText('Supplier · ' + supplierName)).toBeVisible()
   await item.click()
   await panel
     .getByRole('combobox', { name: 'Change', exact: true })
@@ -444,7 +473,35 @@ test('a manager adjusts stock and records and voids a branch expense on a tablet
       () => document.documentElement.scrollWidth <= innerWidth,
     ),
   ).toBe(true)
+  await suppliers.click()
+  await expect(page).toHaveURL(/inventory\?tab=suppliers$/)
+  await page.reload()
+  const supplierCard = panel.getByRole('article', { name: supplierName })
+  await supplierCard.getByRole('button', { name: 'Edit' }).click()
+  await supplierDialog.getByLabel('Contact person').fill('Lea')
+  await supplierDialog.getByLabel('Reason').fill('New contact')
+  await supplierDialog.getByRole('button', { name: 'Save supplier' }).click()
+  await expect(supplierCard).toContainText('Lea')
+  await supplierCard.getByRole('button', { name: 'Archive' }).click()
+  await supplierDialog.getByLabel('Reason').fill('Paused deliveries')
+  await supplierDialog.getByRole('button', { name: 'Archive supplier' }).click()
+  await expect(supplierCard).toHaveCount(0)
+  await panel.getByLabel('Supplier status').selectOption({ label: 'Archived' })
+  await supplierCard.getByRole('button', { name: 'Restore' }).click()
+  await supplierDialog.getByLabel('Reason').fill('Deliveries resumed')
+  await supplierDialog.getByRole('button', { name: 'Restore supplier' }).click()
+  await expect(supplierCard.getByRole('button', { name: 'Edit' })).toBeVisible()
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  ).toBe(true)
   await page.getByLabel('Switch branch').selectOption({ label: 'Makati' })
+  await expect(
+    panel.getByText('No suppliers yet.', { exact: false }),
+  ).toBeVisible()
+  await expect(supplierCard).toHaveCount(0)
+  await panel.getByRole('button', { name: 'Stock', exact: true }).click()
   await expect(panel.getByText('ADJUSTMENT · Broken bottle')).toHaveCount(0)
   await panel.getByRole('button', { name: 'Expenses', exact: true }).click()
   await expect(

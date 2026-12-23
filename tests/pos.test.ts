@@ -1182,3 +1182,122 @@ it('scopes low-stock alerts and audits threshold edits without changing balances
   expect(await count()).toBe(before)
   expect((await inventoryRequest(cmd)).status).toBe(404)
 })
+
+it('scopes suppliers, preserves delivery names and rejects archived or conflicting links', async () => {
+  const create = {
+    action: 'addSupplier',
+    name: 'Morning Tea',
+    phone: '+63 2 1234',
+    email: 'orders@tea.test',
+    reason,
+  }
+  for (const user of [cashier, other, manager])
+    expect((await inventoryRequest(create, user)).status).toBe(403)
+  const result = await inventoryRequest(create)
+  expect(result.status).toBe(200)
+  const supplierId = recorded.parse(await result.json()).id
+  expect(
+    (await inventoryRequest({ ...create, name: ' morning tea ' })).status,
+  ).toBe(409)
+  const outside = await db.supplier.create({
+    data: { ...scope(foreign), name: create.name },
+  })
+  const sibling = await db.supplier.create({
+    data: { ...scope(owner.rows[0]!), name: 'Other supplier' },
+  })
+  const item = await db.menuItem.create({
+    data: {
+      ...scope(local),
+      name: 'Linked tea',
+      price: 1000,
+      purchaseCost: 300,
+    },
+  })
+  const link = {
+    action: 'assignSupplier',
+    itemId: item.id,
+    supplierId,
+    previous: null,
+    reason,
+  }
+  const delivery = {
+    action: 'adjust',
+    itemId: item.id,
+    supplierId,
+    delta: 8,
+    reason,
+    requestId: crypto.randomUUID(),
+  }
+  for (const id of [sibling.id, outside.id]) {
+    expect((await inventoryRequest({ ...link, supplierId: id })).status).toBe(
+      404,
+    )
+    expect(
+      (await inventoryRequest({ ...delivery, supplierId: id })).status,
+    ).toBe(404)
+    await expect(
+      db.menuItem.update({ where: { id: item.id }, data: { supplierId: id } }),
+    ).rejects.toMatchObject({ code: 'P2003' })
+  }
+  expect((await inventoryRequest(link)).status).toBe(200)
+  expect((await inventoryRequest({ ...link, supplierId: null })).status).toBe(
+    409,
+  )
+  expect((await inventoryRequest({ ...delivery, delta: -1 })).status).toBe(400)
+  expect((await inventoryRequest(delivery)).status).toBe(200)
+  expect(
+    (await inventoryRequest({ ...delivery, supplierId: undefined })).status,
+  ).toBe(409)
+  const edit = {
+    ...create,
+    action: 'editSupplier',
+    supplierId,
+    version: 0,
+    name: 'Renamed Tea',
+  }
+  expect((await inventoryRequest(edit)).status).toBe(200)
+  expect((await inventoryRequest(edit)).status).toBe(409)
+  const archive = {
+    action: 'archiveSupplier',
+    supplierId,
+    version: 1,
+    archived: true,
+    reason,
+  }
+  expect((await inventoryRequest(archive)).status).toBe(200)
+  expect(
+    (await inventoryRequest({ ...delivery, requestId: crypto.randomUUID() }))
+      .status,
+  ).toBe(404)
+  expect((await inventoryRequest(delivery)).status).toBe(200)
+  const stock = await snapshot()
+  expect(stock.suppliers).toEqual([
+    expect.objectContaining({
+      id: supplierId,
+      archived: true,
+      name: edit.name,
+    }),
+  ])
+  expect(stock.movements.find((m) => m.name === item.name)?.supplierName).toBe(
+    create.name,
+  )
+  expect(
+    await db.menuItem.findUnique({ where: { id: item.id } }),
+  ).toMatchObject({ supplierId, onHand: 8, purchaseCost: 300 })
+  expect(
+    (await inventoryRequest({ ...archive, archived: false, version: 2 }))
+      .status,
+  ).toBe(200)
+  expect(
+    (
+      await inventoryRequest({
+        ...link,
+        supplierId: null,
+        previous: supplierId,
+      })
+    ).status,
+  ).toBe(200)
+  expect(
+    await db.audit.count({ where: { ...scope(local), targetId: supplierId } }),
+  ).toBe(4)
+})

@@ -1,5 +1,13 @@
 # RackLuno progress
 
+## Priority 2 · Supplier management · 2026-12-23
+
+Added **Stock & expenses → Suppliers** for each branch with Inventory and stock management access. Add a supplier, assign it as a product’s preferred supplier in Stock, then search the supplier directory for that product. Expand linked products and select **Restock** to open the adjustment form with the supplier selected. The actual delivery supplier is optional. Movement history retains the original supplier name after edits or archival. Archived suppliers keep existing links and can be restored. No purchase orders, automatic contact, cost recalculation or expense creation are included.
+
+Passed `pnpm generate`, `pnpm --filter @rackluno/shared build`, `pnpm --filter @rackluno/api build`, `pnpm lint`, `pnpm typecheck`, `pnpm test` (62), `pnpm build`, `pnpm migrate` and `pnpm seed` on isolated databases, `pnpm test:integration` (41), `TEST_MAILPIT=1 PLAYWRIGHT_CHANNEL=chrome pnpm test:e2e --workers=1 --global-timeout=240000` (16) and `git diff --check`. Tests cover denied assignments and deliveries with real foreign and sibling branch IDs, PostgreSQL constraints, duplicate names, stale edits, delivery retries, unchanged purchase costs and audit records. The extended mobile check initially reloaded before navigation completed. After waiting for the Suppliers URL, `PLAYWRIGHT_CHANNEL=chrome pnpm test:e2e --workers=1 --output=/private/tmp/rl-supp3-test-results -g "manager adjusts stock"` passed (1), including reload, edit, archive, restore and switching branches at 390 pixels.
+
+Ran `pnpm db:backup` with successful isolated restore verification and applied the only pending migration `202612230027_suppliers` on the local development database with `pnpm migrate`. Passed `npm run monitor:check`. No local reseed or production deployment.
+
 ## Priority 2 · Product purchase costs · 2026-12-23
 
 Set an optional cost per sellable unit in Products or the Register shortcut. The product form previews unit gross profit and margin. Table orders and counter sales retain the cost at order creation. The API excludes costs from register menus, floor responses and receipts. Reports split recorded costs from estimates, show product gross profit and reverse costs on the refund date. The percentage applies only to unknown costs. An explicit zero is preserved. Costs are maintained manually per branch product. Stock deliveries do not recalculate cost. Avoid duplicate expense entries for purchases included in unit costs.

@@ -5,7 +5,12 @@ import type { Scope } from '../floor/access'
 type Tx = Prisma.TransactionClient
 type Change = { itemId: string; delta: number; reason: string } & (
   | { kind: 'SALE' | 'REFUND'; receiptId: string }
-  | { kind: 'ADJUSTMENT'; requestId?: string }
+  | {
+      kind: 'ADJUSTMENT'
+      requestId?: string
+      supplierId?: string
+      supplierName?: string
+    }
 )
 
 export function quantities(
@@ -159,6 +164,7 @@ export async function inventoryItems(tx: Tx, scope: Scope, activeOnly = false) {
       onHand: true,
       archived: true,
       lowStockThreshold: true,
+      supplierId: true,
     },
     orderBy: { name: 'asc' },
   })

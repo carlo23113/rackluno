@@ -404,7 +404,7 @@ The register uses GET and POST at `/businesses/:businessId/branches/:branchId/po
 
 ### Stock and expenses
 
-Owners and assigned managers can select **Stock & expenses** in the main navigation. Choose a branch, then open [Stock](http://localhost:3000/inventory) or [Expenses](http://localhost:3000/inventory?tab=expenses). Both tabs show the entry controls and the corresponding history together. The selected tab survives a reload. Changing branches loads that branch’s records and clears unsaved inputs.
+Owners and assigned managers can select **Stock & expenses** in the main navigation. Choose a branch, then open [Stock](http://localhost:3000/inventory), [Expenses](http://localhost:3000/inventory?tab=expenses) or [Suppliers](http://localhost:3000/inventory?tab=suppliers). Stock and Expenses show entry controls and the corresponding history together. The selected tab survives a reload. Changing branches loads that branch’s records and clears unsaved inputs.
 
 Each branch counts whole units per menu item. Cashiers and staff see available quantities when adding orders. The page requires the Inventory plan feature and **Manage stock and expenses** permission for the selected branch. Owners have that permission by default.
 
@@ -417,6 +417,16 @@ Each branch counts whole units per menu item. Cashiers and staff see available q
 - Under **Expenses**, enter a date, category, description and PHP amount. The default date uses Asia/Manila. Expenses are recorded separately from drawer cash and inventory. To correct one, void it with a reason and record a replacement. The original remains in history.
 
 GET and POST use `/businesses/:businessId/branches/:branchId/inventory`. Use `?stock=1&expenses=1` to page each history independently, 20 entries per page. See `packages/shared/src/inventory.ts` for contracts. Reuse the same request ID and unchanged payload when retrying a stock adjustment or expense creation.
+
+#### Supplier management
+
+Open **Stock & expenses → Suppliers** with the Inventory feature and stock management permission. Supplier lists belong to one branch. For existing development checkouts run `pnpm generate`, `pnpm --filter @rackluno/shared build` and `pnpm migrate`, then restart the apps. Migration `202612230027_suppliers` leaves existing products and movements unassigned.
+
+1. Choose **Add supplier**. Enter a unique branch supplier name and reason. Optionally record the contact person, phone, email, address and notes such as delivery days or minimum quantities. Names are case-insensitive and remain reserved when archived.
+2. In **Stock**, select an active product, choose its **Preferred supplier**, give a reason and save. Choose **None** to remove a link. Each product can have one preferred supplier.
+3. Search **Suppliers** by name, phone, email, contact person or linked product. Expand a supplier to check availability. Products with stock alerts expand the list automatically. Choose **Restock** to open the product with the preferred supplier selected.
+4. Confirm the actual **Delivery supplier**, units and adjustment reason, then **Save adjustment**. The supplier is optional and can differ from the preferred supplier. Movement history retains the supplier name recorded at delivery. Receiving units does not submit an order, create an expense or change the catalog purchase cost.
+5. Use **Edit** to update contact details. **Archive** stops new assignments and deliveries while preserving links and past deliveries. Choose **Archived** in Supplier status to restore a supplier. Supplier changes and assignments require a reason and appear in the branch audit log.
 
 #### Low-stock alerts
 

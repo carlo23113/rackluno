@@ -172,6 +172,7 @@ model PublicDisplay {
 }
 
 model Branch {
+  suppliers Supplier[]
   operatingHours  Json?
   settingsVersion Int    @default(0)
   address         String @default("")
@@ -325,7 +326,28 @@ model PlayPause {
   @@index([businessId, branchId, sessionId])
 }
 
+model Supplier {
+  id         String @id @default(uuid())
+  businessId String
+  branchId   String
+  name       String
+  contact    String @default("")
+  phone      String @default("")
+  email      String @default("")
+  address    String @default("")
+  notes      String @default("")
+  version    Int @default(0)
+  archived   Boolean @default(false)
+  branch     Branch @relation(fields: [businessId, branchId], references: [businessId, id])
+  products   MenuItem[]
+  deliveries StockMovement[]
+
+  @@unique([businessId, branchId, id])
+}
+
 model MenuItem {
+  supplierId String?
+  supplier   Supplier? @relation(fields: [businessId, branchId, supplierId], references: [businessId, branchId, id], onDelete: Restrict)
   purchaseCost Int?
   category   String          @default("General")
   archived   Boolean         @default(false)
@@ -454,6 +476,9 @@ enum MovementKind {
 }
 
 model StockMovement {
+  supplierName String?
+  supplierId String?
+  supplier   Supplier? @relation(fields: [businessId, branchId, supplierId], references: [businessId, branchId, id], onDelete: Restrict)
   id         String       @id @default(uuid())
   businessId String
   branchId   String

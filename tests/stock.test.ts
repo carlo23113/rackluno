@@ -54,3 +54,25 @@ it('alerts at the inclusive available threshold and distinguishes unavailable st
   )
   expect(stockAlert({ ...product, onHand: 1, available: 0 })).toBe('Shortage')
 })
+it('validates supplier contact details and rejects client-provided scope', () => {
+  const cmd = {
+    action: 'addSupplier',
+    name: '  Beverage Co  ',
+    reason: 'New supplier',
+  }
+  expect(inventoryCommand.parse(cmd)).toMatchObject({
+    name: 'Beverage Co',
+    phone: '',
+  })
+  for (const invalid of [
+    { name: ' ' },
+    { email: 'invalid' },
+    { notes: 'x'.repeat(501) },
+    { reason: '' },
+    { branchId: crypto.randomUUID() },
+  ]) {
+    expect(inventoryCommand.safeParse({ ...cmd, ...invalid }).success).toBe(
+      false,
+    )
+  }
+})

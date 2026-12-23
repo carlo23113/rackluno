@@ -1,5 +1,6 @@
 import { requireFeature } from '../platform/entitlements'
 import {
+  BadRequestException,
   ConflictException,
   ForbiddenException,
   Inject,
@@ -16,6 +17,7 @@ import {
 import { Database } from '../db'
 import { authorize, type Scope } from '../floor/access'
 import { FloorEvents } from '../floor/floor.events'
+import { activeSupplier, changeSupplier } from './suppliers'
 import { move, inventoryItems } from './stock'
 
 type Tx = Prisma.TransactionClient
@@ -71,6 +73,10 @@ export class InventoryService {
         })
         return inventory.parse({
           items,
+          suppliers: await tx.supplier.findMany({
+            where: scope,
+            orderBy: { name: 'asc' },
+          }),
           moreStock: rows.length > limit,
           moreExpenses: expenses.length > limit,
           movements: rows.slice(0, limit).map((r) => ({
@@ -105,6 +111,13 @@ export class InventoryService {
             targetId: result.id,
             action: {
               threshold: 'STOCK_THRESHOLD_SET',
+              addSupplier: 'SUPPLIER_CREATE',
+              editSupplier: 'SUPPLIER_EDIT',
+              archiveSupplier:
+                cmd.action === 'archiveSupplier' && cmd.archived
+                  ? 'SUPPLIER_ARCHIVE'
+                  : 'SUPPLIER_RESTORE',
+              assignSupplier: 'SUPPLIER_ASSIGN',
               adjust: 'STOCK_ADJUST',
               expense: 'EXPENSE_CREATE',
               voidExpense: 'EXPENSE_VOID',
@@ -132,6 +145,13 @@ export class InventoryService {
     actorId: string,
     cmd: InventoryCommand,
   ) {
+    if (
+      cmd.action === 'addSupplier' ||
+      cmd.action === 'editSupplier' ||
+      cmd.action === 'archiveSupplier' ||
+      cmd.action === 'assignSupplier'
+    )
+      return changeSupplier(tx, scope, cmd)
     if (cmd.action === 'threshold') {
       const where = { ...scope, id: cmd.itemId, archived: false }
       const item = await tx.menuItem.findFirst({
@@ -159,12 +179,19 @@ export class InventoryService {
           old.actorId !== actorId ||
           old.itemId !== itemId ||
           old.delta !== delta ||
+          old.supplierId !== (cmd.supplierId ?? null) ||
           old.reason !== reason
         )
           throw new ConflictException()
         return { id: old.id, replay: true }
       }
+      if (cmd.supplierId && delta < 0) throw new BadRequestException()
+      const supplier = cmd.supplierId
+        ? await activeSupplier(tx, scope, cmd.supplierId)
+        : undefined
       const entry = await move(tx, scope, actorId, {
+        supplierId: cmd.supplierId,
+        supplierName: supplier?.name,
         kind: 'ADJUSTMENT',
         requestId,
         itemId,

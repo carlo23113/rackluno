@@ -6,7 +6,54 @@ const page = z.coerce.number().int().min(1).max(100000).default(1)
 export const historyPages = z.strictObject({ stock: page, expenses: page })
 const threshold = z.int().min(0).max(1000000)
 export const stockAlertCount = z.strictObject({ count: z.int().nonnegative() })
+const supplierFields = {
+  name: z.string().trim().min(1).max(100),
+  contact: z.string().trim().max(100).default(''),
+  phone: z.string().trim().max(40).default(''),
+  email: z
+    .string()
+    .trim()
+    .max(254)
+    .pipe(z.union([z.literal(''), z.email()]))
+    .default(''),
+  address: z.string().trim().max(240).default(''),
+  notes: z.string().trim().max(500).default(''),
+}
+const supplierTarget = {
+  supplierId: id,
+  version: z.int().nonnegative(),
+  reason,
+}
+export const supplier = z.object({
+  ...supplierFields,
+  id,
+  version: supplierTarget.version,
+  archived: z.boolean(),
+})
+export type Supplier = z.infer<typeof supplier>
 export const inventoryCommand = z.discriminatedUnion('action', [
+  z.strictObject({
+    action: z.literal('addSupplier'),
+    ...supplierFields,
+    reason,
+  }),
+  z.strictObject({
+    action: z.literal('editSupplier'),
+    ...supplierTarget,
+    ...supplierFields,
+  }),
+  z.strictObject({
+    action: z.literal('archiveSupplier'),
+    ...supplierTarget,
+    archived: z.boolean(),
+  }),
+  z.strictObject({
+    action: z.literal('assignSupplier'),
+    itemId: id,
+    supplierId: id.nullable(),
+    previous: id.nullable(),
+    reason,
+  }),
   z.strictObject({
     action: z.literal('threshold'),
     itemId: id,
@@ -15,6 +62,7 @@ export const inventoryCommand = z.discriminatedUnion('action', [
   }),
   z.strictObject({
     action: z.literal('adjust'),
+    supplierId: id.optional(),
     itemId: id,
     requestId: id,
     delta: z
@@ -43,11 +91,13 @@ export const stockCounts = z.object({
   available: z.int().nonnegative(),
 })
 export const inventory = z.object({
+  suppliers: supplier.array(),
   items: z.array(
     stockCounts.extend({
       id,
       name: z.string(),
       archived: z.boolean(),
+      supplierId: id.nullable(),
       lowStockThreshold: threshold,
       alert: z
         .enum(['Low stock', 'Out of stock', 'Fully reserved', 'Shortage'])
@@ -64,6 +114,7 @@ export const inventory = z.object({
       delta: z.int(),
       balance: z.int().nonnegative(),
       reason,
+      supplierName: z.string().nullable(),
       receiptId: id.nullable(),
     }),
   ),
