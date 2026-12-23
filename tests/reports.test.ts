@@ -1,3 +1,4 @@
+import { reconcileDrawers } from '../apps/api/src/reports/closing'
 import { forActiveHours } from '../apps/api/src/reports/period'
 import { expect, it } from 'vitest'
 import { reportQuery } from '@rackluno/shared'
@@ -213,4 +214,63 @@ it('keeps recorded costs and zero costs separate from rounded estimates across r
     summarize({ ...query, costPercent: 0, to: query.from }, now, data).totals
       .productCost,
   ).toBe(250)
+})
+
+const start = new Date('2026-06-01T00:00:00+08:00')
+const end = new Date('2026-06-02T00:00:00+08:00')
+const overnight = {
+  id: crypto.randomUUID(),
+  cashier: { user: { email: 'test@rackluno.test' } },
+  openedAt: new Date(start.getTime() - 60000),
+  closedAt: end,
+  opening: 2000n,
+  counted: 9999n,
+  sales: [
+    { issuedAt: new Date(start.getTime() - 1), payments: [{ amount: 500n }] },
+    { issuedAt: start, payments: [{ amount: 1000n }] },
+    { issuedAt: end, payments: [{ amount: 5000n }] },
+  ],
+  refunds: [
+    { refundedAt: new Date(end.getTime() - 1), payments: [{ amount: 300n }] },
+  ],
+}
+it('carries prior cash into overnight drawers and excludes subsequent counts and sales', () => {
+  const { drawers, cash } = reconcileDrawers([overnight], start, end, 700)
+  expect(drawers[0]).toMatchObject({
+    cashSales: 1000,
+    cashRefunds: 300,
+    priorNet: 500,
+    expected: 3200,
+    counted: null,
+    closedAt: null,
+    variance: null,
+  })
+  expect(cash).toMatchObject({
+    counted: 0,
+    closedExpected: 0,
+    expected: 3200,
+    difference: 0,
+    pending: 1,
+  })
+})
+it('flags offsetting variances separately and checks cash against payment totals', () => {
+  const closedAt = new Date(end.getTime() - 1)
+  const { cash } = reconcileDrawers(
+    [
+      { ...overnight, closedAt, counted: 3100n },
+      { ...overnight, id: crypto.randomUUID(), closedAt, counted: 3300n },
+    ],
+    start,
+    end,
+    1450,
+  )
+  expect(cash).toEqual({
+    expected: 6400,
+    counted: 6400,
+    closedExpected: 6400,
+    pending: 0,
+    variance: 0,
+    discrepancies: 2,
+    difference: 50,
+  })
 })

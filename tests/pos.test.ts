@@ -2,6 +2,7 @@ import { beforeAll, afterAll, expect, it } from 'vitest'
 import { PrismaClient } from '@rackluno/database'
 import {
   report,
+  dailyClosing,
   inventory,
   recorded,
   floorSnapshot,
@@ -105,6 +106,33 @@ async function readReport(actor: Login, b: Branch, day = today) {
   expect(response.status).toBe(200)
   return report.parse(await response.json())
 }
+const closingPath = (b: Branch, date = today) =>
+  owner.path + '/reports/closing?branchId=' + b.id + '&date=' + date
+it('restricts daily closing to authorized branches and valid Manila dates', async () => {
+  for (const [b, user] of [
+    [foreign, owner],
+    [local, cashier],
+    [local, manager],
+    [local, other],
+  ] as const)
+    expect((await send(closingPath(b), user.token)).status).toBe(403)
+  expect(
+    (await send(closingPath(local, '2099-01-01'), owner.token)).status,
+  ).toBe(400)
+  expect(
+    (await send(closingPath(local, '2025-02-30'), owner.token)).status,
+  ).toBe(400)
+  const empty = await send(
+    closingPath(manager.rows[0]!, '2000-01-01'),
+    manager.token,
+  )
+  expect(empty.status).toBe(200)
+  expect(dailyClosing.parse(await empty.json())).toMatchObject({
+    drawers: [],
+    totals: { net: 0 },
+    cash: { pending: 0, variance: 0 },
+  })
+})
 it('limits reports to the business and assigned manager branches', async () => {
   for (const [path, user] of [
     [reports(owner), other],
@@ -348,6 +376,27 @@ it('settles ₱320 once across concurrent requests, reprints, reconciles and ref
   expect((await get()).shift).toMatchObject({ expected: 25000, variance: -100 })
   expect((await post(sale)).status).toBe(200)
   expect((await get()).menu.find((m) => m.id === item.id)?.onHand).toBe(3)
+  const closing = dailyClosing.parse(
+    await (await send(closingPath(local), owner.token)).json(),
+  )
+  expect(closing.totals).toMatchObject({
+    gross: 32000,
+    net: 32000,
+    productRevenue: 7000,
+    tableRevenue: 25000,
+  })
+  expect(closing.drawers.find((d) => d.id === shiftId)).toMatchObject({
+    cashSales: 20000,
+    cashRefunds: 0,
+    expected: 25000,
+    counted: 24900,
+    variance: -100,
+  })
+  expect(closing.cash).toMatchObject({
+    variance: -100,
+    discrepancies: 1,
+    difference: 0,
+  })
   const before = await readReport(owner, local)
   expect(before.totals).toMatchObject({
     sales: 1,
@@ -381,6 +430,21 @@ it('settles ₱320 once across concurrent requests, reprints, reconciles and ref
   expect((await post({ ...refund, reason: '' }, owner)).status).toBe(400)
   expect((await post(refund, owner)).status).toBe(200)
   expect((await post(refund, owner)).status).toBe(409)
+  const reversed = dailyClosing.parse(
+    await (await send(closingPath(local), owner.token)).json(),
+  )
+  expect(reversed.cash).toMatchObject({ difference: 0, pending: 1 })
+  expect(reversed.drawers.find((d) => d.id === refund.shiftId)).toMatchObject({
+    cashRefunds: 20000,
+    counted: null,
+    expected: 10000,
+    variance: null,
+  })
+  expect(reversed.payments.find((p) => p.method === 'GCASH')).toMatchObject({
+    gross: 12000,
+    returned: 12000,
+    net: 0,
+  })
   const after = await readReport(owner, local)
   expect(after.totals).toMatchObject({
     sales: 1,

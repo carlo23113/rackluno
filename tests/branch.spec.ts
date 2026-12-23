@@ -356,6 +356,31 @@ test('record, print and refund a split sale, then reconcile the drawer', async (
     .filter({ hasText: branchName })
   await expect(productRow).toContainText('₱21.00')
   await expect(productRow).toContainText('₱49.00')
+  await page.getByRole('button', { name: 'Daily closing' }).click()
+  const closing = page.getByRole('region', {
+    name: 'Daily sales closing report',
+  })
+  await closing.getByLabel('Closing branch').selectOption({ label: branchName })
+  await expect(closing).toContainText('Review required')
+  await expect(closing).toContainText('Open at cutoff')
+  await expect(
+    closing.getByRole('table', { name: 'Payments by method' }),
+  ).toContainText('₱40.00')
+  await page.setViewportSize({ width: 390, height: 844 })
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  ).toBe(true)
+  await page.setViewportSize({ width: 1280, height: 720 })
+  await page.evaluate(() => document.body.removeAttribute('data-print'))
+  await closing.getByRole('button', { name: 'Print report' }).click()
+  await expect(page.locator('body')).toHaveAttribute('data-print', 'yes')
+  await page.emulateMedia({ media: 'print' })
+  await expect(page.locator('.closing-print')).toBeVisible()
+  await expect(page.locator('.closing-print')).toContainText(branchName)
+  expect((await page.pdf({ format: 'A4' })).byteLength).toBeGreaterThan(2000)
+  await page.emulateMedia({ media: 'screen' })
   await page.getByRole('button', { name: 'Back to floor', exact: true }).click()
   await openRegister()
   await modal.locator('.receipt-link').filter({ hasText: name }).click()
@@ -379,6 +404,25 @@ test('record, print and refund a split sale, then reconcile the drawer', async (
   await expect(
     modal.locator('.ledger-row').filter({ hasText: 'Variance' }),
   ).toContainText('₱0.00')
+  await close()
+  await page.getByRole('button', { name: 'Reports', exact: true }).click()
+  await page.getByRole('button', { name: 'Daily closing' }).click()
+  await closing.getByLabel('Closing branch').selectOption({ label: branchName })
+  await expect(closing).toContainText('Recorded amounts match')
+  await expect(closing).toContainText('Balanced')
+  await expect(closing).toContainText('Counted ₱100.00')
+  await closing.getByLabel('Closing date').fill('2000-01-01')
+  await expect(closing).toContainText('No activity for this date')
+  await page.route('**/reports/closing?*', (route) => route.abort(), {
+    times: 1,
+  })
+  await closing.getByRole('button', { name: 'Refresh closing' }).click()
+  await expect(closing.getByRole('alert')).toContainText('Could not load')
+  await expect(
+    closing.getByRole('button', { name: 'Print report' }),
+  ).toBeDisabled()
+  await page.evaluate(() => window.dispatchEvent(new Event('online')))
+  await expect(closing).toContainText('No activity for this date')
 })
 
 test('a manager adjusts stock and records and voids a branch expense on a tablet', async ({
@@ -497,9 +541,9 @@ test('a manager adjusts stock and records and voids a branch expense on a tablet
     ),
   ).toBe(true)
   await page.getByLabel('Switch branch').selectOption({ label: 'Makati' })
-  await expect(
-    panel.getByText('No suppliers yet.', { exact: false }),
-  ).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Makati' })).toBeVisible()
+  await panel.getByLabel('Search suppliers').fill(supplierName)
+  await expect(panel.getByText('No matching suppliers.')).toBeVisible()
   await expect(supplierCard).toHaveCount(0)
   await panel.getByRole('button', { name: 'Stock', exact: true }).click()
   await expect(panel.getByText('ADJUSTMENT · Broken bottle')).toHaveCount(0)

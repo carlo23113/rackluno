@@ -458,6 +458,20 @@ The API reads one consistent PostgreSQL snapshot per `GET /businesses/:businessI
 - **Fallback product cost (%)** applies only to products without a saved order-line cost. It accepts a whole percentage from 0 to 100 and defaults to 0. The report rounds half up to the nearest centavo on the missing-cost subtotal per receipt and uses the same calculation for refunds. Changing the percentage changes those estimates for the selected period. Recorded costs, including explicit zeroes, remain fixed.
 - Occupancy divides active table time by elapsed time across all current tables, including maintenance capacity. The calculation does not adjust for scheduled closing periods or historical table availability. Sessions contribute until stop or the report cutoff, excluding pauses, even when unpaid or refunded. Peak hours rank Manila clock hours by combined active table time.
 
+#### Daily sales closing report
+
+Open **Reports → Daily closing** with the Reports plan feature and permission. Select one accessible branch and the date in Asia/Manila. The report runs automatically when either changes. Select **Refresh closing** after a sale, refund or drawer count. **Print report** opens the browser print dialog for paper or PDF. Return to **Overview** for period comparisons.
+
+1. Confirm the branch, date and cutoff. A past day covers midnight through the next midnight, excluding the ending instant. Today stops at the report snapshot. Overnight operating hours do not change these calendar boundaries.
+2. Compare gross sales, refunds and net sales with the cash, GCash, Maya and card breakdown. Settled sales belong to their issue date. Refunds belong to the refund date and refund shift, using the original tender split. Verify electronic totals with the providers separately.
+3. Review unsettled sessions, receipt discrepancies and differences between payments, sales and drawer activity. For an outstanding drawer, have the cashier enter the physical count in **POS → Register → My shift** and close the shift. An overnight drawer still open at the selected cutoff remains pending for that day even after it is closed later.
+4. Expected cash per shift equals opening float plus prior net cash from that shift, plus cash sales for this date, less cash refunds for this date. Counted minus expected is the variance. Only closed drawers contribute to the counted and variance totals. A shortage and an equal overage still flag both drawers. Expenses are independent of the drawer because expense records have no payment method.
+5. Estimated profit deducts recorded product costs and non-voided expenses. Missing unit costs use 0% in Daily closing. Use Overview to explore other estimates.
+
+**Review required** flags discrepancies, pending drawers or unsettled sessions. **Recorded amounts match** applies to internal records only. Running this report never closes a shift or locks transactions. It reads current records at request time. Keep the printed copy if you need a fixed record, as subsequent expense changes can affect a rerun.
+
+The read-only endpoint is `GET /businesses/:businessId/reports/closing?branchId=<uuid>&date=YYYY-MM-DD`. The API checks membership, assigned branch, plan and permission, then reads sales, expenses, shifts and sessions in one repeatable-read transaction. Existing installations need `pnpm --filter @rackluno/shared build` and an app restart. No migration or reseed is required.
+
 ### Timed walk-ins
 
 For an existing Phase 6 database, run `pnpm generate`, `pnpm migrate` and restart with `pnpm dev`. Migration `202612170007_walk_ins` adds optional end and transfer timestamps. Existing walk-ins remain open. No reseeding is needed.

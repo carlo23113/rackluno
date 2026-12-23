@@ -1,5 +1,13 @@
 # RackLuno progress
 
+## Priority 2 · Daily sales closing report · 2026-12-23
+
+Open **Reports → Daily closing**, choose a branch and Manila date, review discrepancies and print or save a PDF. A repeatable-read snapshot reconciles receipt totals, items, table fees, payments by method and cash movements across shifts. The report separates opening float and prior net cash from current-day activity. Each shortage or overage remains visible even if the total variance is zero. Open drawers and unsettled sessions are flagged at the cutoff. Expenses and recorded product costs inform estimated profit independently of the drawer. Missing costs use a zero estimate. Closing is read-only. No transaction lockout, permanent close record, provider verification, migration or deployment was added.
+
+Passed `pnpm --filter @rackluno/shared build`, `pnpm --filter @rackluno/api build`, `pnpm lint`, `pnpm typecheck`, `pnpm test` (64), `pnpm build`, `pnpm migrate` and `pnpm seed` on isolated databases, `pnpm test:integration` (42), `npm run monitor:check` and `git diff --check`. Tests cover Manila midnight, overnight cash, offsetting variances, cross-tenant and unassigned branch denial, future dates, separate refund shifts and split tenders. The local development API denied an anonymous report request with 401.
+
+Passed `PLAYWRIGHT_CHANNEL=chrome pnpm test:e2e --workers=1 --output=/private/tmp/rl-daily2-test-results -g "record, print and refund"` (1) with open and balanced drawers, 390px layout, A4 PDF generation, empty date, failed refresh and automatic recovery. Hardware printing was not tested. The first full browser run found that a supplier test assumed an empty Makati directory after integration fixtures created another supplier. Updated it to search for the specific Pasig supplier and verify isolation. All 16 browser tests passed on the full rerun with `TEST_MAILPIT=1 PLAYWRIGHT_CHANNEL=chrome pnpm test:e2e --output=/private/tmp/rl-daily3-results --workers=1 --global-timeout=240000`.
+
 ## Priority 2 · Supplier management · 2026-12-23
 
 Added **Stock & expenses → Suppliers** for each branch with Inventory and stock management access. Add a supplier, assign it as a product’s preferred supplier in Stock, then search the supplier directory for that product. Expand linked products and select **Restock** to open the adjustment form with the supplier selected. The actual delivery supplier is optional. Movement history retains the original supplier name after edits or archival. Archived suppliers keep existing links and can be restored. No purchase orders, automatic contact, cost recalculation or expense creation are included.

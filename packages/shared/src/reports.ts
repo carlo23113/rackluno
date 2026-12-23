@@ -93,3 +93,48 @@ export const report = z.object({
 })
 export type ReportQuery = z.infer<typeof reportQuery>
 export type Report = z.infer<typeof report>
+
+export const closingQuery = z.strictObject({ branchId: z.uuid(), date })
+const drawer = z.object({
+  id: z.uuid(),
+  cashier: z.string(),
+  openedAt: z.iso.datetime(),
+  closedAt: z.iso.datetime().nullable(),
+  opening: number,
+  priorNet: number,
+  cashSales: number,
+  cashRefunds: number,
+  expected: number,
+  counted: number.nullable(),
+  variance: number.nullable(),
+})
+export const dailyClosing = report
+  .pick({
+    generatedAt: true,
+    payments: true,
+    reconciliation: true,
+    categories: true,
+  })
+  .extend({
+    ...branchInfo,
+    date,
+    cutoff: z.iso.datetime(),
+    totals: totals.omit({
+      activeMs: true,
+      capacityMs: true,
+      occupancyBps: true,
+    }),
+    unsettled: number.nonnegative(),
+    drawers: drawer.array(),
+    cash: z.object({
+      expected: number,
+      counted: number,
+      closedExpected: number,
+      variance: number,
+      pending: number.nonnegative(),
+      discrepancies: number.nonnegative(),
+      difference: number,
+    }),
+  })
+export type ClosingQuery = z.infer<typeof closingQuery>
+export type DailyClosing = z.infer<typeof dailyClosing>
